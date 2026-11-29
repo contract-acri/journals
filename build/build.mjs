@@ -10,6 +10,7 @@ import {
   citations, abstractText, slugify, elocator, loc, doiUrl, MARK, WORDMARK, ORCID, journalLogoSVG, CCBY, ICON,
 } from './lib.mjs';
 import { policies, POLICY_GROUPS } from './policies.mjs';
+import { roleDuties, orgRoles } from './org.mjs';
 
 const site = readJSON(path.join(ROOT, 'config/site.json'));
 const BASE = site.url.replace(/\/$/, '');
@@ -167,7 +168,7 @@ function footer() {
     <div><h5>Journals</h5>${OWN.map(j => `<a href="/journals/${j.slug}/">${esc(j.code)}</a>`).join('')}${HOSTED.length ? '<a href="/journals/#hosted">Hosted journals</a>' : ''}<a href="/start-a-journal/">Start a journal</a></div>
     <div><h5>Publish</h5><a href="/for-authors/">For Authors</a><a href="/for-authors/#template">Manuscript template</a><a href="/portal/#/submit">Submit a manuscript</a><a href="/for-reviewers/">For Reviewers</a></div>
     <div><h5>Policies</h5><a href="/policies/privacy/">Privacy</a><a href="/policies/terms/">Terms of use</a><a href="/policies/open-access/">Open access</a><a href="/policies/peer-review/">Peer review</a><a href="/policies/ethics/">Publication ethics</a><a href="/policies/jsam/">JSAM</a><a href="/policies/">All policies →</a><a href="${POLICY_PDF}">Download all (PDF)</a></div>
-    <div><h5>Network</h5><a href="/about/">About ACRI Journals</a><a href="/management/">Management</a><a href="/ethics-committee/">Ethics Committee</a><a href="/start-a-journal/">Start a journal</a><a href="/how-it-works/">How it works</a><a href="/aes/">AES editorial system</a><a href="/one/">ACRI One</a><a href="/partners/">Partners</a><a href="/search/">Search</a><a href="/verify/">Verify a document</a><a href="/rss.xml">RSS</a><a href="/contact/">Contact</a><a href="/one/">Sign in</a><a href="https://www.acriverse.acriindia.org">ACRIVERSE</a></div>
+    <div><h5>Network</h5><a href="/about/">About ACRI Journals</a><a href="/organisation/">Organisation</a><a href="/management/">Management</a><a href="/ethics-committee/">Ethics Committee</a><a href="/start-a-journal/">Start a journal</a><a href="/how-it-works/">How it works</a><a href="/aes/">AES editorial system</a><a href="/one/">ACRI One</a><a href="/partners/">Partners</a><a href="/search/">Search</a><a href="/verify/">Verify a document</a><a href="/rss.xml">RSS</a><a href="/contact/">Contact</a><a href="/one/">Sign in</a><a href="https://www.acriverse.acriindia.org">ACRIVERSE</a></div>
   </div>
   <div class="legal"><span>© ${new Date().getFullYear()} ACRI Journals · Part of ACRIVERSE. Website © ${esc(pubInfo().name)}; articles © their authors, open access under the licence stated on each article. Published by ${esc(pubInfo().name)}.</span><span><a href="/policies/privacy/">Privacy</a> · <a href="/policies/terms/">Terms</a> · <a href="/policies/">All policies</a> · <a href="/about/#contact">Contact</a></span></div>
 </div></footer>`;
@@ -741,7 +742,7 @@ const initials = (p) => esc(plainOf(p).split(/\s+/).map(w => w[0]).slice(0, 2).j
 function managementPage() {
   const msgs = MGMT.filter(p => p.message);
   const card = (p) => { const u = p.slug ? mgmtUrl(p) : ''; return `<div class="person mg${p.photo ? ' has-photo' : ''}">${p.photo ? `<img class="pph" src="${esc(p.photo)}" alt="${esc(p.name)}" loading="lazy" width="84" height="84">` : `<div class="pph pini">${initials(p)}</div>`}<span class="role">${esc(p.role)}</span><b>${u ? `<a class="pname" href="${u}">${esc(p.name)}</a>` : esc(p.name)}</b>${p.designation ? `<span>${esc(p.designation)}${p.department ? ', ' + esc(p.department) : ''}</span>` : ''}${p.affiliation ? `<span>${esc(p.affiliation)}</span>` : ''}${p.bio ? `<p class="pbio">${esc(short(p.bio, 220))}</p>` : ''}${u ? `<a class="pmore" href="${u}">View full profile →</a>` : ''}</div>`; };
-  const body = `<div class="wrap page"><div class="page-h"><span class="kicker">ACRI Journals</span><h1>Management</h1><p>The management team looks after ACRI Journals as a whole: its governance, operations, standards and growth. It appoints editors for fixed terms but takes no part in decisions on individual manuscripts, which belong to each journal's editors. See <a href="/policies/editorial-independence/">Editorial independence and governance</a>.</p></div>
+  const body = `<div class="wrap page"><div class="page-h"><span class="kicker">ACRI Journals</span><h1>Management</h1><p>The management team looks after ACRI Journals as a whole: its governance, operations, standards and growth. It appoints editors for fixed terms but takes no part in decisions on individual manuscripts, which belong to each journal's editors. See <a href="/policies/editorial-independence/">Editorial independence and governance</a>, or the <a href="/organisation/">organisation map</a> for what every role does.</p></div>
   ${msgs.map(p => `<section class="mg-msg"><span class="kicker">Message from the ${esc(p.role)}</span><div class="mg-msg-b prose">${paras(p.message)}</div><div class="mg-sig">${p.photo ? `<img src="${esc(p.photo)}" alt="" width="52" height="52">` : ''}<div><b>${esc(plainOf(p))}</b><span>${esc(p.role)}, ACRI Journals</span></div>${p.slug ? `<a href="${mgmtUrl(p)}">Profile →</a>` : ''}</div></section>`).join('')}
   <section class="toc-sec"><h2>Management team</h2>${MGMT.length ? `<div class="board" style="margin-top:18px">${MGMT.map(card).join('')}</div>` : '<p class="meta" style="margin-top:14px">The management team is being appointed.</p>'}</section>
   <section class="toc-sec"><h2>Editorial boards</h2><div class="board" style="margin-top:18px">${journals.map(j => `<a class="person" href="/journals/${j.slug}/editorial-board/" style="text-decoration:none;border-top:4px solid ${j.accent}"><span class="role" style="color:${j.accent}">${esc(j.code)}</span><b>${esc(j.name)}</b><span>Editorial board →</span></a>`).join('')}</div></section></div>`;
@@ -1068,6 +1069,55 @@ function policiesPrint() {
 <div class="toc"><h2>Contents</h2>${toc}</div>${all}</body></html>`;
 }
 
+// ---------------------------------------------------------------- organisation map (/organisation/)
+function organisationPage() {
+  const R = orgRoles(roleDuties(ROOT));
+  // Who holds each role now (management.json, each journal's board, ethics-committee.json). JSAM members are confidential.
+  const keyOf = (p) => p.key || (/controller/i.test(p.role) ? 'controller' : /strateg/i.test(p.role) ? 'strategist' : /^president/i.test(p.role) ? 'president' : 'mgmt');
+  const people = {}; const add = (k, x) => (people[k] ||= []).push(x);
+  MGMT.forEach(p => add(keyOf(p), { name: p.name, sub: p.role + (p.affiliation ? ', ' + p.affiliation : ''), url: p.slug ? mgmtUrl(p) : '', photo: p.photo }));
+  const BKEY = { 'Editor-in-Chief': 'eic', 'Senior Editor': 'senior', 'Editor': 'editor', 'Editorial Board Member': 'board', 'Journal Admin': 'jadmin' };
+  const J = journals.filter(j => j.jsamStatus !== 'delisted'), own = J.filter(j => !j.partner), hosted = J.filter(j => j.partner);
+  // The role key of a board entry: exact label first, else the longest label it starts with (titles like "Editor-in-Chief, Founding").
+  const bk = (p) => BKEY[p.role] || BKEY[Object.keys(BKEY).filter(l => String(p.role).startsWith(l + ',') || String(p.role).startsWith(l + ' (')).sort((a, b) => b.length - a.length)[0]] || '';
+  J.forEach(j => boardOf(j).forEach(p => { const k = bk(p); if (k) add(k, { name: p.name, sub: j.code + (p.affiliation ? ' · ' + p.affiliation : ''), url: p.slug ? personUrl(j, p) : '', photo: p.photo }); }));
+  (EC.members || []).forEach(p => add('ethics', { name: p.name, sub: p.role + (p.affiliation ? ', ' + p.affiliation : ''), url: '/ethics-committee/', photo: p.photo }));
+  hosted.forEach(j => add('institution', { name: pubInfo(j).name, sub: j.code + ': ' + j.name, url: `/journals/${j.slug}/` }));
+  const data = {}; for (const [k, v] of Object.entries(R)) data[k] = Object.assign({}, v, { people: (people[k] || []).slice(0, 60) });
+  data.jsam.note = 'JSAM members are not named, to protect the independence of their advice.';
+  const box = (k, extra, cls) => `<button class="om-n ${cls || ''}" data-r="${k}" aria-haspopup="dialog"><span class="om-k">${esc(R[k].kicker)}</span><b>${esc(extra || R[k].title)}</b>${(people[k] || []).length && !['acri', 'office'].includes(k) ? `<span class="om-c">${k === 'president' || k === 'controller' || k === 'strategist' ? esc(people[k].map(x => x.name).join(', ')) : people[k].length + ' ' + (people[k].length === 1 ? 'person' : 'people')}</span>` : ''}</button>`;
+  const jbox = (j) => `<button class="om-n om-j" data-j="${j.slug}" style="border-top-color:${j.accent}"><span class="om-k" style="color:${j.accent}">${esc(j.code)}${j.partner ? ' · hosted' : ''}</span><b>${esc(j.name)}</b><span class="om-c">Editorial team →</span></button>`;
+  const jdata = {}; J.forEach(j => { jdata[j.slug] = { code: j.code, name: j.name, accent: j.accent, hosted: !!j.partner, publisher: pubInfo(j).name, url: `/journals/${j.slug}/editorial-board/`, team: ['eic', 'senior', 'editor', 'board'].map(k => ({ k, people: boardOf(j).filter(p => bk(p) === k).map(p => ({ name: p.name, url: p.slug ? personUrl(j, p) : '' })) })) }; });
+  const body = `<div class="wrap page om"><div class="page-h"><span class="kicker">ACRI Journals</span><h1>How ACRI Journals is organised</h1><p>Who does what, who appoints whom, and where each role stands. Click any box to see what the role actually does. Solid lines show who reports to whom; dashed lines show independent bodies, which the journals and the management cannot overrule.</p></div>
+  <div class="om-map" role="tree">
+    <div class="om-tier">${box('acri')}</div><div class="om-v"></div>
+    <div class="om-tier">${box('president')}</div><div class="om-v"></div>
+    <div class="om-tier om-row3"><div class="om-col">${box('controller')}<div class="om-v s"></div>${box('office')}</div><div class="om-col">${box('strategist')}</div><div class="om-col">${box('mgmt', 'Management team')}</div></div>
+    <div class="om-side"><span class="om-lbl">Independent committees</span><div class="om-tier">${box('ethics', 'Ethics Committee', 'ind')}${box('jsam', 'JSAM', 'ind')}</div><p class="om-note">Members of both committees are the confirmed editorial board members of the ACRI journals. The Ethics Committee can hold back acceptance of a manuscript; JSAM admits, reviews and can suspend journals.</p></div>
+    <div class="om-v"></div><span class="om-lbl">Journals · each editorially independent</span>
+    <div class="om-tier om-js">${own.map(jbox).join('')}</div>
+    ${hosted.length ? `<span class="om-lbl">Hosted journals</span><div class="om-tier">${box('institution')}${box('jadmin')}</div><div class="om-tier om-js">${hosted.map(jbox).join('')}</div>` : `<span class="om-lbl">Hosted journals</span><div class="om-tier">${box('institution')}${box('jadmin')}</div>`}
+    <div class="om-v"></div><span class="om-lbl">Inside every journal</span>
+    <div class="om-tier om-chain">${box('eic')}<i>→</i>${box('senior')}<i>→</i>${box('editor')}<i>→</i>${box('board')}</div>
+    <div class="om-v"></div><span class="om-lbl">For every manuscript</span>
+    <div class="om-tier">${box('reviewer')}${box('author')}</div>
+  </div>
+  <section class="toc-sec"><h2>In short</h2><div class="prose" style="margin-top:12px;font-size:16px"><p>The <b>President of ACRI</b> leads the network. The <b>Controller of Journals</b> runs the administrative office and signs its letters; the <b>Strategist</b> leads its growth. Neither takes part in decisions on manuscripts. Each journal is run by its <b>Editor-in-Chief</b>, who alone decides what is published. The <b>Ethics Committee</b> and <b>JSAM</b> are independent: one protects research participants, the other keeps every journal to its standards. See <a href="/policies/editorial-independence/">Editorial independence and governance</a>.</p></div></section>
+  </div>
+  <div class="om-dr" id="omd" role="dialog" aria-modal="true" aria-labelledby="omt" hidden><div class="om-dr-in"><button class="om-x" aria-label="Close">×</button><div id="omb"></div></div></div>
+  <script>(()=>{const R=${JSON.stringify(data).replace(/</g, '\\u003c')},J=${JSON.stringify(jdata).replace(/</g, '\\u003c')},d=document.getElementById('omd'),b=document.getElementById('omb'),e=(s)=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));let last;
+  const ppl=(l)=>l&&l.length?'<h3>Who holds it now</h3><ul class="om-pp">'+l.map(p=>'<li>'+(p.url?'<a href="'+e(p.url)+'">'+e(p.name)+'</a>':e(p.name))+(p.sub?'<span>'+e(p.sub)+'</span>':'')+'</li>').join('')+'</ul>':'';
+  function role(k){const r=R[k];return '<span class="kicker">'+e(r.kicker)+'</span><h2 id="omt">'+e(r.title)+'</h2>'+(r.summary?'<p class="om-sum">The '+e(r.title.split(' (')[0].split(',')[0])+' '+e(r.summary)+'</p>':'')+(r.duties.length?'<h3>What they do</h3><ul>'+r.duties.map(x=>'<li>'+e(x)+'</li>').join('')+'</ul>':'')+(r.access?'<h3>Access in AES</h3><p>'+e(r.access)+'</p>':'')+'<dl><dt>Appointed by</dt><dd>'+e(r.appointedBy)+'</dd><dt>Reports to</dt><dd>'+e(r.reportsTo)+'</dd><dt>Term</dt><dd>'+e(r.term)+'</dd></dl>'+(r.note?'<p class="om-sum">'+e(r.note)+'</p>':'')+ppl(r.people)+(r.link?'<p><a class="btn btn-ghost" href="'+e(r.link)+'">Read more →</a></p>':'')}
+  function journal(s){const j=J[s];return '<span class="kicker" style="color:'+e(j.accent)+'">'+e(j.code)+(j.hosted?' · hosted by '+e(j.publisher):'')+'</span><h2 id="omt">'+e(j.name)+'</h2><p class="om-sum">Editorially independent. Its Editor-in-Chief alone decides what it publishes.</p>'+j.team.map(t=>'<h3><button class="om-in" data-r="'+t.k+'">'+e(R[t.k].title)+' ›</button></h3>'+(t.people.length?'<ul class="om-pp">'+t.people.map(p=>'<li>'+(p.url?'<a href="'+e(p.url)+'">'+e(p.name)+'</a>':e(p.name))+'</li>').join('')+'</ul>':'<p class="meta">Being appointed.</p>')).join('')+'<p><a class="btn btn-ghost" href="'+e(j.url)+'">Full editorial board →</a></p>'}
+  function open(html,from){b.innerHTML=html;d.hidden=false;document.body.classList.add('om-lock');last=from||last;d.querySelector('.om-x').focus();b.querySelectorAll('[data-r]').forEach(x=>x.onclick=()=>open(role(x.dataset.r)))}
+  function close(){d.hidden=true;document.body.classList.remove('om-lock');if(last)last.focus();history.replaceState(null,'',location.pathname)}
+  document.querySelectorAll('.om-map [data-r]').forEach(x=>x.onclick=()=>{open(role(x.dataset.r),x);history.replaceState(null,'','#'+x.dataset.r)});
+  document.querySelectorAll('.om-map [data-j]').forEach(x=>x.onclick=()=>{open(journal(x.dataset.j),x);history.replaceState(null,'','#'+x.dataset.j)});
+  d.querySelector('.om-x').onclick=close;d.onclick=(ev)=>{if(ev.target===d)close()};document.addEventListener('keydown',ev=>{if(ev.key==='Escape'&&!d.hidden)close()});
+  const h=location.hash.slice(1);if(R[h])open(role(h));else if(J[h])open(journal(h));})();</script>`;
+  return layout({ title: 'Organisation', canonical: BASE + '/organisation/', desc: 'How ACRI Journals is organised: the President, the Controller of Journals, the Strategist, the committees, the journals and their editors, and what each role does.', body });
+}
+
 async function main() {
   fs.rmSync(DIST, { recursive: true, force: true });
   copyDir(path.join(ROOT, 'site'), DIST);
@@ -1110,6 +1160,7 @@ async function main() {
   page('/start-a-journal/', startJournalPage());
   page('/verify/', verifyPage());
   page('/ethics-committee/', ethicsCommitteePage());
+  page('/organisation/', organisationPage());
   for (const j of HOSTED) { page(`/journals/${j.slug}/login/`, hostEntry(j, 'login')); page(`/journals/${j.slug}/submit/`, hostEntry(j, 'submit')); }
   for (const p of MGMT) if (p.slug) page(mgmtUrl(p), mgmtPersonPage(p));
   // Site pages (About, For Authors, For Reviewers, Search): content/pages overrides the built-in copies in build/pages.
