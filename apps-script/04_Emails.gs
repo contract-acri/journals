@@ -53,7 +53,7 @@ const SENDER = {
   verify: 'system', reset: 'system', subscribe: 'system', role_granted: 'system',
   returned: 'editor', review_invite: 'editor', review_reminder: 'editor', invite_reminder: 'editor', review_thanks: 'editor',
   decision: 'editor', decision_reviewer: 'editor', accepted: 'editor', editor_assigned: 'editor',
-  appoint: 'editor', appoint_signed: 'editor', term_reminder: 'editor', term_ended: 'editor', appoint_declined: 'editor',
+  appoint: 'editor', appoint_signed: 'editor', appoint_letter: 'editor', term_reminder: 'editor', term_ended: 'editor', appoint_declined: 'editor',
   partner_received: 'system', partner_approved: 'system', partner_rejected: 'system',
   ec_new: 'ethics', ec_editors: 'ethics', ec_docs: 'ethics', ec_reply: 'ethics', ec_decision: 'ethics', ec_editors_decision: 'ethics', ec_received: 'ethics',
   jsam_new: 'jsam', jsam_action: 'jsam', jsam_reply: 'jsam',

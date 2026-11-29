@@ -68,7 +68,7 @@ const SCHEMA = {
   Issues: ['journal', 'volume', 'issue', 'year', 'label', 'title', 'status', 'pdf'],
   Subscribers: ['email', 'status', 'token', 'journals', 'created'],
   EmailLog: ['ts', 'to', 'subject', 'status', 'detail'],
-  Appointments: ['id', 'userId', 'journal', 'role', 'title', 'start', 'end', 'status', 'token', 'agreementVersion', 'signedAt', 'signedName', 'signMeta', 'agreementFileId', 'showOnSite', 'order', 'reminded', 'endedAt', 'endReason', 'certificateFileId', 'renewalOf', 'createdBy', 'created', 'expires', 'transfer', 'message'],
+  Appointments: ['id', 'userId', 'journal', 'role', 'title', 'start', 'end', 'status', 'token', 'agreementVersion', 'signedAt', 'signedName', 'signMeta', 'agreementFileId', 'showOnSite', 'order', 'reminded', 'endedAt', 'endReason', 'certificateFileId', 'renewalOf', 'createdBy', 'created', 'expires', 'transfer', 'message', 'letterRef', 'letterFileId'],
   Contacts: ['email', 'name', 'list', 'status', 'token', 'source', 'consent', 'tags', 'created', 'updated', 'lastSent', 'sentCount'],
   Campaigns: ['id', 'journal', 'name', 'subject', 'preheader', 'preset', 'content', 'sender', 'audience', 'status', 'scheduledAt', 'createdBy', 'created', 'updated', 'stats', 'sentAt'],
   Queue: ['id', 'campaignId', 'email', 'name', 'token', 'status', 'error', 'ts'],
@@ -667,7 +667,7 @@ const SENDER = {
   verify: 'system', reset: 'system', subscribe: 'system', role_granted: 'system',
   returned: 'editor', review_invite: 'editor', review_reminder: 'editor', invite_reminder: 'editor', review_thanks: 'editor',
   decision: 'editor', decision_reviewer: 'editor', accepted: 'editor', editor_assigned: 'editor',
-  appoint: 'editor', appoint_signed: 'editor', term_reminder: 'editor', term_ended: 'editor', appoint_declined: 'editor',
+  appoint: 'editor', appoint_signed: 'editor', appoint_letter: 'editor', term_reminder: 'editor', term_ended: 'editor', appoint_declined: 'editor',
   partner_received: 'system', partner_approved: 'system', partner_rejected: 'system',
   ec_new: 'ethics', ec_editors: 'ethics', ec_docs: 'ethics', ec_reply: 'ethics', ec_decision: 'ethics', ec_editors_decision: 'ethics', ec_received: 'ethics',
   jsam_new: 'jsam', jsam_action: 'jsam', jsam_reply: 'jsam',
@@ -1414,7 +1414,7 @@ const PRIVATE = {
   'prod.doi': prod_registerDoi, 'prod.reserve': prod_reserveDoi,
   'adm.overview': adm_overview, 'adm.subs': adm_allSubs, 'host.list': host_list, 'host.decide': host_decide, 'host.create': host_create, 'host.status': host_status, 'adm.importSub': adm_importSub, 'adm.users': adm_users, 'adm.roles': adm_setRoles, 'adm.journals': adm_journals,
   'adm.saveJournal': adm_saveJournal, 'adm.saveIssue': adm_saveIssue, 'adm.testEmail': adm_testEmail, 'adm.rebuild': adm_rebuild,
-  'team.list': team_list, 'team.appoint': team_appoint, 'team.resend': team_resend, 'team.update': team_update, 'team.end': team_end, 'team.renew': team_renew, 'team.file': team_file,
+  'team.list': team_list, 'team.appoint': team_appoint, 'team.resend': team_resend, 'team.update': team_update, 'team.end': team_end, 'team.renew': team_renew, 'team.file': team_file, 'team.letter': team_letter,
   'mail.lists': mail_lists, 'mail.contacts': mail_contacts, 'mail.import': mail_import, 'mail.setContact': mail_setContact,
   'mail.campaigns': mail_campaigns, 'mail.save': mail_saveCampaign, 'mail.preview': mail_preview, 'mail.test': mail_test, 'mail.audience': mail_audience,
   'mail.send': mail_send, 'mail.stop': mail_stop, 'mail.duplicate': mail_duplicate, 'mail.automations': mail_automations, 'mail.saveAutomation': mail_saveAutomation,
@@ -1556,7 +1556,7 @@ function dailyTick() {
 /** Copy each journal's settings from the website repository (content/journals/<slug>/journal.json) into the sheet.
  *  Run once after setup(), and whenever journal.json was edited directly in GitHub. */
 /** Daily: add newly confirmed board members to the Ethics Committee and JSAM. */
-function committeesTick() { ['ethics', 'jsam'].forEach(c => committeeSync_(c)); }
+function committeesTick() { ['ethics', 'jsam'].forEach(c => committeeSync_(c)); ecPublish_(); }
 
 function syncJournalsFromRepo() {
   all_('Journals').forEach(r => {
@@ -1672,6 +1672,100 @@ function syncBoard_(slug) {
   if (prop_('GITHUB_TOKEN')) try { ghCommit_([{ path: 'content/journals/' + slug + '/journal.json', text: JSON.stringify(json, null, 2) }], 'Editorial board: ' + json.code); } catch (e) { console.error(e); }
 }
 
+// ------------------------------------------------------------ roles and responsibilities (agreements and letters of appointment)
+/** What each role does, in plain bullet points. Printed in the agreement and in the Letter of Appointment. */
+const ROLE_DUTIES = {
+  eic: { summary: 'leads the journal and makes the final decision on every manuscript.', duties: [
+    'Set the editorial direction, scope and standards of the journal.',
+    'Screen new submissions for scope and quality, and decline unsuitable manuscripts without review where justified.',
+    'Appoint a handling editor for each manuscript, and make sure every research article is reviewed by at least two independent reviewers.',
+    'Make the final decision (accept, revise or reject) on every manuscript, on scholarly merit alone.',
+    'Make sure manuscripts referred to the Ethics Committee are not accepted until the committee gives its go-ahead.',
+    'Appoint and guide Senior Editors, Editors and Editorial Board Members, and review the board each year.',
+    'Handle appeals, complaints, corrections and retractions with the editorial office, following COPE guidance.',
+    'Keep review times reasonable and the publication schedule on track, and represent the journal.'] },
+  senior: { summary: 'oversees peer review in a section of the journal.', duties: [
+    'Screen new submissions for scope and quality.',
+    'Assign handling editors and oversee peer review in your area.',
+    'Invite reviewers where needed and follow up late reviews.',
+    'Advise the Editor-in-Chief on decisions, appeals and journal development.',
+    'Refer manuscripts with ethical concerns to the Ethics Committee.'] },
+  editor: { summary: 'handles the manuscripts assigned to you through peer review.', duties: [
+    'Handle the manuscripts assigned to you promptly and confidentially.',
+    'Invite and manage at least two qualified, independent reviewers for each research article.',
+    'Read the reports, judge their quality, and recommend a decision to the Editor-in-Chief within agreed timelines.',
+    'Refer manuscripts with ethical concerns to the Ethics Committee.',
+    'Declare any conflict of interest and step aside where you have one.'] },
+  board: { summary: 'advises the journal and reviews for it.', duties: [
+    'Advise on the journal\'s scope, standards and development.',
+    'Review manuscripts when invited, within the time you have agreed, and act as handling editor when asked.',
+    'Recommend reviewers, authors and topics, and promote the journal in your community.',
+    'Serve as a member of the ACRI Research Ethics Committee and of JSAM while your appointment lasts.',
+    'Declare any conflict of interest and step aside where you have one.'] },
+  jadmin: { summary: 'runs the hosted journal\'s administration for the publishing institution.', duties: [
+    'Keep the journal\'s details, editorial team and issues up to date in AES.',
+    'Make sure the journal has a qualified Editor-in-Chief and an editorial board of at least five members.',
+    'Make sure every research article is peer reviewed by at least two independent reviewers.',
+    'Keep the publisher details accurate and apply for the journal\'s ISSN in the institution\'s name.',
+    'Reply to ACRI Journals and JSAM correspondence on time.',
+    'Take no part in decisions on manuscripts unless you also hold an editorial role.'] },
+  mgmt: { summary: 'supports the management and development of ACRI Journals.', duties: [
+    'Support the governance, operations and development of ACRI Journals in the role named in this letter.',
+    'Take no part in decisions on individual manuscripts.',
+    'Keep confidential information confidential, and declare any conflict of interest.'] },
+  strategist: { summary: 'is responsible for the overall growth of ACRI Journals.', duties: [
+    'Plan and lead the growth of ACRI Journals: its reach, readership and reputation.',
+    'Track indexing and ISSN readiness for every journal, and plan applications to indexing services.',
+    'Build partnerships, and run outreach and email campaigns.',
+    'Develop the pipeline of schools, colleges and universities that wish to start a journal.',
+    'Report on growth to the management team.',
+    'Take no part in editorial work. You have no access to manuscripts, peer review or reviewer identities.'] },
+  controller: { summary: 'runs the administrative office of ACRI Journals.', duties: [
+    'Run the editorial office: technical checks of new submissions, production, publication and DOIs.',
+    'Manage issues and back issues, and keep journal settings up to date.',
+    'Manage editorial teams and appointments (other than Editors-in-Chief).',
+    'Look after indexing and ISSN work, email, messages, partners, letters and certificates.',
+    'Look after the paperwork of the ACRI Research Ethics Committee.',
+    'Sign the letters and certificates of ACRI Journals and, with the President of ACRI, the decisions of the Ethics Committee and JSAM.',
+    'Take no part in decisions on manuscripts, and take no JSAM actions.'] },
+};
+function dutiesHtml_(role) {
+  const d = ROLE_DUTIES[role]; if (!d) return '';
+  return '<ul style="margin:6px 0 10px 18px;padding:0">' + d.duties.map(x => '<li style="margin:3px 0">' + esc_(x) + '</li>').join('') + '</ul>';
+}
+/** Letter of Appointment on the ACRI Journals (or journal) letterhead, issued when the appointment is signed. */
+function appointmentLetter_(a, x, j) {
+  const ref = nextRef_('APT'), role = roleLabel_(a), name = nameOf_(x) + (x.degrees ? ', ' + x.degrees : '');
+  const where = a.journal === NETWORK ? 'ACRI Journals' : j.name + ' (' + j.code + ')';
+  const d = ROLE_DUTIES[a.role] || { summary: '', duties: [] };
+  const P = (t) => '<p>' + t + '</p>';
+  const body = P('Dear ' + esc_(x.given || name) + ',') +
+    P('We are pleased to confirm your appointment as <b>' + esc_(role) + '</b> of <b>' + esc_(where) + '</b>' + (a.journal === NETWORK ? '' : ', ' + (j.partner && j.publisher ? 'published by ' + esc_(j.publisher.name) + ' and hosted on ACRI Journals' : 'an ACRI Journals publication')) + ', for the term from <b>' + fmtD_(a.start) + '</b> to <b>' + fmtD_(a.end) + '</b>. The ' + esc_((ROLES[a.role] || {}).label || role) + ' ' + esc_(d.summary)) +
+    '<p style="margin:14px 0 4px"><b>Your role and responsibilities</b></p>' + dutiesHtml_(a.role) +
+    '<p style="margin:14px 0 4px"><b>Terms</b></p><ul style="margin:6px 0 10px 18px;padding:0">' +
+    ['This appointment is governed by the ' + (a.journal === NETWORK || a.role === 'jadmin' ? 'appointment terms' : 'ACRI Journals Editorial Agreement') + ' you signed electronically on ' + fmtD_(a.signedAt || today_()) + '. It is honorary unless agreed otherwise in writing, and either party may end it with 30 days\' written notice.',
+     'You will follow the ACRI Journals policies (' + siteUrl_().replace(/^https?:\/\//, '') + '/policies/), including confidentiality, conflicts of interest, publication ethics and the use of AI.',
+     'Your access in AES, the ACRI Editorial System, ends automatically when the term ends. You will then receive a certificate of service.'].map(t => '<li style="margin:3px 0">' + esc_(t) + '</li>').join('') + '</ul>' +
+    P('We are grateful for your commitment and look forward to working with you.');
+  // Signed by the Controller of Journals; appointments of Editors-in-Chief and of the management team are co-signed by the President of ACRI.
+  const sigs = (a.role === 'eic' || a.journal === NETWORK) ? officeSigs_() : [signatory_('')].filter(Boolean);
+  const compact = '<div style="font-size:11.5px;line-height:1.5">' + body.replace(/margin:3px 0/g, 'margin:1px 0').replace(/margin:6px 0 10px 18px/g, 'margin:4px 0 8px 18px') + '</div>';
+  const html = letterheadHtml_({ journal: a.journal === NETWORK ? '' : a.journal, ref: ref, date: today_(), to: name + (x.designation ? '\n' + x.designation : '') + (x.affiliation ? '\n' + x.affiliation : ''), subject: 'Appointment as ' + role + ', ' + where, docTitle: 'Letter of Appointment', bodyHtml: compact, sigs: sigs, sigLead: 'For ACRI Journals' });
+  const pdf = htmlToPdf_(html, 'Letter of Appointment - ' + (x.family || x.email) + ' - ' + (a.journal === NETWORK ? 'ACRI' : j.code) + ' - ' + ref.replace(/\//g, '-') + '.pdf', lettersFolder_('Letters of Appointment'));
+  registerDoc_({ ref: ref, type: 'letter', journal: a.journal === NETWORK ? '' : a.journal, to: x.email, subject: 'Letter of Appointment: ' + role + ', ' + where, body: 'Appointment ' + fmtD_(a.start) + ' to ' + fmtD_(a.end), fileId: pdf.id, by: 'system' });
+  update_('Appointments', 'id', a.id, { letterRef: ref, letterFileId: pdf.id });
+  return pdf;
+}
+/** Admin / office: issue (or re-issue) the Letter of Appointment for an active appointment, e.g. one signed before AES 2.1. */
+function team_letter(p, u) {
+  const a = find_('Appointments', 'id', p.id); need_(a && canAppoint_(u, a.journal, a.role), 'Not allowed.');
+  need_(a.status === 'active', 'A Letter of Appointment is issued once the appointment is signed and active.');
+  const x = find_('Users', 'id', a.userId), j = journalRow_(a.journal);
+  const pdf = appointmentLetter_(a, x, j);
+  if (p.send) mailTemplate_('appoint_letter', x.email, { name: x.given, role: roleLabel_(a), journal: j.name }, { journal: a.journal === NETWORK ? '' : a.journal, attachments: [{ name: pdf.name, b64: pdf.b64 }] });
+  return { ok: true, name: pdf.name, data: pdf.b64, message: 'Letter of Appointment issued' + (p.send ? ' and emailed to ' + x.email : '') + '.' };
+}
+
 // ------------------------------------------------------------ agreement text (versioned)
 function agreementHtml_(a, u, j) {
   if (a.journal === NETWORK) return mgmtAgreementHtml_(a, u);
@@ -1687,7 +1781,7 @@ function agreementHtml_(a, u, j) {
 <p style="color:#5E6875;margin:0 0 18px">Version ${AGREEMENT_VERSION} · ${esc_(j.name)} (${esc_(j.code)})</p>
 <p>This Agreement is between <b>ACRI Journals</b>, operated by ${CFG.LEGAL_ENTITY}, Ahmedabad, India ("ACRI Journals"), and <b>${esc_(name)}</b> ("you"). It sets out the terms of your appointment as <b>${esc_(role)}</b> of <b>${esc_(j.name)}</b> (the "Journal").</p>
 <h3>1. Appointment and term</h3><p>You are appointed ${esc_(role)} from <b>${fmtD_(a.start)}</b> to <b>${fmtD_(a.end)}</b>. The appointment takes effect when you sign this Agreement. It may be renewed by mutual agreement, and a renewal requires a new signed agreement. Your editorial access ends automatically when the term ends.</p>
-<h3>2. Responsibilities</h3><p>You will ${duties}. You will act in accordance with the ACRI Journals <a href="${siteUrl_()}/policies/">policies</a>, including the Peer Review, Publication Ethics, Conflicts of Interest, AI and Editorial Independence policies, and with the COPE Core Practices.</p>
+<h3>2. Your role and responsibilities</h3><p>As ${esc_(role)}, you will:</p>${dutiesHtml_(a.role)}<p>You will act in accordance with the ACRI Journals <a href="${siteUrl_()}/policies/">policies</a>, including the Peer Review, Publication Ethics, Conflicts of Interest, AI and Editorial Independence policies, and with the COPE Core Practices.</p>
 <h3>3. Confidentiality</h3><p>All manuscripts, reviews, reviewer identities, author identities (under double-blind review), editorial correspondence and decisions are confidential. You will not disclose them, use them for your own research or advantage, or retain copies after your work on them is complete. You will not upload any confidential material to generative AI tools or other third-party services. These obligations continue after your term ends.</p>
 <h3>4. Conflicts of interest</h3><p>You will declare any financial or non-financial interest that could affect, or appear to affect, your judgement. You will recuse yourself from any manuscript by recent collaborators, members of your own institution or department, close personal contacts, or competitors, and from any manuscript of your own. Your own submissions to the Journal will be handled entirely by another editor.</p>
 <h3>5. Integrity and independence</h3><p>You will judge manuscripts only on their scholarly merit, relevance and integrity, without regard to the authors' race, gender, religion, nationality, institution, seniority or politics. You will not manipulate citations, peer review or decisions, and you will report suspected misconduct to the editorial office.</p>
@@ -1736,7 +1830,7 @@ function team_list(p, u) {
   const items = all_('Appointments').filter(a => !p.journal || a.journal === p.journal).map(a => {
     const x = users[a.userId] || {};
     return { id: a.id, journal: a.journal, role: a.role, roleLabel: roleLabel_(a), title: a.title, start: String(a.start).slice(0, 10), end: String(a.end).slice(0, 10), status: a.status, signedAt: a.signedAt, signedName: a.signedName, showOnSite: String(a.showOnSite) !== 'false', order: a.order,
-      name: (x.given + ' ' + x.family).trim() || x.email, email: x.email, affiliation: x.affiliation, link: a.status === 'pending' ? portalUrl_('agreement?token=' + a.token) : '', expires: a.expires || '', agreementFileId: a.agreementFileId, certificateFileId: a.certificateFileId, endReason: a.endReason, message: a.message || '' };
+      name: (x.given + ' ' + x.family).trim() || x.email, email: x.email, affiliation: x.affiliation, link: a.status === 'pending' ? portalUrl_('agreement?token=' + a.token) : '', expires: a.expires || '', agreementFileId: a.agreementFileId, certificateFileId: a.certificateFileId, letterFileId: a.letterFileId || '', letterRef: a.letterRef || '', endReason: a.endReason, message: a.message || '' };
   }).sort((a, b) => a.journal.localeCompare(b.journal) || ROLES[a.role].rank - ROLES[b.role].rank || String(b.start).localeCompare(String(a.start)));
   return { ok: true, items: items, roles: ROLES };
 }
@@ -1824,6 +1918,7 @@ function endAppointment_(a, reason, revoked) {
   }
   mailTemplate_('term_ended', x.email, { name: x.given, role: roleLabel_(a), journal: j.name, start: fmtD_(a.start), end: fmtD_(today_()), revoked: revoked, reason: reason }, { journal: a.journal, attachments: att });
   syncBoard_(a.journal);
+  if (BOARD_ROLES.indexOf(a.role) >= 0) { try { ecPublish_(); } catch (e) { console.error(e); } } // someone leaves the Ethics Committee page too
 }
 
 // ------------------------------------------------------------ agreement (token link, no password needed)
@@ -1872,10 +1967,12 @@ function agreement_sign(p) {
   const pdf = pdfFromHtml_(agreementHtml_(a, x, j) + `<div style="margin-top:26px;border-top:1px solid #ccc;padding-top:12px"><p><b>Signed electronically by:</b> ${esc_(typed)} &lt;${esc_(x.email)}&gt;<br><b>Date and time:</b> ${Utilities.formatDate(new Date(signedAt), 'Asia/Kolkata', 'd MMMM yyyy, HH:mm')} IST<br><b>Agreement version:</b> ${AGREEMENT_VERSION} · <b>Reference:</b> ${a.id}<br><b>Client:</b> ${esc_(meta.ua)}</p></div>`, 'Editorial Agreement - ' + x.family + ' - ' + j.code + ' - ' + a.id + '.pdf');
   update_('Appointments', 'id', a.id, { status: 'active', signedAt: signedAt, signedName: typed, signMeta: meta, agreementFileId: pdf.id });
   if (x.status === 'invited') update_('Users', 'id', x.id, { status: 'active' });
-  mailTemplate_('appoint_signed', x.email, { name: x.given, role: roleLabel_(a), journal: j.name, start: fmtD_(a.start), end: fmtD_(a.end), link: portalUrl_('') }, { journal: a.journal, attachments: [{ name: pdf.name, b64: pdf.b64 }], cc: officeEmails_(a.journal) });
+  const att = [{ name: pdf.name, b64: pdf.b64 }];
+  try { const L = appointmentLetter_(Object.assign({}, a, { signedAt: signedAt }), x, j); att.unshift({ name: L.name, b64: L.b64 }); } catch (e) { console.error('Letter of Appointment', e); }
+  mailTemplate_('appoint_signed', x.email, { name: x.given, role: roleLabel_(a), journal: j.name, start: fmtD_(a.start), end: fmtD_(a.end), link: portalUrl_(''), letter: att.length > 1 }, { journal: a.journal, attachments: att, cc: officeEmails_(a.journal) });
   syncBoard_(a.journal);
   // A new confirmed board member of an ACRI journal joins the Ethics Committee and JSAM automatically.
-  if (BOARD_ROLES.indexOf(a.role) >= 0) ['ethics', 'jsam'].forEach(c => { try { committeeSync_(c); } catch (e) { console.error(e); } });
+  if (BOARD_ROLES.indexOf(a.role) >= 0) { ['ethics', 'jsam'].forEach(c => { try { committeeSync_(c); } catch (e) { console.error(e); } }); try { ecPublish_(); } catch (e) { console.error(e); } }
   return { ok: true, message: 'Thank you. Your agreement is signed and your appointment is active. A signed copy has been emailed to you.' };
 }
 function agreement_decline(p) {
@@ -1917,7 +2014,8 @@ function termsTick() {
 // ------------------------------------------------------------ email templates for the team
 Object.assign(TEMPLATES, {
   appoint: d => [d.transfer ? `${d.journal} has moved to ACRI Journals: please confirm your board membership` : `${d.renewal ? 'Renewal of your' : d.existing ? 'Invitation: join' : 'Your'} ${d.existing && !d.renewal ? d.journal + ' as ' + d.role : 'appointment as ' + d.role + ', ' + d.journal}`, `<p>Dear ${esc_(d.name)},</p>${d.transfer ? `<p>Thank you for serving on the editorial board of <b>${esc_(d.journal)}</b>. The journal now runs on <b>ACRI Journals</b>, our new publishing platform, with its own editorial portal for manuscripts, reviews and board work.</p><p>To continue as <b>${esc_(d.role)}</b> for the term <b>${d.start} to ${d.end}</b>, please confirm your details, set your reviewing preferences and sign the Editorial Agreement. It takes about five minutes.</p>` : `<p>On behalf of ACRI Journals, it is a pleasure to ${d.renewal ? 'renew your appointment' : 'invite you to serve'} as <b>${esc_(d.role)}</b> of <b>${esc_(d.journal)}</b>${d.mgmt ? ' (the management team of the ACRI Journals network)' : ''} for the term <b>${d.start} to ${d.end}</b>.</p>${d.existing && !d.renewal ? `<p>You already have an ACRI One account, so your details are filled in for you: just check them and sign in with your usual password. This appointment is in addition to any role you already hold.</p>` : ''}<p>Before your appointment begins, please read and electronically sign the ACRI Journals Editorial Agreement. It covers your responsibilities, confidentiality, conflicts of interest and publication ethics. Your editorial access starts as soon as you sign.</p>`}${btn_(d.link, d.transfer ? 'Confirm and sign' : 'Review and sign the agreement')}${d.expires ? `<p style="color:#B42318;font-size:14px"><b>This link is personal and valid until ${esc_(d.expires)}.</b></p>` : ''}${d.setPw ? `<p>You will choose your portal password on the same page.</p>` : ''}<p>If you would prefer not to accept, you can decline from the same page.</p><p>With thanks,<br>ACRI Journals</p>`],
-  appoint_signed: d => [`Welcome: your appointment as ${d.role} is active`, `<p>Dear ${esc_(d.name)},</p><p>Thank you for signing the Editorial Agreement. Your appointment as <b>${esc_(d.role)}</b> of <b>${esc_(d.journal)}</b> is now active, from ${d.start} to ${d.end}.</p><p>A signed copy of the agreement is attached. Your editorial tools are available in the portal.</p>${btn_(d.link, 'Open the editorial portal')}<p>Welcome to the team.</p>`],
+  appoint_letter: d => [`Your Letter of Appointment: ${d.role}, ${d.journal}`, `<p>Dear ${esc_(d.name)},</p><p>Please find attached your <b>Letter of Appointment</b> as ${esc_(d.role)} of ${esc_(d.journal)}, setting out your role and responsibilities.</p><p>With best wishes,<br>ACRI Journals</p>`],
+  appoint_signed: d => [`Welcome: your appointment as ${d.role} is active`, `<p>Dear ${esc_(d.name)},</p><p>Thank you for signing the Editorial Agreement. Your appointment as <b>${esc_(d.role)}</b> of <b>${esc_(d.journal)}</b> is now active, from ${d.start} to ${d.end}.</p><p>${d.letter ? 'Your <b>Letter of Appointment</b>, setting out your role and responsibilities, and a signed copy of the agreement are attached.' : 'A signed copy of the agreement is attached.'} Your editorial tools are available in the portal.</p>${btn_(d.link, 'Open the editorial portal')}<p>Welcome to the team.</p>`],
   appoint_declined: d => [`Appointment declined: ${d.who} (${d.role})`, `<p>${esc_(d.who)} has declined the appointment as ${esc_(d.role)} of ${esc_(d.journal)}.</p>${d.reason ? quote_(d.reason) : ''}`],
   term_reminder: d => [`Your term as ${d.role} ends on ${d.end}`, `<p>Dear ${esc_(d.name)},</p><p>Your term as <b>${esc_(d.role)}</b> of <b>${esc_(d.journal)}</b> ends on <b>${d.end}</b> (${d.days} days from now).</p>${d.renewed ? '<p>A renewal has already been arranged. Please make sure you have signed the new agreement.</p>' : '<p>If you would like to continue, please reply to this email. The editorial office can send you a renewal. Otherwise, please hand over any manuscripts you are handling before your term ends.</p>'}<p>Thank you for your service to the journal.</p>`],
   term_ended: d => [d.revoked ? `Your appointment with ${d.journal} has ended` : `Thank you: your term as ${d.role} has ended`, d.revoked ? `<p>Dear ${esc_(d.name)},</p><p>Your appointment as ${esc_(d.role)} of ${esc_(d.journal)} has ended with effect from ${d.end}.</p>${d.reason ? quote_(d.reason) : ''}<p>Your confidentiality obligations continue.</p>` : `<p>Dear ${esc_(d.name)},</p><p>Your term as <b>${esc_(d.role)}</b> of <b>${esc_(d.journal)}</b> (${d.start} – ${d.end}) has come to an end. On behalf of the authors, reviewers and readers you have served, thank you.</p><p>Your <b>Certificate of Editorial Service</b> is attached. Your editorial access has closed, but your author and reviewer account remains active. Please remember that your confidentiality obligations continue.</p><p>We hope to work with you again.</p>`],
@@ -1955,7 +2053,7 @@ function mgmtAgreementHtml_(a, u) {
 <p style="color:#5E6875;margin:0 0 18px">Version ${AGREEMENT_VERSION} · ACRI Journals management team</p>
 <p>This Agreement is between <b>ACRI Journals</b>, operated by ${CFG.LEGAL_ENTITY} ("ACRI Journals"), and <b>${esc_(name)}</b> ("you"). It sets out the terms of your appointment as <b>${esc_(role)}</b> of ACRI Journals.</p>
 <h3>1. Appointment and term</h3><p>You are appointed ${esc_(role)} from <b>${fmtD_(a.start)}</b> to <b>${fmtD_(a.end)}</b>. The appointment takes effect when you sign this Agreement and may be renewed by mutual agreement.</p>
-<h3>2. Responsibilities</h3><p>${a.role === 'strategist' ? 'As Strategist, you are responsible for the overall growth of ACRI Journals: its reach, indexing and ISSN readiness, partnerships, outreach and email campaigns, the pipeline of journals that apply to join the network, and its long-term plans. You have access to network statistics, indexing checklists, partners, campaigns and hosting applications. You have no access to manuscripts, peer review or reviewer identities, and you take no part in editorial work.' : a.role === 'controller' ? 'As Controller of Journals, ACRI, you run the administrative office of ACRI Journals: technical checks of submissions, production and publication, DOIs, issues and back issues, editorial teams (other than Editors-in-Chief), indexing, email, letters and certificates, messages, and the paperwork of the Ethics Committee. You sign letters and certificates of ACRI Journals, and, with the President of ACRI, the decisions of the Ethics Committee and JSAM. You do not decide on manuscripts, change system settings, or take JSAM actions.' : 'You will support the management, operations, governance and development of ACRI Journals in the role described above.'} You will act in line with the ACRI Journals <a href="${siteUrl_()}/policies/">policies</a> and the COPE Core Practices.</p>
+<h3>2. Your role and responsibilities</h3><p>As ${esc_(role)}, you will:</p>${dutiesHtml_(a.role)}<p>You will act in line with the ACRI Journals <a href="${siteUrl_()}/policies/">policies</a> and the COPE Core Practices.</p>
 <h3>3. Editorial independence</h3><p>The management team does not take part in decisions on individual manuscripts. You will not seek to influence the review or acceptance of any manuscript, and you will refer any concern about a manuscript to the journal's Editor-in-Chief.</p>
 <h3>4. Confidentiality</h3><p>You will keep confidential any non-public information about manuscripts, authors, reviewers, editors, finances and operations that you learn in this role. This continues after your term ends.</p>
 <h3>5. Conflicts of interest</h3><p>You will declare any interest that could affect, or appear to affect, your judgement, and step aside from any matter in which you have such an interest.</p>
@@ -1975,7 +2073,7 @@ function jadminAgreementHtml_(a, u, j) {
 <h3>1. Appointment and term</h3><p>You are appointed Journal Admin of the Journal from <b>${fmtD_(a.start)}</b> to <b>${fmtD_(a.end)}</b>. The appointment takes effect when you sign and may be renewed.</p>
 <h3>2. The hosting service</h3><p>ACRI Journals hosts the Journal free of charge on its platform: the journal website, the ACRI Editorial System (AES) for submission and peer review, typeset article pages and PDFs, DOIs through Zenodo, and long-term preservation. The <a href="${siteUrl_()}/policies/journal-hosting/">Journal Hosting Policy</a> and <a href="${siteUrl_()}/policies/partner-journal-terms/">Hosted Journal Terms</a> form part of this Agreement.</p>
 <h3>3. Publisher and ISSN</h3><p>The Institution is the publisher of the Journal and is responsible for its content. The Institution applies for and holds the Journal's ISSN in its own name, following the rules of the ISSN National Centre for India, and keeps the publisher details on the Journal's website accurate.</p>
-<h3>4. Your responsibilities</h3><p>You will keep the Journal's details, editorial team and issues up to date in AES; make sure the Journal has a qualified Editor-in-Chief and an editorial board; and make sure every research article is peer reviewed by at least two independent reviewers under the ACRI Journals <a href="${siteUrl_()}/policies/">editorial and ethics policies</a> and the COPE Core Practices.</p>
+<h3>4. Your responsibilities</h3>${dutiesHtml_('jadmin')}<p>In particular, you will keep the Journal's details, editorial team and issues up to date in AES; make sure the Journal has a qualified Editor-in-Chief and an editorial board; and make sure every research article is peer reviewed by at least two independent reviewers under the ACRI Journals <a href="${siteUrl_()}/policies/">editorial and ethics policies</a> and the COPE Core Practices.</p>
 <h3>5. Editorial independence</h3><p>Decisions on manuscripts belong to the Journal's editors. As Journal Admin you will not decide on, or seek to influence, the outcome of any manuscript unless you also hold an editorial role for it.</p>
 ${j.schoolJournal ? '<h3>6. Students under 18</h3><p>The Journal publishes work by school students. You will make sure the <a href="' + siteUrl_() + '/policies/child-safeguarding/">child safeguarding rules</a> are followed: written consent from a parent or guardian for every author under 18, supervision by a teacher or mentor, and no publication of students\' personal contact details.</p>' : ''}
 <h3>${j.schoolJournal ? 7 : 6}. Confidentiality and data protection</h3><p>You will keep manuscripts, reviews and personal data confidential and use them only for the Journal, in line with the <a href="${siteUrl_()}/policies/privacy/">Privacy Policy</a> and India's Digital Personal Data Protection Act, 2023.</p>
@@ -3577,12 +3675,39 @@ function updateMember_(c, userId, patch) {
   sh.getRange(m._row, 1, 1, h.length).setValues([cur]); dbDirty_('CommitteeMembers');
 }
 
+/** The public list of the Ethics Committee (content/ethics-committee.json → /ethics-committee/ on the website).
+ *  Names, designation, institution, committee role and the boards they serve on; never emails.
+ *  Committed to GitHub only when the list has changed. JSAM membership is never published. */
+function ecPublic_() {
+  const users = {}; all_('Users').forEach(u => users[u.id] = u);
+  const order = { chair: 0, secretary: 1, member: 2 };
+  const members = committeeMembers_('ethics').sort((a, b) => order[a.role] - order[b.role] || String(a.name).localeCompare(String(b.name))).map(m => {
+    const u = users[m.userId] || {}, boards = eligibleMembers_()[m.userId] || [];
+    return { role: m.role === 'chair' ? 'Chair' : m.role === 'secretary' ? 'Member Secretary' : 'Member', name: nameOf_(u) + (u.degrees ? ', ' + u.degrees : ''), plainName: nameOf_(u), designation: u.designation || '', department: u.department || '', affiliation: u.affiliation || '', country: u.country || '', photo: u.photo || '', orcid: u.orcid || '',
+      boards: boards.map(b => ({ journal: b.journal, code: b.code, role: (ROLES[b.role] || {}).label || b.role })) };
+  });
+  return { members: members, adminDecides: !members.some(m => m.role !== 'Member'), email: ethicsEmail_() };
+}
+function ecPublish_() {
+  const data = ecPublic_(), text = JSON.stringify(data);
+  const P = PropertiesService.getScriptProperties(), h = Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, text));
+  if (P.getProperty('EC_PUBLIC_HASH') === h || !prop_('GITHUB_TOKEN')) return false;
+  ghCommit_([{ path: 'content/ethics-committee.json', text: JSON.stringify(Object.assign({ updated: now_() }, data), null, 2) }], 'Ethics Committee membership');
+  P.setProperty('EC_PUBLIC_HASH', h);
+  return true;
+}
+
 /** Ethics Committee admin view of members (admins and the Controller of Journals). */
 function com_members(p, u) {
   need_(isOffice_(u), 'Not allowed.');
   return { ok: true, committee: 'ethics', items: committeeList_('ethics', true), deciders: ethicsDeciders_().map(m => m.name) };
 }
-function com_setMember(p, u) { need_(isOffice_(u), 'Not allowed.'); return setCommitteeMember_('ethics', p); }
+function com_setMember(p, u) {
+  need_(isOffice_(u), 'Not allowed.');
+  const r = setCommitteeMember_('ethics', p);
+  if (p.role !== undefined || p.active !== undefined) { try { ecPublish_(); } catch (e) { console.error(e); } }
+  return r;
+}
 
 // ------------------------------------------------------------ who does what in the Ethics Committee
 /** The Chair and the Member Secretary record decisions. Until either is named, the admin does. */

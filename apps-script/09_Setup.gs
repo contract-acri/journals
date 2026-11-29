@@ -67,7 +67,7 @@ function dailyTick() {
 /** Copy each journal's settings from the website repository (content/journals/<slug>/journal.json) into the sheet.
  *  Run once after setup(), and whenever journal.json was edited directly in GitHub. */
 /** Daily: add newly confirmed board members to the Ethics Committee and JSAM. */
-function committeesTick() { ['ethics', 'jsam'].forEach(c => committeeSync_(c)); }
+function committeesTick() { ['ethics', 'jsam'].forEach(c => committeeSync_(c)); ecPublish_(); }
 
 function syncJournalsFromRepo() {
   all_('Journals').forEach(r => {

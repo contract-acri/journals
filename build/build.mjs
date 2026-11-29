@@ -166,8 +166,8 @@ function footer() {
       <p style="margin:16px 0 0;max-width:320px">${esc(site.description)}</p></div>
     <div><h5>Journals</h5>${OWN.map(j => `<a href="/journals/${j.slug}/">${esc(j.code)}</a>`).join('')}${HOSTED.length ? '<a href="/journals/#hosted">Hosted journals</a>' : ''}<a href="/start-a-journal/">Start a journal</a></div>
     <div><h5>Publish</h5><a href="/for-authors/">For Authors</a><a href="/for-authors/#template">Manuscript template</a><a href="/portal/#/submit">Submit a manuscript</a><a href="/for-reviewers/">For Reviewers</a></div>
-    <div><h5>Policies</h5><a href="/policies/privacy/">Privacy</a><a href="/policies/terms/">Terms of use</a><a href="/policies/open-access/">Open access</a><a href="/policies/peer-review/">Peer review</a><a href="/policies/ethics/">Publication ethics</a><a href="/policies/ethics-committee/">Ethics Committee</a><a href="/policies/jsam/">JSAM</a><a href="/policies/">All policies →</a></div>
-    <div><h5>Network</h5><a href="/about/">About ACRI Journals</a><a href="/management/">Management</a><a href="/start-a-journal/">Start a journal</a><a href="/how-it-works/">How it works</a><a href="/aes/">AES editorial system</a><a href="/one/">ACRI One</a><a href="/partners/">Partners</a><a href="/search/">Search</a><a href="/verify/">Verify a document</a><a href="/rss.xml">RSS</a><a href="/contact/">Contact</a><a href="/one/">Sign in</a><a href="https://www.acriverse.acriindia.org">ACRIVERSE</a></div>
+    <div><h5>Policies</h5><a href="/policies/privacy/">Privacy</a><a href="/policies/terms/">Terms of use</a><a href="/policies/open-access/">Open access</a><a href="/policies/peer-review/">Peer review</a><a href="/policies/ethics/">Publication ethics</a><a href="/policies/jsam/">JSAM</a><a href="/policies/">All policies →</a><a href="${POLICY_PDF}">Download all (PDF)</a></div>
+    <div><h5>Network</h5><a href="/about/">About ACRI Journals</a><a href="/management/">Management</a><a href="/ethics-committee/">Ethics Committee</a><a href="/start-a-journal/">Start a journal</a><a href="/how-it-works/">How it works</a><a href="/aes/">AES editorial system</a><a href="/one/">ACRI One</a><a href="/partners/">Partners</a><a href="/search/">Search</a><a href="/verify/">Verify a document</a><a href="/rss.xml">RSS</a><a href="/contact/">Contact</a><a href="/one/">Sign in</a><a href="https://www.acriverse.acriindia.org">ACRIVERSE</a></div>
   </div>
   <div class="legal"><span>© ${new Date().getFullYear()} ACRI Journals · Part of ACRIVERSE. Website © ${esc(pubInfo().name)}; articles © their authors, open access under the licence stated on each article. Published by ${esc(pubInfo().name)}.</span><span><a href="/policies/privacy/">Privacy</a> · <a href="/policies/terms/">Terms</a> · <a href="/policies/">All policies</a> · <a href="/about/#contact">Contact</a></span></div>
 </div></footer>`;
@@ -990,11 +990,11 @@ function policyPages() {
   const list = policies(site);
   const side = (cur) => POLICY_GROUPS.map(g => `<div style="margin-bottom:14px"><div class="kicker" style="color:var(--muted);margin:0 0 6px 16px">${esc(g)}</div>${list.filter(p => p.group === g).map(p => `<a href="/policies/${p.slug}/"${p.slug === cur ? ' class="on"' : ''}>${esc(p.title)}</a>`).join('')}</div>`).join('');
   const out = [];
-  out.push(['/policies/', layout({ title: 'Policies', canonical: BASE + '/policies/', desc: 'Editorial, legal and privacy policies of ACRI Journals.', body: `<div class="wrap page"><div class="page-h"><span class="kicker">Policies</span><h1>Policies of ACRI Journals</h1><p>The standards every ACRI journal, author, reviewer and editor works by. Version ${esc(site.policyVersion)}, effective ${fmtLong(site.policyEffective)}.</p></div>
+  out.push(['/policies/', layout({ title: 'Policies', canonical: BASE + '/policies/', desc: 'Editorial, legal and privacy policies of ACRI Journals.', body: `<div class="wrap page"><div class="page-h"><span class="kicker">Policies</span><h1>Policies of ACRI Journals</h1><p>The standards every ACRI journal, author, reviewer and editor works by. Version ${esc(site.policyVersion)}, effective ${fmtLong(site.policyEffective)}.</p><p style="margin-top:16px"><a class="btn btn-accent" href="${POLICY_PDF}" download>⤓ Download all ${list.length} policies (one PDF)</a></p></div>
     ${POLICY_GROUPS.map(g => `<section class="toc-sec"><h2>${esc(g)}</h2><div class="grid3" style="margin-top:18px">${list.filter(p => p.group === g).map(p => `<a class="card" href="/policies/${p.slug}/"><h3 style="margin-top:0">${esc(p.title)}</h3><p>${esc(p.summary)}</p></a>`).join('')}</div></section>`).join('')}</div>` })]);
   for (const p of list) out.push([`/policies/${p.slug}/`, layout({ title: p.title, canonical: BASE + `/policies/${p.slug}/`, desc: p.summary, body: `<div class="wrap page cols"><nav class="side-nav" aria-label="Policies">${side(p.slug)}</nav>
     <div class="prose"><span class="kicker">${esc(p.group)}</span><h1 style="font:600 36px/1.2 var(--serif);margin:8px 0 6px">${esc(p.title)}</h1><p class="meta" style="font-family:var(--sans)">Version ${esc(site.policyVersion)} · Effective ${fmtLong(site.policyEffective)}</p>${p.html}
-    <p class="meta" style="font-family:var(--sans);margin-top:40px;border-top:1px solid var(--line);padding-top:14px">Questions about this policy: <a href="/contact/">contact the editorial office</a>. All policies: <a href="/policies/">ACRI Journals policies</a>.</p></div></div>` })]);
+    <p class="meta" style="font-family:var(--sans);margin-top:40px;border-top:1px solid var(--line);padding-top:14px">Questions about this policy: <a href="/contact/">contact the editorial office</a>. All policies: <a href="/policies/">ACRI Journals policies</a> · <a href="${POLICY_PDF}" download>download all as one PDF</a>.</p></div></div>` })]);
   return out;
 }
 function partnersPage() {
@@ -1031,6 +1031,41 @@ function verifyPage() {
   out.innerHTML=r.found?'<div class="kp" style="border-top-color:#1F7A4D"><h2 style="margin-top:0">Genuine document</h2><p><b>'+e(r.ref)+'</b></p><p>'+e(r.type)+(r.journal?' · '+e(r.journal):'')+'<br>Issued '+e(r.date)+'<br>'+e(r.subject)+'</p><p><b>Status:</b> '+e(r.status)+'</p></div>':'<div class="kp" style="border-top-color:#B42318"><h2 style="margin-top:0">Not found</h2><p>No document with the reference <b>'+e(r.ref)+'</b> was issued by ACRI Journals.</p></div>'}catch(x){out.innerHTML='<p>The check could not be completed. Please try again.</p>'}}
   f.onsubmit=(ev)=>{ev.preventDefault();const v=f.ref.value.trim();history.replaceState(null,'','?ref='+encodeURIComponent(v));check(v)};const q=new URLSearchParams(location.search).get('ref');if(q){f.ref.value=q;check(q)}})();</script>`;
   return layout({ title: 'Verify a document', canonical: BASE + '/verify/', desc: 'Check that a letter, certificate or committee decision from ACRI Journals is genuine.', body });
+}
+
+// ---------------------------------------------------------------- Ethics Committee (public page, members from content/ethics-committee.json)
+const EC_FILE = path.join(CONTENT, 'ethics-committee.json');
+const EC = fs.existsSync(EC_FILE) ? readJSON(EC_FILE) : { members: [] };
+function ethicsCommitteePage() {
+  const M = EC.members || [], lead = M.filter(p => p.role !== 'Member'), rest = M.filter(p => p.role === 'Member');
+  const mail = EC.email || site.ethicsEmail || `ethics@${site.mailDomain}`;
+  const card = (p) => `<div class="person${p.photo ? ' has-photo' : ''}">${p.photo ? `<img class="pph" src="${esc(p.photo)}" alt="${esc(p.name)}" loading="lazy" width="84" height="84">` : `<div class="pph pini">${initials(p)}</div>`}<span class="role">${esc(p.role)}</span><b>${esc(p.name)}</b>${p.designation ? `<span>${esc(p.designation)}${p.department ? ', ' + esc(p.department) : ''}</span>` : ''}${p.affiliation ? `<span>${esc(p.affiliation)}</span>` : ''}${p.country ? `<span>${esc(p.country)}</span>` : ''}${(p.boards || []).length ? `<span class="lbl">Editorial board</span><span>${p.boards.map(b => `<a href="/journals/${esc(b.journal)}/editorial-board/">${esc(b.code)}</a> · ${esc(b.role)}`).join('<br>')}</span>` : ''}${p.orcid ? `<span><a class="orcidl" href="https://orcid.org/${esc(p.orcid)}" rel="noopener">${ORCID}${esc(p.orcid)}</a></span>` : ''}</div>`;
+  const steps = [['Referral or application', 'A peer reviewer or an editor asks for the committee\'s go-ahead on a manuscript, or a researcher applies for approval of a study before collecting data.'], ['Review', 'Members read the case, may ask the authors for documents such as consent forms or an approval letter, and give their recommendations. Members with a conflict of interest stay out.'], ['Decision', 'The Chair or the Member Secretary records the decision: approved, approved with conditions, not required, changes needed, or not approved.'], ['Signed letter', `The decision is sent from ${mail} as a signed letter on the committee's letterhead. Anyone can check it at /verify/.`]];
+  const body = `<div class="wrap page"><div class="page-h"><span class="kicker">ACRI Journals</span><h1>ACRI Research Ethics Committee</h1><p>The committee protects the people who take part in research published by ACRI Journals. It gives an additional go-ahead on the ethics of research in a manuscript when a reviewer or an editor asks for one, and it reviews minimal-risk studies in the social sciences, management and education for researchers who have no ethics committee of their own, such as school students. It does not review clinical trials or biomedical and health research.</p>
+  <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:18px"><a class="btn btn-accent" href="/portal/#/ethics/apply">Apply for ethics approval of a study</a><a class="btn btn-ghost" href="/policies/ethics-committee/">Ethics Committee Policy</a><a class="btn btn-ghost" href="/verify/">Verify a letter</a></div></div>
+  <section class="toc-sec"><h2>How it works</h2><div class="grid3" style="margin-top:18px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr))">${steps.map(([h, t], i) => `<div class="card" style="cursor:default"><span class="kicker">Step ${i + 1}</span><h3 style="margin:6px 0 8px">${esc(h)}</h3><p>${esc(t)}</p></div>`).join('')}</div></section>
+  <section class="toc-sec"><h2>Chair and Member Secretary</h2>${lead.length ? `<div class="board" style="margin-top:18px">${lead.map(card).join('')}</div>` : '<p class="meta" style="margin-top:14px">The Chair and the Member Secretary are being named. Until then, the ACRI Journals office records the committee\'s decisions.</p>'}</section>
+  <section class="toc-sec"><h2>Members</h2><p class="meta" style="margin:8px 0 0">Members are the confirmed members of the editorial boards of the ACRI journals, for as long as their appointment lasts.</p>${rest.length ? `<div class="board" style="margin-top:18px">${rest.map(card).join('')}</div>` : '<p class="meta" style="margin-top:14px">The membership list will appear here.</p>'}</section>
+  <section class="toc-sec"><h2>Contact</h2><div class="prose" style="margin-top:12px;font-size:16px">Write to the committee at <a href="mailto:${esc(mail)}">${esc(mail)}</a>.${EC.updated ? ` <span class="meta">Membership updated ${esc(fmtDate(String(EC.updated).slice(0, 10)))}.</span>` : ''}</div></section></div>`;
+  return layout({ title: 'ACRI Research Ethics Committee', canonical: BASE + '/ethics-committee/', desc: 'The ACRI Research Ethics Committee: what it reviews, how to apply, and its members.', body });
+}
+
+// ---------------------------------------------------------------- all policies in one PDF (/downloads/ACRI-Journals-Policies.pdf)
+const POLICY_PDF = '/downloads/ACRI-Journals-Policies.pdf';
+function policiesPrint() {
+  const list = policies(site), ver = site.policyVersion || '1.0', eff = site.policyEffective || '';
+  const toc = POLICY_GROUPS.map(g => `<h3>${esc(g)}</h3><ol>${list.filter(p => p.group === g).map(p => `<li><a href="#${p.slug}">${esc(p.title)}</a></li>`).join('')}</ol>`).join('');
+  const all = POLICY_GROUPS.flatMap(g => list.filter(p => p.group === g)).map(p => `<section class="pol" id="${p.slug}"><div class="grp">${esc(p.group)}</div><h1>${esc(p.title)}</h1><p class="sum">${esc(p.summary)}</p><div class="tx">${p.html.replace(/href="\//g, `href="${BASE}/`)}</div><p class="src">Online: ${esc(BASE)}/policies/${p.slug}/</p></section>`).join('');
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>ACRI Journals Policies</title><style>
+@font-face{font-family:Lora;src:url(/assets/fonts/Lora.woff)}@font-face{font-family:Inter;src:url(/assets/fonts/Inter-Regular.woff)}@font-face{font-family:Inter;font-weight:600;src:url(/assets/fonts/Inter-SemiBold.woff)}@font-face{font-family:Inter;font-weight:700;src:url(/assets/fonts/Inter-Bold.woff)}
+@page{size:A4;margin:18mm 18mm 20mm}body{font:10.5pt/1.55 Lora,Georgia,serif;color:#15191E;margin:0}a{color:#0B2545;text-decoration:none}
+.cover{height:245mm;display:flex;flex-direction:column;justify-content:center;border-left:6px solid #0B2545;padding-left:16mm}.cover .wm{font:700 30pt Georgia,serif;color:#0B2545}.cover .wm span{font:700 11pt Inter,Arial;letter-spacing:.35em;border-left:2px solid #1F7A4D;padding-left:12px;margin-left:10px;vertical-align:4px}
+.cover h1{font:600 34pt/1.15 Lora,serif;margin:28mm 0 6mm}.cover p{font:11pt/1.6 Inter,Arial,sans-serif;color:#2F3742;margin:0 0 3mm}
+.toc{page-break-before:always}.toc h2{font:600 20pt Lora,serif;margin:0 0 6mm}.toc h3{font:700 9pt Inter,Arial;letter-spacing:.12em;text-transform:uppercase;color:#1F7A4D;margin:6mm 0 2mm}.toc ol{margin:0 0 0 6mm;padding:0;font:10pt/1.7 Inter,Arial}
+.pol{page-break-before:always}.grp{font:700 8.5pt Inter,Arial;letter-spacing:.14em;text-transform:uppercase;color:#1F7A4D}.pol h1{font:600 20pt/1.2 Lora,serif;margin:2mm 0 2mm;color:#0B2545}.sum{font:italic 10.5pt Lora,serif;color:#5E6875;margin:0 0 5mm;border-bottom:1px solid #E2E5E9;padding-bottom:4mm}
+.tx h2{font:600 12.5pt Lora,serif;margin:5mm 0 2mm;page-break-after:avoid}.tx h3{font:600 11pt Lora,serif;margin:4mm 0 1.5mm}.tx p,.tx li{orphans:3;widows:3}.tx ul,.tx ol{padding-left:6mm}.tx code{font-size:9pt}.src{font:8.5pt Inter,Arial;color:#8A939F;margin-top:6mm}
+</style></head><body><div class="cover"><div class="wm">ACRI<span>JOURNALS</span></div><h1>Policies</h1><p>Editorial, research integrity, governance, committee, hosting, legal and privacy policies of ACRI Journals.</p><p>Version ${esc(ver)}${eff ? ` · effective ${esc(fmtDate(eff))}` : ''} · ${list.length} policies</p><p>${esc(site.publisherName || site.legalEntity || '')}${site.publisherAddress ? ', ' + esc(site.publisherAddress) : ''}</p><p>The current version of every policy is at ${esc(BASE)}/policies/</p></div>
+<div class="toc"><h2>Contents</h2>${toc}</div>${all}</body></html>`;
 }
 
 async function main() {
@@ -1074,6 +1109,7 @@ async function main() {
   page('/management/', managementPage());
   page('/start-a-journal/', startJournalPage());
   page('/verify/', verifyPage());
+  page('/ethics-committee/', ethicsCommitteePage());
   for (const j of HOSTED) { page(`/journals/${j.slug}/login/`, hostEntry(j, 'login')); page(`/journals/${j.slug}/submit/`, hostEntry(j, 'submit')); }
   for (const p of MGMT) if (p.slug) page(mgmtUrl(p), mgmtPersonPage(p));
   // Site pages (About, For Authors, For Reviewers, Search): content/pages overrides the built-in copies in build/pages.
@@ -1118,6 +1154,10 @@ async function main() {
       printList.push({ id: a.id, html: `/_print/${a.journal}/${a.slug}.html`, out: a.pdfPath, hash: pdfHash, title: strip(a.title), journal: a.j.name, code: a.j.code, citation: `${a.j.abbrev}. ${year(a.published)};${a.volume || ''}${a.issue ? `(${a.issue})` : ''}:${loc(a)}`, doi: a.doi || '', accent: a.j.accent });
     }
   }
+  { const html = policiesPrint(), h = hash(html); write(path.join(DIST, '_print/policies.html'), html);
+    const stored = path.join(ROOT, 'content', 'typeset', `POLICIES-${h}.pdf`);
+    if (fs.existsSync(stored)) { fs.mkdirSync(path.join(DIST, 'downloads'), { recursive: true }); fs.copyFileSync(stored, path.join(DIST, POLICY_PDF)); }
+    printList.push({ id: 'POLICIES', html: '/_print/policies.html', out: POLICY_PDF, hash: h, title: 'ACRI Journals Policies', journal: 'ACRI Journals', code: 'ACRI Journals', citation: `Policies, version ${site.policyVersion || '1.0'}${site.policyEffective ? ', effective ' + fmtDate(site.policyEffective) : ''}`, doi: '', accent: '#0B2545' }); }
   write(path.join(DIST, '_print/manifest.json'), JSON.stringify(printList, null, 1));
   // Feeds, search, sitemap, robots, headers
   write(path.join(DIST, 'rss.xml'), rss(pub, site.name, BASE + '/', site.description));

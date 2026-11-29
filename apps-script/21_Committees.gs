@@ -74,12 +74,39 @@ function updateMember_(c, userId, patch) {
   sh.getRange(m._row, 1, 1, h.length).setValues([cur]); dbDirty_('CommitteeMembers');
 }
 
+/** The public list of the Ethics Committee (content/ethics-committee.json → /ethics-committee/ on the website).
+ *  Names, designation, institution, committee role and the boards they serve on; never emails.
+ *  Committed to GitHub only when the list has changed. JSAM membership is never published. */
+function ecPublic_() {
+  const users = {}; all_('Users').forEach(u => users[u.id] = u);
+  const order = { chair: 0, secretary: 1, member: 2 };
+  const members = committeeMembers_('ethics').sort((a, b) => order[a.role] - order[b.role] || String(a.name).localeCompare(String(b.name))).map(m => {
+    const u = users[m.userId] || {}, boards = eligibleMembers_()[m.userId] || [];
+    return { role: m.role === 'chair' ? 'Chair' : m.role === 'secretary' ? 'Member Secretary' : 'Member', name: nameOf_(u) + (u.degrees ? ', ' + u.degrees : ''), plainName: nameOf_(u), designation: u.designation || '', department: u.department || '', affiliation: u.affiliation || '', country: u.country || '', photo: u.photo || '', orcid: u.orcid || '',
+      boards: boards.map(b => ({ journal: b.journal, code: b.code, role: (ROLES[b.role] || {}).label || b.role })) };
+  });
+  return { members: members, adminDecides: !members.some(m => m.role !== 'Member'), email: ethicsEmail_() };
+}
+function ecPublish_() {
+  const data = ecPublic_(), text = JSON.stringify(data);
+  const P = PropertiesService.getScriptProperties(), h = Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, text));
+  if (P.getProperty('EC_PUBLIC_HASH') === h || !prop_('GITHUB_TOKEN')) return false;
+  ghCommit_([{ path: 'content/ethics-committee.json', text: JSON.stringify(Object.assign({ updated: now_() }, data), null, 2) }], 'Ethics Committee membership');
+  P.setProperty('EC_PUBLIC_HASH', h);
+  return true;
+}
+
 /** Ethics Committee admin view of members (admins and the Controller of Journals). */
 function com_members(p, u) {
   need_(isOffice_(u), 'Not allowed.');
   return { ok: true, committee: 'ethics', items: committeeList_('ethics', true), deciders: ethicsDeciders_().map(m => m.name) };
 }
-function com_setMember(p, u) { need_(isOffice_(u), 'Not allowed.'); return setCommitteeMember_('ethics', p); }
+function com_setMember(p, u) {
+  need_(isOffice_(u), 'Not allowed.');
+  const r = setCommitteeMember_('ethics', p);
+  if (p.role !== undefined || p.active !== undefined) { try { ecPublish_(); } catch (e) { console.error(e); } }
+  return r;
+}
 
 // ------------------------------------------------------------ who does what in the Ethics Committee
 /** The Chair and the Member Secretary record decisions. Until either is named, the admin does. */
