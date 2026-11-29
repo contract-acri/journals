@@ -1,43 +1,6 @@
 {
-  "updated": "2026-11-29T07:27:27.374Z",
-  "members": [
-    {
-      "role": "Member",
-      "name": "Jaimine Vaishnav, PhD",
-      "plainName": "Jaimine Vaishnav",
-      "designation": "Associate Professor",
-      "department": "School of Management and Entrepreneurship",
-      "affiliation": "ATLAS SkillTech University",
-      "country": "India",
-      "photo": "/assets/people/u1ee8f06202d6445c.jpg?v=mwu2uvsh",
-      "orcid": "0009-0003-9582-3420",
-      "boards": [
-        {
-          "journal": "ijbmrs",
-          "code": "IJBMRS",
-          "role": "Editorial Board Member"
-        }
-      ]
-    },
-    {
-      "role": "Member",
-      "name": "Santosh Kumar Yadav, PhD",
-      "plainName": "Santosh Kumar Yadav",
-      "designation": "Assistant Professor",
-      "department": "Operations and IT",
-      "affiliation": "ICFAI Business School (IBS) Hyderabad",
-      "country": "India",
-      "photo": "/assets/people/ua8cc4329d83543e7.jpg?v=mwuanuhp",
-      "orcid": "0000-0002-9546-0565",
-      "boards": [
-        {
-          "journal": "ijbmrs",
-          "code": "IJBMRS",
-          "role": "Editorial Board Member"
-        }
-      ]
-    }
-  ],
+  "updated": "2026-11-29T07:27:30.320Z",
+  "members": [],
   "adminDecides": true,
   "email": "ethics@journals.acriindia.org"
 }
