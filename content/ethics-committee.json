@@ -1,0 +1,97 @@
+{
+  "updated": "2026-11-29T07:26:53.596Z",
+  "members": [
+    {
+      "role": "Chair",
+      "name": "Aalap Patel, PhD",
+      "plainName": "Aalap Patel",
+      "designation": "Assistant Professor",
+      "department": "Management",
+      "affiliation": "Karnavati University",
+      "country": "India",
+      "photo": "/assets/people/u82b172d8fa724ca4.jpg?v=mwui9wf6",
+      "orcid": "",
+      "boards": [
+        {
+          "journal": "ijbmrs",
+          "code": "IJBMRS",
+          "role": "Senior Editor"
+        }
+      ]
+    },
+    {
+      "role": "Member",
+      "name": "Charmi Shah",
+      "plainName": "Charmi Shah",
+      "designation": "Assistant professor",
+      "department": "",
+      "affiliation": "GLS University",
+      "country": "India",
+      "photo": "",
+      "orcid": "",
+      "boards": [
+        {
+          "journal": "ijbmrs",
+          "code": "IJBMRS",
+          "role": "Editorial Board Member"
+        }
+      ]
+    },
+    {
+      "role": "Member",
+      "name": "Dr Malay Patel, PhD",
+      "plainName": "Dr Malay Patel",
+      "designation": "Associate Professor",
+      "department": "Management",
+      "affiliation": "Unitedworld Institute of Management, Karnavati University",
+      "country": "India",
+      "photo": "/assets/people/u98892e8c928946b7.jpg?v=mwvdu9ui",
+      "orcid": "0000-0001-8237-242X",
+      "boards": [
+        {
+          "journal": "ijbmrs",
+          "code": "IJBMRS",
+          "role": "Editorial Board Member"
+        }
+      ]
+    },
+    {
+      "role": "Member",
+      "name": "Jaimine Vaishnav, PhD",
+      "plainName": "Jaimine Vaishnav",
+      "designation": "Associate Professor",
+      "department": "School of Management and Entrepreneurship",
+      "affiliation": "ATLAS SkillTech University",
+      "country": "India",
+      "photo": "/assets/people/u1ee8f06202d6445c.jpg?v=mwu2uvsh",
+      "orcid": "0009-0003-9582-3420",
+      "boards": [
+        {
+          "journal": "ijbmrs",
+          "code": "IJBMRS",
+          "role": "Editorial Board Member"
+        }
+      ]
+    },
+    {
+      "role": "Member",
+      "name": "Santosh Kumar Yadav, PhD",
+      "plainName": "Santosh Kumar Yadav",
+      "designation": "Assistant Professor",
+      "department": "Operations and IT",
+      "affiliation": "ICFAI Business School (IBS) Hyderabad",
+      "country": "India",
+      "photo": "/assets/people/ua8cc4329d83543e7.jpg?v=mwuanuhp",
+      "orcid": "0000-0002-9546-0565",
+      "boards": [
+        {
+          "journal": "ijbmrs",
+          "code": "IJBMRS",
+          "role": "Editorial Board Member"
+        }
+      ]
+    }
+  ],
+  "adminDecides": false,
+  "email": "ethics@journals.acriindia.org"
+}
