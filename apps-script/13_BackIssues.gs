@@ -5,7 +5,7 @@
 function biPath_(j, id) { return 'content/articles/' + j + '/' + id; }
 
 function bi_list(p, u) {
-  need_(isAdmin_(u));
+  need_(isOffice_(u));
   const dir = gh_('get', '/contents/content/articles/' + p.journal + '?ref=' + prop_('GITHUB_BRANCH', 'main')) || [];
   let idx = [];
   try { idx = JSON.parse(UrlFetchApp.fetch(siteUrl_() + '/search/index.json', { muteHttpExceptions: true }).getContentText() || '[]'); } catch (e) { }
@@ -15,7 +15,7 @@ function bi_list(p, u) {
   return { ok: true, items: items };
 }
 function bi_get(p, u) {
-  need_(isAdmin_(u));
+  need_(isOffice_(u));
   const raw = ghRead_(biPath_(p.journal, p.id) + '/article.json'); need_(raw, 'Article not found.');
   return { ok: true, article: JSON.parse(raw), body: ghRead_(biPath_(p.journal, p.id) + '/body.html') || '' };
 }
@@ -27,7 +27,7 @@ function bi_get(p, u) {
  *  At least one of these must exist for a new article.
  */
 function bi_save(p, u) {
-  need_(isAdmin_(u));
+  need_(isOffice_(u));
   const a = p.article || {};
   need_(/^[A-Z0-9]+-\d{4}-\d{3,}$/.test(a.id || ''), 'Article ID must look like IJBMRS-2025-001.');
   need_(a.journal && a.title && a.published, 'Journal, title and original publication date are required.');
@@ -60,7 +60,7 @@ function bi_save(p, u) {
 
 /** Bulk add from CSV text (same columns as legacy/ijbmrs-template.csv). PDFs are fetched from their URLs. */
 function bi_bulk(p, u) {
-  need_(isAdmin_(u));
+  need_(isOffice_(u));
   const rows = parseCsv_(p.csv || ''); need_(rows.length, 'No rows found. Include the header row.');
   const out = []; let batch = [];
   const flush = () => { if (batch.length) { ghCommit_(batch, 'Back issues: bulk import (' + batch.filter(f => /article.json$/.test(f.path)).length + ')'); batch = []; } };
@@ -110,7 +110,7 @@ function parseCsv_(text) {
 /** Register a NEW DOI for a back-issue article on Zenodo, keeping the original publication date,
  *  and recording any previous DOI as an identical work. */
 function bi_registerDoi(p, u) {
-  need_(isAdmin_(u));
+  need_(isOffice_(u));
   const base = biPath_(p.journal, p.id);
   const a = JSON.parse(ghRead_(base + '/article.json') || 'null'); need_(a, 'Article not found.');
   const j = journalRow_(p.journal);

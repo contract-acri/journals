@@ -6,7 +6,7 @@ function sh_(name) {
   if (!s) throw new Error('Missing sheet "' + name + '". Run setup() once.');
   return s;
 }
-const JSON_COLS = { authors: 1, affiliations: 1, declarations: 1, roles: 1, scores: 1, json: 1, flags: 1, keywords: 1, subject: 1, subjects: 1, journals: 1, content: 1, audience: 1, stats: 1, config: 1, tags: 1, signMeta: 1 };
+const JSON_COLS = { authors: 1, affiliations: 1, declarations: 1, roles: 1, scores: 1, json: 1, flags: 1, keywords: 1, subject: 1, subjects: 1, journals: 1, content: 1, audience: 1, stats: 1, config: 1, tags: 1, signMeta: 1, files: 1, votes: 1, comments: 1, responses: 1, details: 1 };
 
 function decode_(k, v) {
   if (v === '' || v === null) return JSON_COLS[k] ? null : '';

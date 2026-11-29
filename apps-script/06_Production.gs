@@ -16,8 +16,9 @@ function articleMeta_(s) {
 }
 
 function prod_send(p, u) {
-  need_(isAdmin_(u), 'Production is handled by the editorial office.');
+  need_(isOffice_(u), 'Production is handled by the editorial office.');
   const s = sub_(p.id); need_(['accepted', 'production', 'proof'].indexOf(s.status) >= 0, 'Only accepted manuscripts can go to production.');
+  ethicsGate_(s, 'sent to production');
   const files = where_('Files', f => f.subId === s.id && String(f.active) !== 'false');
   const ms = files.filter(f => f.kind === 'final').pop() || files.filter(f => f.kind === 'manuscript').pop();
   need_(ms && /\.docx$/i.test(ms.name), 'No final .docx manuscript found.');
@@ -39,7 +40,7 @@ function prod_send(p, u) {
 
 /** Called by the portal (and a 10-minute trigger): when the converted article exists in the repo, notify the author. */
 function prod_check(p, u) {
-  if (u) need_(isAdmin_(u), 'Not allowed.');
+  if (u) need_(isOffice_(u), 'Not allowed.');
   const list = p && p.id ? [sub_(p.id)] : where_('Submissions', s => s.status === 'production');
   const out = [];
   list.forEach(s => {
@@ -61,12 +62,12 @@ function productionTick() { try { prod_check({}, null); } catch (e) { console.er
 
 /** Read / edit the converted article directly (fix a typo, a caption, an affiliation). */
 function prod_source(p, u) {
-  need_(isAdmin_(u), 'Not allowed.');
+  need_(isOffice_(u), 'Not allowed.');
   const s = sub_(p.id);
   return { ok: true, article: ghRead_(artPath_(s) + '/article.json'), body: ghRead_(artPath_(s) + '/body.html') };
 }
 function prod_saveSource(p, u) {
-  need_(isAdmin_(u), 'Not allowed.');
+  need_(isOffice_(u), 'Not allowed.');
   const s = sub_(p.id);
   JSON.parse(p.article); // validate
   ghCommit_([{ path: artPath_(s) + '/article.json', text: p.article }, { path: artPath_(s) + '/body.html', text: p.body }], 'Edit: ' + s.id);
@@ -75,8 +76,9 @@ function prod_saveSource(p, u) {
 }
 
 function prod_publish(p, u) {
-  need_(isAdmin_(u), 'Not allowed.');
+  need_(isOffice_(u), 'Not allowed.');
   const s = sub_(p.id);
+  jsamGate_(s.journal, 'publish'); ethicsGate_(s, 'published');
   if ((journalRow_(s.journal) || {}).partner) { const rd = hostReadiness_(s.journal); need_(rd.ready, 'This hosted journal does not yet meet the ISSN India requirements. Still needed: ' + rd.items.filter(x => x.required && !x.ok).map(x => x.label).join('; ') + '.'); } need_(['proof', 'proof_approved'].indexOf(s.status) >= 0 || p.force, 'Publish after the author has approved the proofs.');
   const raw = ghRead_(artPath_(s) + '/article.json'); need_(raw, 'Converted article not found in the repository.');
   const a = JSON.parse(raw);
@@ -99,7 +101,7 @@ function prod_publish(p, u) {
 }
 
 function prod_registerDoi(p, u) {
-  need_(isAdmin_(u), 'Not allowed.');
+  need_(isOffice_(u), 'Not allowed.');
   const s = sub_(p.id); need_(s.status === 'published', 'Publish the article first.');
   const sub = Object.assign({}, s, { abstract: tryJson_(s.abstract) });
   let r;
@@ -110,7 +112,7 @@ function prod_registerDoi(p, u) {
   return { ok: true, doi: r.doi, url: r.url };
 }
 function prod_reserveDoi(p, u) {
-  need_(isAdmin_(u), 'Not allowed.');
+  need_(isOffice_(u), 'Not allowed.');
   const s = sub_(p.id); need_(!s.zenodoId, 'A DOI is already reserved: ' + s.doi);
   const z = zenodoReserve_(Object.assign({}, s, { abstract: tryJson_(s.abstract) }), journalRow_(s.journal));
   update_('Submissions', 'id', s.id, { zenodoId: z.id, doi: z.doi });

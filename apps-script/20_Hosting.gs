@@ -12,7 +12,7 @@ function public_hostApply(p) {
   need_(t('contactName').length >= 2, 'Please enter your name.');
   const email = normEmail_(p.contactEmail);
   need_(/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email), 'Please enter a valid email address.');
-  need_(instEmailOk_(email), 'Please use your official institutional email address, not a personal Gmail, Yahoo or Outlook address.');
+  instEmailOk_(email); // throws for Gmail, Yahoo, Outlook and other personal addresses
   need_(t('journalName').length >= 5, 'Please enter the proposed name of the journal.');
   need_(t('scope', 3000).length >= 40, 'Please describe the aims and scope of the journal in a few sentences.');
   need_(p.agree === true, 'Please accept the Journal Hosting Policy.');
@@ -23,20 +23,26 @@ function public_hostApply(p) {
     journalName: t('journalName'), acronym: t('acronym', 12).toUpperCase(), scope: t('scope', 3000), subjects: t('subjects', 600), frequency: t('frequency', 40), audience: t('audience', 200),
     eicName: t('eicName', 120), eicEmail: normEmail_(p.eicEmail || ''), adminEmail: normEmail_(p.adminEmail || email), notes: t('notes', 2000) });
   mailTemplate_('host_received', email, { name: rec.contactName, journal: rec.journalName, institution: rec.institution });
+  // Every new journal needs JSAM admission: the application opens an admission case automatically.
+  try { jsamOpenAdmission_(rec); } catch (e) { console.error(e); }
   return { ok: true, message: 'Thank you. Your application has been received. We will review it and reply by email, usually within two weeks.' };
 }
 
 function host_list(p, u) {
-  need_(isAdmin_(u), 'Not allowed.');
+  need_(isGrowth_(u), 'Not allowed.');
   const apps = all_('HostApps').map(a => { delete a._row; return a; }).reverse();
   const journals = all_('Journals').filter(r => (r.json || {}).partner).map(r => { const j = journalRow_(r.slug); return { slug: r.slug, code: r.code, name: r.name, publisher: (j.publisher || {}).name || '', status: j.partnerStatus || 'setup', active: j.active, school: !!j.schoolJournal, ready: hostReadiness_(r.slug) }; });
-  return { ok: true, apps: apps, journals: journals, types: INST_TYPES };
+  const cases = {}; all_('JsamCases').filter(c => c.appId).forEach(c => cases[c.appId] = { ref: c.ref, status: c.status, usedFor: c.usedFor });
+  apps.forEach(a => a.jsam = cases[a.id] || null);
+  journals.forEach(j => { const jj = journalRow_(j.slug); j.jsamStatus = jj.jsamStatus || 'good'; });
+  return { ok: true, apps: apps, journals: journals, types: INST_TYPES, admitted: jsamAdmittedFree_() };
 }
 
 function host_decide(p, u) {
   need_(isAdmin_(u), 'Not allowed.');
   const a = find_('HostApps', 'id', p.id); need_(a, 'Application not found.');
-  need_(['declined', 'new', 'reviewing'].indexOf(p.status) >= 0, 'Unknown status.');
+  // Admission (approve or decline) is decided in JSAM. Here the office can only mark an application as being reviewed.
+  need_(['new', 'reviewing'].indexOf(p.status) >= 0, 'Approving or declining a journal is a JSAM decision. Open the admission case in JSAM.');
   update_('HostApps', 'id', a.id, { status: p.status, decidedBy: u.email, decidedAt: now_(), decisionNote: String(p.note || '').slice(0, 2000) });
   if (p.status === 'declined' && p.notify !== false) mailTemplate_('host_declined', a.contactEmail, { name: a.contactName, journal: a.journalName, note: p.note || '' });
   return { ok: true };
@@ -51,7 +57,7 @@ function host_create(p, u) {
   const adminEmail = normEmail_(p.adminEmail), eicEmail = normEmail_(p.eicEmail || '');
   need_(/@/.test(adminEmail), 'Enter the email of the Journal Admin at the institution.');
   Object.assign(j, { partner: true, partnerStatus: 'setup', active: true, scopeType: j.scopeType || 'national' });
-  const res = adm_saveJournal({ journal: j, publish: p.publish }, u);
+  const res = adm_saveJournal({ journal: j, publish: p.publish, appId: p.appId, jsamCase: p.jsamCase }, u);
   const start = today_(), end = Utilities.formatDate(new Date(Date.now() + 3 * 365 * 864e5), 'Asia/Kolkata', 'yyyy-MM-dd');
   const out = [];
   team_appoint({ journal: j.slug, role: 'jadmin', email: adminEmail, given: p.adminGiven || '', family: p.adminFamily || '', title: 'Journal Admin', start: start, end: end, showOnSite: false, days: 14 }, u); out.push('Journal Admin invited (' + adminEmail + ')');
@@ -64,7 +70,8 @@ function host_create(p, u) {
 function host_status(p, u) {
   need_(isAdmin_(u), 'Not allowed.');
   const r = find_('Journals', 'slug', p.journal); need_(r && (r.json || {}).partner, 'Not a hosted journal.');
-  need_(['setup', 'live', 'suspended'].indexOf(p.status) >= 0, 'Unknown status.');
+  // Pausing, suspending and delisting are JSAM actions (published articles always stay online). Here: set-up → live only.
+  need_(['setup', 'live'].indexOf(p.status) >= 0, 'Suspending a journal is a JSAM action. Open the journal in JSAM.');
   if (p.status === 'live') { const rd = hostReadiness_(p.journal); need_(rd.ready, 'Before going live, complete: ' + rd.items.filter(x => x.required && !x.ok).map(x => x.label).join('; ') + '.'); }
   const json = Object.assign({}, r.json, { partnerStatus: p.status, active: p.status !== 'suspended' });
   update_('Journals', 'slug', p.journal, { json: json, active: json.active, updated: now_() });
@@ -98,6 +105,6 @@ function hostReadiness_(slug) {
 }
 
 Object.assign(TEMPLATES, {
-  host_received: d => [`Application received: ${d.journal}`, `<p>Dear ${esc_(d.name)},</p><p>Thank you for applying to host <b>${esc_(d.journal)}</b> of ${esc_(d.institution)} on ACRI Journals. Hosting is free of charge.</p><p>We will review the proposal against the <a href="${siteUrl_()}/policies/journal-hosting/">Journal Hosting Policy</a> and reply by email, usually within two weeks. If it is approved, your Journal Admin and Editor-in-Chief will each receive a personal link to set up the journal.</p><p>With best wishes,<br>ACRI Journals</p>`],
+  host_received: d => [`Application received: ${d.journal}`, `<p>Dear ${esc_(d.name)},</p><p>Thank you for applying to host <b>${esc_(d.journal)}</b> of ${esc_(d.institution)} on ACRI Journals. Hosting is free of charge.</p><p>We will review the proposal against the <a href="${siteUrl_()}/policies/journal-hosting/">Journal Hosting Policy</a> and reply by email, usually within two weeks. The proposal is considered by JSAM, the ACRI Journals Journal Standards, Admissions and Monitoring Committee. If it is admitted, your Journal Admin and Editor-in-Chief will each receive a personal link to set up the journal.</p><p>With best wishes,<br>ACRI Journals</p>`],
   host_declined: d => [`Your journal hosting application: ${d.journal}`, `<p>Dear ${esc_(d.name)},</p><p>Thank you for your interest in hosting <b>${esc_(d.journal)}</b> on ACRI Journals. After careful review, we are not able to host the journal at this time.</p>${d.note ? `<p>${esc_(d.note)}</p>` : ''}<p>You are welcome to apply again in future. With best wishes,<br>ACRI Journals</p>`],
 });

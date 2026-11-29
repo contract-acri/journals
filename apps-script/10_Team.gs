@@ -89,8 +89,10 @@ function certificateHtml_(a, u, j) {
 
 // ------------------------------------------------------------ admin / EIC actions
 function canAppoint_(u, journal, role) {
-  if (journal === NETWORK || role === 'mgmt') return isAdmin_(u);
+  if (journal === NETWORK || NET_ROLES.indexOf(role) >= 0) return isAdmin_(u);
   if (isAdmin_(u)) return true;
+  // The Controller of Journals runs the editorial teams of every journal, except Editors-in-Chief (admins only).
+  if (isController_(u)) return role !== 'eic';
   // A hosted journal's Journal Admin runs its whole team, including the EIC and other Journal Admins.
   if (((u.roles.jadmin || []).indexOf(journal) >= 0) && (journalRow_(journal) || {}).partner) return true;
   if (role === 'jadmin') return false;
@@ -98,7 +100,7 @@ function canAppoint_(u, journal, role) {
 }
 
 function team_list(p, u) {
-  need_(isAdmin_(u) || (p.journal && isLead_(u, p.journal)), 'Not allowed.');
+  need_(isOffice_(u) || (p.journal && isLead_(u, p.journal)), 'Not allowed.');
   const users = {}; all_('Users').forEach(x => users[x.id] = x);
   const items = all_('Appointments').filter(a => !p.journal || a.journal === p.journal).map(a => {
     const x = users[a.userId] || {};
@@ -110,9 +112,9 @@ function team_list(p, u) {
 
 function team_appoint(p, u) {
   need_(ROLES[p.role], 'Choose a role.');
-  need_((p.journal === NETWORK) === (p.role === 'mgmt'), p.journal === NETWORK ? 'The management team uses the role "Management team".' : 'Choose an editorial role for a journal.');
+  need_((p.journal === NETWORK) === (NET_ROLES.indexOf(p.role) >= 0), p.journal === NETWORK ? 'The management team uses the roles Management team, Strategist or Controller of Journals.' : 'Choose an editorial role for a journal.');
   if (p.role === 'mgmt') need_(String(p.title || '').trim(), 'Enter the title shown on the website, e.g. Chairperson, Managing Director or Head of Operations.');
-  need_(canAppoint_(u, p.journal, p.role), 'Only an admin can appoint an Editor-in-Chief. EICs can appoint other roles in their journal.');
+  need_(canAppoint_(u, p.journal, p.role), p.journal === NETWORK ? 'Only an admin can appoint the management team, the Strategist or the Controller of Journals.' : 'Only an admin can appoint an Editor-in-Chief. EICs can appoint other roles in their journal.');
   need_(p.start && p.end && p.end > p.start, 'Enter a valid term (start and end dates).');
   const j = journalRow_(p.journal), email = normEmail_(p.email);
   need_(/@/.test(email), 'Enter an email.');
@@ -175,7 +177,7 @@ function team_renew(p, u) {
 function addDaysFrom_(iso, n) { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
 
 function team_file(p, u) {
-  need_(isAdmin_(u), 'Not allowed.');
+  need_(isOffice_(u), 'Not allowed.');
   const b = DriveApp.getFileById(p.fileId).getBlob();
   return { ok: true, name: b.getName(), mime: b.getContentType(), data: Utilities.base64Encode(b.getBytes()) };
 }
@@ -241,6 +243,8 @@ function agreement_sign(p) {
   if (x.status === 'invited') update_('Users', 'id', x.id, { status: 'active' });
   mailTemplate_('appoint_signed', x.email, { name: x.given, role: roleLabel_(a), journal: j.name, start: fmtD_(a.start), end: fmtD_(a.end), link: portalUrl_('') }, { journal: a.journal, attachments: [{ name: pdf.name, b64: pdf.b64 }], cc: officeEmails_(a.journal) });
   syncBoard_(a.journal);
+  // A new confirmed board member of an ACRI journal joins the Ethics Committee and JSAM automatically.
+  if (BOARD_ROLES.indexOf(a.role) >= 0) ['ethics', 'jsam'].forEach(c => { try { committeeSync_(c); } catch (e) { console.error(e); } });
   return { ok: true, message: 'Thank you. Your agreement is signed and your appointment is active. A signed copy has been emailed to you.' };
 }
 function agreement_decline(p) {
@@ -320,7 +324,7 @@ function mgmtAgreementHtml_(a, u) {
 <p style="color:#5E6875;margin:0 0 18px">Version ${AGREEMENT_VERSION} · ACRI Journals management team</p>
 <p>This Agreement is between <b>ACRI Journals</b>, operated by ${CFG.LEGAL_ENTITY} ("ACRI Journals"), and <b>${esc_(name)}</b> ("you"). It sets out the terms of your appointment as <b>${esc_(role)}</b> of ACRI Journals.</p>
 <h3>1. Appointment and term</h3><p>You are appointed ${esc_(role)} from <b>${fmtD_(a.start)}</b> to <b>${fmtD_(a.end)}</b>. The appointment takes effect when you sign this Agreement and may be renewed by mutual agreement.</p>
-<h3>2. Responsibilities</h3><p>You will support the management, operations, governance and development of ACRI Journals in the role described above, in line with the ACRI Journals <a href="${siteUrl_()}/policies/">policies</a> and the COPE Core Practices.</p>
+<h3>2. Responsibilities</h3><p>${a.role === 'strategist' ? 'As Strategist, you are responsible for the overall growth of ACRI Journals: its reach, indexing and ISSN readiness, partnerships, outreach and email campaigns, the pipeline of journals that apply to join the network, and its long-term plans. You have access to network statistics, indexing checklists, partners, campaigns and hosting applications. You have no access to manuscripts, peer review or reviewer identities, and you take no part in editorial work.' : a.role === 'controller' ? 'As Controller of Journals, ACRI, you run the administrative office of ACRI Journals: technical checks of submissions, production and publication, DOIs, issues and back issues, editorial teams (other than Editors-in-Chief), indexing, email, letters and certificates, messages, and the paperwork of the Ethics Committee. You sign letters and certificates of ACRI Journals, and, with the President of ACRI, the decisions of the Ethics Committee and JSAM. You do not decide on manuscripts, change system settings, or take JSAM actions.' : 'You will support the management, operations, governance and development of ACRI Journals in the role described above.'} You will act in line with the ACRI Journals <a href="${siteUrl_()}/policies/">policies</a> and the COPE Core Practices.</p>
 <h3>3. Editorial independence</h3><p>The management team does not take part in decisions on individual manuscripts. You will not seek to influence the review or acceptance of any manuscript, and you will refer any concern about a manuscript to the journal's Editor-in-Chief.</p>
 <h3>4. Confidentiality</h3><p>You will keep confidential any non-public information about manuscripts, authors, reviewers, editors, finances and operations that you learn in this role. This continues after your term ends.</p>
 <h3>5. Conflicts of interest</h3><p>You will declare any interest that could affect, or appear to affect, your judgement, and step aside from any matter in which you have such an interest.</p>

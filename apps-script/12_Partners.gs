@@ -12,10 +12,10 @@ function public_partnerApply(p) {
   return { ok: true, message: 'Thank you. Your application has been received, and we will reply by email.' };
 }
 
-function partner_list(p, u) { need_(isAdmin_(u)); return { ok: true, types: PARTNER_TYPES, items: all_('Partners').map(x => { delete x._row; return x; }).reverse() }; }
+function partner_list(p, u) { need_(isGrowth_(u)); return { ok: true, types: PARTNER_TYPES, items: all_('Partners').map(x => { delete x._row; return x; }).reverse() }; }
 
 function partner_save(p, u) {
-  need_(isAdmin_(u));
+  need_(isGrowth_(u));
   const x = p.partner || {}; need_(x.name, 'Name is required.');
   let rec = x.id ? find_('Partners', 'id', x.id) : null;
   const patch = {};

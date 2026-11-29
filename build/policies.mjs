@@ -1,10 +1,11 @@
 // ACRI Journals — policy suite. Each policy becomes /policies/<slug>/.
 // Edit wording here; bump site.policyVersion / policyEffective in config/site.json when you change a policy.
-export const POLICY_GROUPS = ['Legal & privacy', 'Publishing', 'Research integrity', 'Governance & operations', 'Journal hosting'];
+export const POLICY_GROUPS = ['Legal & privacy', 'Publishing', 'Research integrity', 'Governance & operations', 'Committees', 'Journal hosting'];
 
 export function policies(site) {
   const E = site.email, P = site.privacyEmail || E, G = site.grievanceEmail || E, ENT = site.legalEntity || 'ACRI Journals';
   const ED = site.editorsEmail || `editor@${site.mailDomain}`, CT = site.officeEmail || E;
+  const EC = site.ethicsEmail || `ethics@${site.mailDomain}`, JS = site.jsamEmail || `jsam@${site.mailDomain}`;
   return [
 // ------------------------------------------------------------------ Legal & privacy
 { slug: 'privacy', group: 'Legal & privacy', title: 'Privacy Policy', summary: 'What personal data we collect, why, where it is stored and your rights.', html: `
@@ -186,7 +187,9 @@ ${site.fees && site.fees.confirmed && !(Number(site.fees.apc) > 0)
 <li>Research involving animals must comply with applicable law and institutional animal-ethics approval, and should follow the ARRIVE guidelines.</li>
 <li>Where no ethics review board is available to the researchers, the work must follow the Declaration of Helsinki, and the authors must explain this in the manuscript. Authors of research that is exempt from ethics review must provide proof of the exemption, for example a letter from the ethics board.</li>
 <li>Research must comply with applicable laws, including the Digital Personal Data Protection Act, 2023 for data collected in India.</li>
-<li>Editors may ask to see approval and consent documents, and may reject work that does not meet these standards.</li></ul>` },
+<li>Editors may ask to see approval and consent documents, and may reject work that does not meet these standards.</li>
+<li>A reviewer, an editor or the editorial office may refer a manuscript to the <a href="/policies/ethics-committee/">ACRI Research Ethics Committee</a> for an additional go-ahead on the ethics of the research. A referred manuscript cannot be accepted until the committee gives its go-ahead. The committee may ask the authors for approval letters, consent forms and other documents.</li>
+<li>Researchers who have no ethics committee of their own, for example school students and independent researchers, may apply to the ACRI Research Ethics Committee for approval of a minimal-risk study <b>before</b> collecting data.</li></ul>` },
 
 { slug: 'data', group: 'Research integrity', title: 'Data Sharing & Preprints', summary: 'Data availability statements and preprint policy.', html: `
 <ul><li>Every research article must include a <b>data sharing statement</b> saying where the data, code and materials can be found, or why they cannot be shared, for example for privacy or legal reasons.</li>
@@ -216,6 +219,11 @@ ${site.fees && site.fees.confirmed && !(Number(site.fees.apc) > 0)
 <li><b>Senior Editors:</b> screen submissions, assign handling editors and oversee the review of their sections.</li>
 <li><b>Editors (Associate Editors):</b> handle manuscripts, invite reviewers and recommend decisions.</li>
 <li><b>Editorial Board:</b> advises on scope and quality, reviews manuscripts and promotes the journal.</li></ul>
+<h2>Management roles</h2><ul>
+<li><b>Controller of Journals, ACRI:</b> runs the administrative office of ACRI Journals: technical checks, production and publication, DOIs, issues, editorial teams (other than Editors-in-Chief), indexing, email, letters and certificates, and the paperwork of the Ethics Committee. The Controller signs the letters and certificates of ACRI Journals. The Controller does not decide on manuscripts.</li>
+<li><b>Strategist:</b> part of the ACRI Journals management team, responsible for the network's overall growth: reach, indexing and ISSN readiness, partnerships, outreach and the pipeline of journals that apply to join. The Strategist has no access to manuscripts, peer review or reviewer identities, and takes no part in editorial work.</li>
+<li><b>President of ACRI:</b> co-signs, with the Controller of Journals, the decisions of the Ethics Committee and JSAM.</li></ul>
+<h2>Committees</h2><p>The <a href="/policies/ethics-committee/">ACRI Research Ethics Committee</a> gives an additional go-ahead on the ethics of research when asked, and <a href="/policies/jsam/">JSAM</a>, the Journal Standards, Admissions and Monitoring Committee, admits new journals and oversees the standards of every journal in the network. Neither committee decides on the merit of individual manuscripts.</p>
 <h2>Appointments and terms</h2><p>Editors are appointed for a <b>fixed term</b>, usually 2 or 3 years, which may be renewed. On appointment, each editor receives and <b>electronically signs the ACRI Journals Editorial Agreement</b>. It covers responsibilities, confidentiality, conflicts of interest, publication ethics, use of AI, data protection and the term of office. Editorial access starts only after the agreement is signed. Editors are reminded before their term ends. When the term ends, their access closes automatically and they receive a certificate of service. The editorial board pages list only current, signed appointments.</p>
 <h2>How decisions are made</h2><p>The editorial office checks every submission for completeness. The Editor-in-Chief or a Senior Editor may decline a manuscript without external review if it is out of scope or clearly below the standard. Otherwise a handling Editor manages peer review and recommends a decision. <b>The Editor-in-Chief makes every final decision</b> to accept or reject. Decisions rest on scholarly merit alone, and are never affected by the authors' nationality, ethnicity, political beliefs, race or religion, by any external influence, or by any ability to pay fees. Acceptance is never guaranteed.</p>
 <h2>Use of AI by editors</h2><p>Editors and staff use automated tools only for similarity screening, file conversion and typesetting. They do not use generative AI to assess manuscripts, write editorial comments or draft revision requests.</p>
@@ -252,6 +260,56 @@ ${site.fees && site.fees.confirmed && !(Number(site.fees.apc) > 0)
 <li>We do not charge fees that would exclude authors with limited resources. See the <a href="/policies/fees/">fees policy</a>.</li>
 <li>Our website and articles aim to meet WCAG 2.2 AA. See the <a href="/policies/accessibility/">accessibility statement</a>.</li></ul>` },
 // ------------------------------------------------------------------ Journal hosting (schools, colleges, universities)
+// ------------------------------------------------------------------ Committees
+{ slug: 'ethics-committee', group: 'Committees', title: 'ACRI Research Ethics Committee', summary: 'Who sits on the Ethics Committee, what it reviews, and how it decides.', html: `
+<p>The ACRI Research Ethics Committee ("the Committee") protects the people who take part in research published by ACRI Journals. It gives an <b>additional go-ahead</b> on the ethics of the research in a manuscript when asked, and it reviews <b>minimal-risk studies</b> for researchers who have no ethics committee of their own.</p>
+<h2>1. What the Committee reviews</h2><ul>
+<li><b>Manuscripts referred during review.</b> A peer reviewer can ask for the Committee's go-ahead in their report; the handling editor, the Editor-in-Chief or the editorial office can refer a manuscript at any time. Typical reasons are missing or doubtful consent, no approval by an ethics committee, research with children or vulnerable people, risks to participants, deception, or the privacy of personal data.</li>
+<li><b>Study proposals.</b> School students, independent researchers and others without access to an institutional ethics committee may apply for approval of a minimal-risk study in the social sciences, management or education, <b>before</b> collecting any data.</li></ul>
+<h2>2. What the Committee does not review</h2>
+<p>The Committee does not review clinical trials, or biomedical and health research involving human participants. In India such research must be approved by an ethics committee registered with the Department of Health Research or the Central Drugs Standard Control Organisation under the New Drugs and Clinical Trials Rules, 2019, and follow the ICMR National Ethical Guidelines. The Committee does not grant approval after the fact for research that has already been carried out: for a manuscript, it decides whether the research was conducted ethically and may be published.</p>
+<h2>3. Members</h2>
+<p>Members are the confirmed members of the editorial boards of the ACRI journals: Editors-in-Chief, Senior Editors, Editors and Editorial Board Members whose appointments are signed and in term. Membership begins and ends with that appointment. ACRI Journals names a <b>Chair</b> and a <b>Member Secretary</b> from among the members. Until they are named, the ACRI Journals administration records the Committee's decisions. The Controller of Journals, ACRI looks after the Committee's paperwork.</p>
+<h2>4. Conflicts of interest</h2>
+<p>A member does not take part in a case if they are an author of the work, its handling editor, the applicant, or have any other interest that could affect their judgement. AES hides a case from members who are its authors, handling editor or applicant; other conflicts must be declared by the member.</p>
+<h2>5. How a case is handled</h2><ol>
+<li>The case opens and members are notified (each member can be set to receive or not receive new-case emails).</li>
+<li>While a manuscript's case is open, peer review continues, and the editors may ask for revisions or reject, but <b>the manuscript cannot be accepted or published</b>.</li>
+<li>The Committee may ask the authors or the applicant for documents, such as an approval letter, consent and assent forms, information sheets or questionnaires. Authors are not told who raised the concern.</li>
+<li>Members discuss the case and give recommendations. The Chair or the Member Secretary records the decision.</li></ol>
+<h2>6. Decisions</h2><ul>
+<li><b>Approved</b> or <b>Approved with conditions</b>. For a study proposal, the approval is valid until the date in the letter; changes to the study need fresh approval.</li>
+<li><b>Ethics review not required</b>, with reasons.</li>
+<li><b>Changes or documents required</b>: the case stays open until the authors reply.</li>
+<li><b>Not approved</b>, with reasons. For a manuscript, the editors are told that the Committee cannot give its go-ahead.</li></ul>
+<p>Every decision is issued as a letter on the Committee's letterhead with a reference number (for example ACRIJ/2026/EC/004), signed by the Chair or Member Secretary and the Controller of Journals, ACRI (or, while no Chair is named, by the Controller of Journals and the President of ACRI), and emailed from <b>${EC}</b>. Anyone can check a letter at <a href="/verify/">/verify/</a>.</p>
+<h2>7. Confidentiality and records</h2>
+<p>Cases, documents and discussions are confidential to the Committee and the editorial office. Records are kept for at least five years after the decision.</p>
+<h2>8. Children</h2>
+<p>Research with participants under 18 needs written consent from a parent or guardian, the child's own assent where possible, and the permission of the school where it takes place. Student researchers need a supervising teacher or mentor. See also <a href="/policies/child-safeguarding/">Child safeguarding</a>.</p>
+<h2>9. Appeals</h2>
+<p>Authors and applicants may appeal a decision within 30 days by writing to ${EC} with their reasons. The appeal is considered by members who did not take part in the original decision.</p>` },
+
+{ slug: 'jsam', group: 'Committees', title: 'JSAM: Journal Standards, Admissions and Monitoring', summary: 'How new journals are admitted, and how JSAM oversees the standards of every journal.', html: `
+<p>JSAM, the Journal Standards, Admissions and Monitoring Committee of ACRI Journals, admits new journals to the network and keeps every journal, ACRI's own and hosted journals alike, under review against the ACRI Journals policies, the COPE Core Practices and the Principles of Transparency and Best Practice in Scholarly Publishing. JSAM does not decide on individual manuscripts.</p>
+<h2>1. Admission of new journals</h2>
+<p>No new journal, whether proposed by an institution through <a href="/start-a-journal/">Start a journal</a> or by ACRI Journals itself, is created without a JSAM admission decision. JSAM may admit a journal, admit it with conditions, or decline it, and gives its reasons in a signed letter.</p>
+<h2>2. Monitoring and actions</h2>
+<p>JSAM may take the following actions about a journal, in order of seriousness:</p>
+<ol><li><b>Notice of Concern</b>: a private letter setting out the concerns, with a deadline (usually 30 days) to reply.</li>
+<li><b>Under review</b>: a public notice on the journal's pages; the journal continues to publish.</li>
+<li><b>Submissions paused</b>: the journal accepts no new submissions; manuscripts already in review continue.</li>
+<li><b>Suspended</b>: no submissions and no new publication.</li>
+<li><b>Delisted</b>: the journal leaves ACRI Journals.</li></ol>
+<p>JSAM may also <b>reinstate</b> a journal to good standing, or close a case with no action. Except where there is a risk of immediate harm, JSAM issues a Notice of Concern and allows time to respond before taking a more serious step.</p>
+<h2>3. Published articles are never removed</h2>
+<p>No JSAM action removes a published article. Articles stay online permanently at their addresses, with their DOIs, as part of the scholarly record. Corrections and retractions follow the <a href="/policies/corrections/">corrections policy</a>, not JSAM.</p>
+<h2>4. Members and the JSAM Administrator</h2>
+<p>JSAM members are drawn from the confirmed editorial boards of the ACRI journals. To protect the independence of their advice, <b>the names of JSAM members are not published</b>. Members do not see cases about a journal they serve on. Members discuss cases and give recommendations; the <b>JSAM Administrator</b>, the ACRI Journals administrator designated for JSAM, is the only person who takes JSAM actions, and does so in JSAM's own portal with a separate sign-in.</p>
+<h2>5. Letters and records</h2>
+<p>Every JSAM decision is issued as a letter on the JSAM letterhead with a reference number (for example ACRIJ/2026/JSAM/002), signed by the Controller of Journals, ACRI and the President of ACRI, and emailed from <b>${JS}</b> to the journal's Editor-in-Chief and Journal Admin (or, for an admission, to the applicant). Anyone can check a letter at <a href="/verify/">/verify/</a>. JSAM keeps a log of every case and action that the ACRI Editorial System does not edit or delete.</p>
+<h2>6. Replies and appeals</h2>
+<p>A journal may reply to a notice, or appeal a decision within 30 days, through the ACRI Journals portal (Journal admin → JSAM notices) or by writing to ${JS}. An appeal reopens the case.</p>` },
 { slug: 'journal-hosting', group: 'Journal hosting', title: 'Journal Hosting Policy', summary: 'How schools, colleges and universities can run their own journal on ACRI Journals, free of charge.', html: `
 <p>ACRI Journals hosts peer-reviewed, open-access journals run by schools, colleges, universities and research institutes. Hosting is <b>free of charge</b>. This policy explains who can apply, what we provide and the standards every hosted journal must meet.</p>
 <h2>1. Who can apply</h2>
@@ -273,7 +331,7 @@ ${site.fees && site.fees.confirmed && !(Number(site.fees.apc) > 0)
 <li>No author is charged any fee for submission, review or publication.</li>
 <li>Decisions on manuscripts are made by the journal's editors on merit, under the <a href="/policies/editorial-independence/">editorial independence</a> policy.</li></ul>
 <h2>5. How to apply</h2>
-<p>Apply through <a href="/start-a-journal/">Start a journal</a>. We review each proposal and reply, usually within two weeks. If approved, AES creates the journal and sends the Journal Admin and Editor-in-Chief personal links to set it up. ACRI Journals may also set up a hosted journal directly at an institution's request.</p>
+<p>Apply through <a href="/start-a-journal/">Start a journal</a>. Every proposal is considered by <a href="/policies/jsam/">JSAM</a>, the Journal Standards, Admissions and Monitoring Committee, which admits or declines it and gives its reasons in a signed letter, usually within two weeks. If the journal is admitted, AES creates the journal and sends the Journal Admin and Editor-in-Chief personal links to set it up. ACRI Journals may also set up a hosted journal directly at an institution's request.</p>
 <h2>6. Going live</h2>
 <p>A hosted journal can publish articles only when it meets the ISSN India requirements listed in the <a href="/policies/issn-and-publisher/">ISSN and publisher responsibilities</a>. AES checks this automatically.</p>` },
 { slug: 'partner-journal-terms', group: 'Journal hosting', title: 'Hosted Journal Terms', summary: 'The terms between ACRI Journals and an institution whose journal it hosts.', html: `
@@ -295,7 +353,7 @@ ${site.fees && site.fees.confirmed && !(Number(site.fees.apc) > 0)
 <h2>3. Using the ISSN</h2>
 <p>The ISSN belongs to the journal title. If the title changes, a new ISSN is needed. If hosting ends, the Institution keeps the ISSN.</p>` },
 { slug: 'hosting-suspension-and-exit', group: 'Journal hosting', title: 'Suspension, Termination and Exit', summary: 'When a hosted journal can be paused, and what happens if hosting ends.', html: `
-<h2>1. Suspension</h2><p>ACRI Journals may pause new publication in a hosted journal if it seriously breaches the hosting terms or publication ethics: for example, publishing without peer review, charging authors, plagiarism that is not addressed, or misuse of personal data. We first give the Institution written notice and at least 30 days to put things right, unless the breach causes immediate harm.</p>
+<h2>1. Suspension</h2><p>Decisions to place a journal under review, pause its submissions, suspend or delist it are taken by <a href="/policies/jsam/">JSAM</a> under the JSAM Policy. JSAM may act if a journal seriously breaches the hosting terms or publication ethics: for example, publishing without peer review, charging authors, plagiarism that is not addressed, or misuse of personal data. JSAM first gives the Institution a written Notice of Concern and at least 30 days to put things right, unless the breach causes immediate harm.</p>
 <h2>2. Termination</h2><p>Either party may end hosting with 60 days' written notice, or immediately for a serious breach that is not corrected.</p>
 <h2>3. Exit</h2><ul><li>Articles already published stay online permanently at their addresses, with their DOIs, as part of the scholarly record.</li><li>The Institution receives an export of its journal's records: published articles, metadata, files, and manuscripts in progress.</li><li>Manuscripts under review are completed or transferred with the authors' agreement.</li><li>The Institution keeps its journal title and ISSN.</li></ul>` },
 { slug: 'hosting-branding', group: 'Journal hosting', title: 'Branding and Naming of Hosted Journals', summary: 'How hosted journals are presented, and what they may not claim.', html: `

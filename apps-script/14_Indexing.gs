@@ -115,9 +115,9 @@ function readiness_(slug) {
     stats: { articles: idx.length, issues: Object.keys(byIssue).length, eb: eb.length, foreignEb: foreign.length } };
 }
 
-function idx_readiness(p, u) { need_(isAdmin_(u) || isLead_(u, p.journal), 'Not allowed.'); return { ok: true, r: readiness_(p.journal), stages: ISSN_STAGES }; }
+function idx_readiness(p, u) { need_(isGrowth_(u) || isLead_(u, p.journal), 'Not allowed.'); return { ok: true, r: readiness_(p.journal), stages: ISSN_STAGES }; }
 function idx_tick(p, u) {
-  need_(isAdmin_(u) || isLead_(u, p.journal), 'Not allowed.');
+  need_(isGrowth_(u) || isLead_(u, p.journal), 'Not allowed.');
   const r = find_('Journals', 'slug', p.journal); const json = Object.assign({}, r.json || {});
   json.readinessManual = Object.assign({}, json.readinessManual || {}, { [p.key]: !!p.ok });
   update_('Journals', 'slug', p.journal, { json: json, updated: now_() }); CacheService.getScriptCache().remove('J:' + p.journal);
@@ -126,7 +126,7 @@ function idx_tick(p, u) {
 
 /** Prefilled values for the ISSN India online form, and the enclosures/email the office needs. */
 function idx_issnPack(p, u) {
-  need_(isAdmin_(u), 'Not allowed.');
+  need_(isGrowth_(u), 'Not allowed.');
   const j = journalRow_(p.journal), cfg = siteConfig_(), eb = boardMembers_(p.journal);
   const url = siteUrl_() + '/journals/' + j.slug + '/';
   const form = [
@@ -148,7 +148,7 @@ function idx_issnPack(p, u) {
 
 /** Move the ISSN workflow forward. stage: applied | verification | provisional | assigned | not_applied */
 function idx_issnStage(p, u) {
-  need_(isAdmin_(u), 'Not allowed.');
+  need_(isOffice_(u), 'Not allowed.');
   const r = find_('Journals', 'slug', p.journal); const json = Object.assign({}, r.json || {});
   json.issnStatus = Object.assign({}, json.issnStatus || {}, { online: p.stage });
   json.issnApp = Object.assign({}, json.issnApp || {}, p.app || {});
@@ -187,7 +187,7 @@ function onIssueForIssn_(journal, volume, issue) {
 
 /** Logo upload: kind = logo | mark | logo-white | mark-white; png or svg. Empty data removes it (back to generated). */
 function adm_logo(p, u) {
-  need_(isAdmin_(u) || (isLead_(u, p.journal) && (journalRow_(p.journal) || {}).partner), 'Not allowed.');
+  need_(isOffice_(u) || (isLead_(u, p.journal) && (journalRow_(p.journal) || {}).partner), 'Not allowed.');
   need_(['logo', 'mark', 'logo-white', 'mark-white', 'inst'].indexOf(p.kind) >= 0, 'Unknown logo type.');
   const ext = /svg/i.test(p.mime || p.name || '') ? 'svg' : 'png', base = 'content/journals/' + p.journal + '/' + p.kind;
   const files = p.data ? [{ path: base + '.' + ext, bytes: Utilities.base64Decode(p.data) }] : [{ path: base + '.png', delete: true }];

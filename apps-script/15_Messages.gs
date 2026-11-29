@@ -24,16 +24,16 @@ function public_contact(p) {
 
 /** Who sees which messages: admins (the journal office / controller) see everything;
  *  an Editor-in-Chief sees messages addressed to the EIC of their own journal(s). */
-function canSeeMsg_(u, m) { return isAdmin_(u) || (m.to === 'eic' && m.journal && isLead_(u, m.journal)); }
+function canSeeMsg_(u, m) { return isOffice_(u) || (m.to === 'eic' && m.journal && isLead_(u, m.journal)); }
 function msgView_(m) { const o = Object.assign({}, m); delete o._row; o.toLabel = MSG_TO[m.to] || m.to; return o; }
 
 function msg_list(p, u) {
-  need_(isAdmin_(u) || anyEic_(u), 'Not allowed.');
+  need_(isOffice_(u) || anyEic_(u), 'Not allowed.');
   const items = all_('Messages').filter(m => canSeeMsg_(u, m) && (!p.status || (p.status === 'open' ? m.status !== 'closed' : m.status === p.status)) && (!p.journal || m.journal === p.journal));
   return { ok: true, items: items.map(msgView_).reverse(), unread: items.filter(m => m.status === 'new').length };
 }
 function msg_count_(u) {
-  if (!(isAdmin_(u) || anyEic_(u))) return 0;
+  if (!(isOffice_(u) || anyEic_(u))) return 0;
   try { return all_('Messages').filter(m => m.status === 'new' && canSeeMsg_(u, m)).length; } catch (e) { return 0; }
 }
 
@@ -45,8 +45,8 @@ function msg_update(p, u) {
   if (p.op === 'close') patch.status = 'closed';
   if (p.op === 'reopen') patch.status = 'read';
   if (p.op === 'note') patch.note = String(p.note || '').slice(0, 2000);
-  if (p.op === 'forward') { need_(isAdmin_(u) && m.journal, 'Choose a journal for this message first.'); Object.assign(patch, { to: 'eic', status: 'new', note: ((m.note || '') + '\n[' + today_() + '] Passed to the Editor-in-Chief by ' + u.email).trim() }); }
-  if (p.op === 'journal') { need_(isAdmin_(u), 'Not allowed.'); patch.journal = p.journal || ''; }
+  if (p.op === 'forward') { need_(isOffice_(u) && m.journal, 'Choose a journal for this message first.'); Object.assign(patch, { to: 'eic', status: 'new', note: ((m.note || '') + '\n[' + today_() + '] Passed to the Editor-in-Chief by ' + u.email).trim() }); }
+  if (p.op === 'journal') { need_(isOffice_(u), 'Not allowed.'); patch.journal = p.journal || ''; }
   if (p.op === 'reply') {
     const text = String(p.reply || '').trim(); need_(text.length >= 5, 'Write your reply.');
     const j = m.journal ? journalRow_(m.journal) : null;

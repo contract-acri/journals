@@ -35,22 +35,22 @@ function team_import(p, u) {
 const REC_KINDS = { author: 'Author to invite to submit', reviewer: 'Reviewer', board: 'Editorial board member', article: 'Paper or topic to publish' };
 function myJournals_(u) { return all_('Journals').map(j => j.slug).filter(s => isBoard_(u, s)); }
 function rec_submit(p, u) {
-  need_(isAdmin_(u) || myJournals_(u).length, 'Recommendations are for editorial board members.');
+  need_(isOffice_(u) || myJournals_(u).length, 'Recommendations are for editorial board members.');
   need_(REC_KINDS[p.kind], 'Choose what you are recommending.');
-  need_(p.journal && (isAdmin_(u) || isBoard_(u, p.journal)), 'Choose one of your journals.');
+  need_(p.journal && (isOffice_(u) || isBoard_(u, p.journal)), 'Choose one of your journals.');
   need_(String(p.name || '').trim(), 'Add a name (person or paper title).');
   if (p.email) need_(/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(p.email), 'Email is not valid.');
   insert_('Recommendations', { id: uid_('R'), journal: p.journal, kind: p.kind, name: String(p.name).trim().slice(0, 200), email: normEmail_(p.email || ''), affiliation: String(p.affiliation || '').slice(0, 200), url: String(p.url || '').slice(0, 300), note: String(p.note || '').slice(0, 2000), by: u.id, byName: nameOf_(u), status: 'new', created: now_(), updated: now_() });
   return { ok: true, message: 'Thank you. Your recommendation has been passed to the editorial office.' };
 }
 function rec_list(p, u) {
-  const mine = !(isAdmin_(u) || anyEic_(u));
-  const items = all_('Recommendations').filter(r => isAdmin_(u) || isLead_(u, r.journal) || r.by === u.id).filter(r => !p.mine || r.by === u.id);
+  const mine = !(isOffice_(u) || anyEic_(u));
+  const items = all_('Recommendations').filter(r => isOffice_(u) || isLead_(u, r.journal) || r.by === u.id).filter(r => !p.mine || r.by === u.id);
   return { ok: true, kinds: REC_KINDS, canManage: !mine, items: items.map(r => { delete r._row; return r; }).reverse() };
 }
 /** op: status | invite (email the recommended person from the journal office, naming the board member) */
 function rec_update(p, u) {
-  const r = find_('Recommendations', 'id', p.id); need_(r && (isAdmin_(u) || isLead_(u, r.journal)), 'Not allowed.');
+  const r = find_('Recommendations', 'id', p.id); need_(r && (isOffice_(u) || isLead_(u, r.journal)), 'Not allowed.');
   if (p.op === 'invite') {
     need_(r.email, 'There is no email address for this person.');
     const j = journalRow_(r.journal), rec = find_('Users', 'id', r.by) || {};
@@ -68,7 +68,7 @@ function rec_update(p, u) {
 
 // ------------------------------------------------------------ personal signature (for named letterheads)
 function me_signature(p, u) {
-  need_(isAdmin_(u) || myJournals_(u).length, 'Only editorial board members can add a signature.');
+  need_(isGrowth_(u) || myJournals_(u).length || isSignatoryUser_(u), 'Only editorial board members, the management team and ACRI signatories can add a signature.');
   if (!p.image) { update_('Users', 'id', u.id, { signatureFileId: '' }); return { ok: true }; }
   need_(/png|jpe?g/i.test(p.mime || ''), 'Upload a PNG (transparent background is best) or JPG.');
   const id = lettersFolder_('Signatures').createFile(Utilities.newBlob(Utilities.base64Decode(p.image), p.mime, 'signature-' + u.id + '.' + (/png/i.test(p.mime) ? 'png' : 'jpg'))).getId();
@@ -83,8 +83,8 @@ function selfSignatory_(u, journal) {
   return { id: 'me', name: nameOf_(u) + (u.degrees ? ', ' + u.degrees : ''), designation: (ap ? roleLabel_(ap) : 'Editorial Board') + ', ' + j.code, org: [u.designation, u.affiliation].filter(String).join(', '), fileId: u.signatureFileId || '' };
 }
 function me_tools(p, u) {
-  const js = isAdmin_(u) ? all_('Journals').map(j => j.slug) : myJournals_(u);
-  need_(js.length, 'Editor tools are for editorial board members.');
+  const js = isOffice_(u) ? all_('Journals').map(j => j.slug) : myJournals_(u);
+  need_(js.length || isGrowth_(u) || isSignatoryUser_(u), 'Editor tools are for editorial board members.');
   const me = find_('Users', 'id', u.id);
   return { ok: true, journals: js.map(s => { const j = journalRow_(s); return { slug: s, code: j.code, name: j.name }; }), hasSignature: !!me.signatureFileId, signature: me.signatureFileId ? imgFromFile_(me.signatureFileId) : '' };
 }

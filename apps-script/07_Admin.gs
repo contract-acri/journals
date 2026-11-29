@@ -1,7 +1,7 @@
 /** Administration: journals, editorial boards, roles, issues, subscribers, diagnostics. */
 
 function adm_overview(p, u) {
-  need_(isAdmin_(u));
+  need_(isOffice_(u));
   const subs = all_('Submissions').filter(s => s.status !== 'draft');
   const by = {}; subs.forEach(s => { by[s.status] = (by[s.status] || 0) + 1; });
   return { ok: true, counts: by, total: subs.length, users: all_('Users').length, reviewers: all_('Users').filter(x => String(x.reviewer) === 'true').length,
@@ -12,7 +12,7 @@ function tint_(hex) { const n = parseInt(String(hex).replace('#', ''), 16), m = 
 function safe_(fn) { try { return fn(); } catch (e) { return { error: String(e.message) }; } }
 
 function adm_allSubs(p, u) {
-  need_(isAdmin_(u));
+  need_(isOffice_(u));
   return { ok: true, items: all_('Submissions').filter(s => s.status !== 'draft' && (!p.journal || s.journal === p.journal)).map(s => listItem_(s, 'editor')).sort((a, b) => String(b.updated).localeCompare(String(a.updated))) };
 }
 
@@ -31,15 +31,17 @@ function adm_setRoles(p, u) {
 }
 
 function adm_journals(p, u) {
-  const mine = all_('Journals').filter(r => isAdmin_(u) || (isLead_(u, r.slug) && (r.json || {}).partner));
-  need_(isAdmin_(u) || mine.length, 'Not allowed.');
-  return { ok: true, items: mine.map(r => Object.assign(journalRow_(r.slug), { issues: where_('Issues', i => i.journal === r.slug) })) };
+  const mine = all_('Journals').filter(r => isGrowth_(u) || (isLead_(u, r.slug) && (r.json || {}).partner));
+  need_(isGrowth_(u) || mine.length, 'Not allowed.');
+  return { ok: true, items: mine.map(r => Object.assign(journalRow_(r.slug), { issues: where_('Issues', i => i.journal === r.slug) })), admitted: isAdmin_(u) ? jsamAdmittedFree_() : [] };
 }
 /** Save a journal (new or existing): updates the sheet AND commits journal.json so the website updates. */
 function adm_saveJournal(p, u) {
   const j = p.journal;
   const existing = find_('Journals', 'slug', j.slug || '');
-  const lead = !isAdmin_(u);
+  need_(!isStrategist_(u) || isOffice_(u), 'The Strategist does not change journal settings.');
+  if (!existing) { need_(isAdmin_(u), 'Only an ACRI Journals admin can add a new journal.'); jsamAdmissionCheck_(p, j, u); }
+  const lead = !isOffice_(u);
   if (lead) {
     need_(existing && (existing.json || {}).partner && isLead_(u, j.slug), 'Only an ACRI Journals admin can change this journal.');
     // A hosted journal's own team cannot change what ACRI controls.
@@ -84,7 +86,7 @@ function adm_saveJournal(p, u) {
 
 function adm_saveIssue(p, u) {
   const i = p.issue;
-  need_(isAdmin_(u) || (i && isLead_(u, i.journal) && (journalRow_(i.journal) || {}).partner), 'Not allowed.'); need_(i.journal && i.volume && i.issue, 'Journal, volume and issue are required.');
+  need_(isOffice_(u) || (i && isLead_(u, i.journal) && (journalRow_(i.journal) || {}).partner), 'Not allowed.'); need_(i.journal && i.volume && i.issue, 'Journal, volume and issue are required.');
   const ex = where_('Issues', x => x.journal === i.journal && String(x.volume) === String(i.volume) && String(x.issue) === String(i.issue))[0];
   const newlyPublished = i.status === 'published' && (!ex || ex.status !== 'published');
   const sh = sh_('Issues');
@@ -97,7 +99,7 @@ function adm_saveIssue(p, u) {
 }
 
 function adm_testEmail(p, u) {
-  need_(isAdmin_(u));
+  need_(isOffice_(u));
   mailTemplate_('role_granted', u.email, { name: u.given, role: 'Test recipient', journal: p.journal ? journalRow_(p.journal).name : 'ACRI Journals', link: portalUrl_('') }, p.journal ? { journal: p.journal } : {});
   const last = all_('EmailLog').pop();
   return { ok: true, result: last };
@@ -105,7 +107,7 @@ function adm_testEmail(p, u) {
 
 /** Rebuild the website without content changes (e.g. after a CSS change). */
 function adm_rebuild(p, u) {
-  need_(isAdmin_(u));
+  need_(isOffice_(u));
   ghCommit_([{ path: 'content/.rebuild', text: now_() }], 'Rebuild site');
   return { ok: true };
 }

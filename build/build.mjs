@@ -22,7 +22,17 @@ const journals = fs.readdirSync(path.join(CONTENT, 'journals'))
   .sort((a, b) => (a.order ?? 99) - (b.order ?? 99) || a.code.localeCompare(b.code));
 const J = Object.fromEntries(journals.map(j => [j.slug, j]));
 // ACRI's own journals, and journals hosted for schools, colleges and universities (the institution is the publisher).
-const OWN = journals.filter(j => !j.partner), HOSTED = journals.filter(j => j.partner);
+// A journal delisted by JSAM leaves the network's listings; its pages and articles stay online.
+const OWN = journals.filter(j => !j.partner && j.jsamStatus !== 'delisted'), HOSTED = journals.filter(j => j.partner && j.jsamStatus !== 'delisted');
+/** JSAM standing shown on the journal's pages (journal.json → jsamStatus, written by AES). Notices of concern are private. */
+const JSAM_PUBLIC = {
+  under_review: 'is under review by JSAM, the ACRI Journals standards committee. It continues to publish while the review takes place.',
+  paused: 'is not accepting new submissions at present, following a decision of JSAM, the ACRI Journals standards committee. Articles already published remain available.',
+  suspended: 'is suspended by JSAM, the ACRI Journals standards committee. It is not accepting submissions or publishing new articles. Articles already published remain available.',
+  delisted: 'is no longer part of ACRI Journals, following a decision of JSAM, the ACRI Journals standards committee. Articles already published remain available at their addresses, with their DOIs.',
+};
+const jsamClosed = (j) => ['paused', 'suspended', 'delisted'].includes(j.jsamStatus);
+const jsamNote = (j) => JSAM_PUBLIC[j.jsamStatus] ? `<div class="jsamnote" role="status"><div class="wrap"><b>Notice.</b> ${esc(j.name)} ${JSAM_PUBLIC[j.jsamStatus]}${j.jsamSince ? ` <span>Since ${esc(fmtDate(j.jsamSince))}.</span>` : ''} <a href="/policies/jsam/">About JSAM</a>${j.jsamRef ? ` · <a href="/verify/?ref=${encodeURIComponent(j.jsamRef)}">Verify ${esc(j.jsamRef)}</a>` : ''}</div></div>` : '';
 // ACRI Journals management team (written by AES to content/management.json).
 const MGMT_FILE = path.join(CONTENT, 'management.json');
 const MGMT = (() => { const used = {}; const list = fs.existsSync(MGMT_FILE) ? (readJSON(MGMT_FILE).members || []) : [];
@@ -135,7 +145,7 @@ function journalMast(j) {
     <a class="jmark" href="/journals/${j.slug}/">${jimg(j, 'mark')}</a>
     <div><div class="cob">${pubLine(j)}</div><h1><a href="/journals/${j.slug}/">${esc(j.name)}</a></h1>
     <div class="sub">${j.issnOnline ? `e-ISSN ${esc(j.issnOnline)} · ` : ''}${j.issnPrint ? `p-ISSN ${esc(j.issnPrint)} · ` : ''}${esc(j.frequency || '')} · Open access · Since ${esc(j.startYear || j.since || '')}</div></div>
-    <div class="cta"><a class="btn btn-ghost" href="/journals/${j.slug}/for-authors/">Author guidelines</a>${j.partner ? `<a class="btn btn-ghost" href="/journals/${j.slug}/login/">Sign in</a>` : ''}<a class="btn btn-accent" href="${submitUrl(j)}">Submit manuscript</a></div>
+    <div class="cta"><a class="btn btn-ghost" href="/journals/${j.slug}/for-authors/">Author guidelines</a>${j.partner ? `<a class="btn btn-ghost" href="/journals/${j.slug}/login/">Sign in</a>` : ''}${jsamClosed(j) ? '<span class="btn btn-ghost" aria-disabled="true" style="opacity:.6;cursor:default">Not accepting submissions</span>' : `<a class="btn btn-accent" href="${submitUrl(j)}">Submit manuscript</a>`}</div>
   </div>
   <nav class="jtabs" aria-label="${esc(j.code)}">
     ${t('home', `/journals/${j.slug}/`, 'Home')}
@@ -146,7 +156,7 @@ function journalMast(j) {
     ${t('authors', `/journals/${j.slug}/for-authors/`, 'For Authors')}
     ${t('about', `/journals/${j.slug}/about/`, 'About')}
   </nav>
-</div><div class="jbar"></div></div>`;
+</div><div class="jbar"></div></div>${jsamNote(j)}`;
 }
 
 function footer() {
@@ -156,8 +166,8 @@ function footer() {
       <p style="margin:16px 0 0;max-width:320px">${esc(site.description)}</p></div>
     <div><h5>Journals</h5>${OWN.map(j => `<a href="/journals/${j.slug}/">${esc(j.code)}</a>`).join('')}${HOSTED.length ? '<a href="/journals/#hosted">Hosted journals</a>' : ''}<a href="/start-a-journal/">Start a journal</a></div>
     <div><h5>Publish</h5><a href="/for-authors/">For Authors</a><a href="/for-authors/#template">Manuscript template</a><a href="/portal/#/submit">Submit a manuscript</a><a href="/for-reviewers/">For Reviewers</a></div>
-    <div><h5>Policies</h5><a href="/policies/privacy/">Privacy</a><a href="/policies/terms/">Terms of use</a><a href="/policies/open-access/">Open access</a><a href="/policies/peer-review/">Peer review</a><a href="/policies/ethics/">Publication ethics</a><a href="/policies/">All policies →</a></div>
-    <div><h5>Network</h5><a href="/about/">About ACRI Journals</a><a href="/management/">Management</a><a href="/start-a-journal/">Start a journal</a><a href="/how-it-works/">How it works</a><a href="/aes/">AES editorial system</a><a href="/one/">ACRI One</a><a href="/partners/">Partners</a><a href="/search/">Search</a><a href="/rss.xml">RSS</a><a href="/contact/">Contact</a><a href="/one/">Sign in</a><a href="https://www.acriverse.acriindia.org">ACRIVERSE</a></div>
+    <div><h5>Policies</h5><a href="/policies/privacy/">Privacy</a><a href="/policies/terms/">Terms of use</a><a href="/policies/open-access/">Open access</a><a href="/policies/peer-review/">Peer review</a><a href="/policies/ethics/">Publication ethics</a><a href="/policies/ethics-committee/">Ethics Committee</a><a href="/policies/jsam/">JSAM</a><a href="/policies/">All policies →</a></div>
+    <div><h5>Network</h5><a href="/about/">About ACRI Journals</a><a href="/management/">Management</a><a href="/start-a-journal/">Start a journal</a><a href="/how-it-works/">How it works</a><a href="/aes/">AES editorial system</a><a href="/one/">ACRI One</a><a href="/partners/">Partners</a><a href="/search/">Search</a><a href="/verify/">Verify a document</a><a href="/rss.xml">RSS</a><a href="/contact/">Contact</a><a href="/one/">Sign in</a><a href="https://www.acriverse.acriindia.org">ACRIVERSE</a></div>
   </div>
   <div class="legal"><span>© ${new Date().getFullYear()} ACRI Journals · Part of ACRIVERSE. Website © ${esc(pubInfo().name)}; articles © their authors, open access under the licence stated on each article. Published by ${esc(pubInfo().name)}.</span><span><a href="/policies/privacy/">Privacy</a> · <a href="/policies/terms/">Terms</a> · <a href="/policies/">All policies</a> · <a href="/about/#contact">Contact</a></span></div>
 </div></footer>`;
@@ -851,6 +861,7 @@ function aesPage() {
 </div></div></section>
 <section class="sec" style="border:0"><div class="wrap" style="max-width:920px"><div class="sec-h"><div><span class="kicker">Release notes</span><h2>Versions</h2></div></div>
 <table class="aes-err"><tbody>
+<tr><td><code>AES 2.1</code></td><td><b>November 2026</b><p>The ACRI Research Ethics Committee (reviewers and editors can ask for its go-ahead; researchers can apply for approval of a study), JSAM with its own portal at /jsam/, the Strategist and Controller of Journals roles, President and Controller signatures on letterheads, and document verification at /verify/.</p></td></tr>
 <tr><td><code>AES 2.0.0</code></td><td><b>November 2026</b><p>The name AES; ACRI One accounts; error codes and an error log; gentler loading with automatic retries; board members join by a personal link and add their own photo, bio and details; reviewing preferences; letters on the journal letterhead; recommendations; certificates of publication; full Zenodo metadata.</p></td></tr>
 <tr><td><code>AES 1.0</code></td><td><b>November 2026</b><p>First release: the ACRI Journals website, submission and peer review, production with automatic web and PDF typesetting, DOIs through Zenodo, editorial board appointments with signed agreements, campaigns, partners, back issues, policies and ISSN and indexing readiness.</p></td></tr>
 </tbody></table></div></section>` });
@@ -1010,6 +1021,18 @@ function doajXml(j, list) {
   const x = (t) => esc(strip(String(t ?? '')));
   return `<?xml version="1.0" encoding="UTF-8"?>\n<records>\n${list.map(a => `<record><language>eng</language><publisher>${x(pubInfo(a.j).name)}</publisher><journalTitle>${x(j.name)}</journalTitle>${j.issnOnline ? `<eissn>${x(j.issnOnline)}</eissn>` : ''}<publicationDate>${x(a.published)}</publicationDate><volume>${x(a.volume)}</volume><issue>${x(a.issue)}</issue><startPage>${x(a.firstPage || elocator(a))}</startPage>${a.lastPage ? `<endPage>${x(a.lastPage)}</endPage>` : ''}${a.doi ? `<doi>${x(a.doi)}</doi>` : ''}<publisherRecordId>${x(a.id)}</publisherRecordId><documentType>article</documentType><title language="eng">${x(a.title)}</title><authors>${(a.authors || []).map(au => `<author><name>${x(fullName(au))}</name>${(au.affiliations || [])[0] ? `<affiliationId>${au.affiliations[0]}</affiliationId>` : ''}${au.orcid ? `<orcid_id>https://orcid.org/${x(au.orcid)}</orcid_id>` : ''}</author>`).join('')}</authors><affiliationsList>${(a.affiliations || []).map(f => `<affiliationName affiliationId="${f.id}">${x(f.name)}</affiliationName>`).join('')}</affiliationsList>${abstractText(a) ? `<abstract language="eng">${x(abstractText(a))}</abstract>` : ''}<fullTextUrl format="html">${x(a.url)}</fullTextUrl>${a.keywords?.length ? `<keywords language="eng">${a.keywords.map(k => `<keyword>${x(k)}</keyword>`).join('')}</keywords>` : ''}</record>`).join('\n')}\n</records>`;
 }
+function verifyPage() {
+  const body = `<div class="wrap page" style="max-width:760px"><div class="page-h"><span class="kicker">ACRI Journals</span><h1>Verify a document</h1><p>Every letter, certificate and committee decision issued by ACRI Journals, the ACRI Research Ethics Committee and JSAM carries a reference number such as <b>ACRIJ/2026/EC/004</b>. Enter it to check that the document is genuine.</p></div>
+  <form id="vf" class="sbox" style="max-width:560px"><input name="ref" placeholder="ACRIJ/2026/…" aria-label="Reference number" required><button class="btn btn-primary">Verify</button></form><div id="vr" style="margin-top:22px"></div>
+  <p class="meta" style="margin-top:30px">The check shows the type of document, its date and subject, and whether it is still valid. It does not show personal details. If a document you were given does not verify, please <a href="/contact/">tell us</a>.</p></div>
+  <script>(()=>{const API=${JSON.stringify(site.apiUrl || '')},f=document.getElementById('vf'),out=document.getElementById('vr'),e=(s)=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  async function check(ref){out.innerHTML='<p class="meta">Checking…</p>';try{const r=await(await fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'public.verify',ref})})).json();
+  if(!r.ok){out.innerHTML='<div class="kp" style="border-top-color:#B42318"><p>'+e(r.error)+'</p></div>';return}
+  out.innerHTML=r.found?'<div class="kp" style="border-top-color:#1F7A4D"><h2 style="margin-top:0">Genuine document</h2><p><b>'+e(r.ref)+'</b></p><p>'+e(r.type)+(r.journal?' · '+e(r.journal):'')+'<br>Issued '+e(r.date)+'<br>'+e(r.subject)+'</p><p><b>Status:</b> '+e(r.status)+'</p></div>':'<div class="kp" style="border-top-color:#B42318"><h2 style="margin-top:0">Not found</h2><p>No document with the reference <b>'+e(r.ref)+'</b> was issued by ACRI Journals.</p></div>'}catch(x){out.innerHTML='<p>The check could not be completed. Please try again.</p>'}}
+  f.onsubmit=(ev)=>{ev.preventDefault();const v=f.ref.value.trim();history.replaceState(null,'','?ref='+encodeURIComponent(v));check(v)};const q=new URLSearchParams(location.search).get('ref');if(q){f.ref.value=q;check(q)}})();</script>`;
+  return layout({ title: 'Verify a document', canonical: BASE + '/verify/', desc: 'Check that a letter, certificate or committee decision from ACRI Journals is genuine.', body });
+}
+
 async function main() {
   fs.rmSync(DIST, { recursive: true, force: true });
   copyDir(path.join(ROOT, 'site'), DIST);
@@ -1028,6 +1051,12 @@ async function main() {
   }
   const pi = path.join(DIST, 'portal/index.html');
   if (fs.existsSync(pi) && site.apiUrl && !/PASTE_/.test(site.apiUrl)) write(pi, readText(pi).replace('PASTE_APPS_SCRIPT_WEB_APP_URL_HERE', site.apiUrl));
+  // JSAM's own portal at /jsam/: the same app in JSAM mode, with its own sign-in (separate session).
+  if (fs.existsSync(pi)) write(path.join(DIST, 'jsam/index.html'), readText(pi)
+    .replace(/<title>[^<]*<\/title>/, '<title>JSAM · ACRI Journals</title>')
+    .replace('<body class="portal">', '<body class="portal jsam">')
+    .replace(/<span class="ptag"[^>]*>[\s\S]*?<\/span>/, '<span class="ptag" title="Journal Standards, Admissions and Monitoring Committee"><b>JSAM</b> · Standards &amp; Monitoring</span>')
+    .replace('<script src="/portal/portal.js"></script>', '<script>window.AES_MODE = \'jsam\';</script><script src="/portal/portal.js"></script>'));
   copyDir(path.join(ROOT, 'templates/public'), path.join(DIST, 'downloads'));
   const urls = [];
   const page = (p, html, inSitemap = true) => { write(path.join(DIST, p, 'index.html'), html); if (inSitemap) urls.push(BASE + p); };
@@ -1044,6 +1073,7 @@ async function main() {
   page('/aes/', aesPage());
   page('/management/', managementPage());
   page('/start-a-journal/', startJournalPage());
+  page('/verify/', verifyPage());
   for (const j of HOSTED) { page(`/journals/${j.slug}/login/`, hostEntry(j, 'login')); page(`/journals/${j.slug}/submit/`, hostEntry(j, 'submit')); }
   for (const p of MGMT) if (p.slug) page(mgmtUrl(p), mgmtPersonPage(p));
   // Site pages (About, For Authors, For Reviewers, Search): content/pages overrides the built-in copies in build/pages.
@@ -1093,8 +1123,8 @@ async function main() {
   write(path.join(DIST, 'rss.xml'), rss(pub, site.name, BASE + '/', site.description));
   write(path.join(DIST, 'search/index.json'), JSON.stringify(pub.map(a => ({ t: strip(a.title), a: (a.authors || []).map(fullName).join(', '), j: a.journal, jc: a.j.code, ty: a.type, d: a.published, k: (a.keywords || []).join(', '), s: abstractText(a).slice(0, 400), u: a.path, doi: a.doi || '', v: a.volume || '', i: a.issue || '', pd: a.previousDoi || '' }))));
   write(path.join(DIST, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map(u => `<url><loc>${esc(u)}</loc></url>`).join('\n')}\n${pub.map(a => `<url><loc>${esc(a.pdfUrl)}</loc></url>`).join('\n')}\n</urlset>`);
-  write(path.join(DIST, 'robots.txt'), `User-agent: *\nAllow: /\nDisallow: /portal/\nDisallow: /_print/\nDisallow: /proofs/\n\nSitemap: ${BASE}/sitemap.xml\n`);
-  write(path.join(DIST, '_headers'), `/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n/journals/*/articlepdf/*\n  Content-Type: application/pdf\n  Cache-Control: public, max-age=86400\n/portal/*\n  X-Robots-Tag: noindex\n  Cache-Control: no-cache\n/_print/*\n  X-Robots-Tag: noindex\n/proofs/*\n  X-Robots-Tag: noindex\n  Cache-Control: no-store\n/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n`);
+  write(path.join(DIST, 'robots.txt'), `User-agent: *\nAllow: /\nDisallow: /portal/\nDisallow: /jsam/\nDisallow: /_print/\nDisallow: /proofs/\n\nSitemap: ${BASE}/sitemap.xml\n`);
+  write(path.join(DIST, '_headers'), `/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n/journals/*/articlepdf/*\n  Content-Type: application/pdf\n  Cache-Control: public, max-age=86400\n/portal/*\n  X-Robots-Tag: noindex\n  Cache-Control: no-cache\n/jsam/*\n  X-Robots-Tag: noindex\n  Cache-Control: no-cache\n/_print/*\n  X-Robots-Tag: noindex\n/proofs/*\n  X-Robots-Tag: noindex\n  Cache-Control: no-store\n/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n`);
   // Old-site redirects (e.g. IJBMRS back issues) live in content/redirects.txt
   const red = readText(path.join(CONTENT, 'redirects.txt'));
   write(path.join(DIST, '_redirects'), `/journals/:j/currentissue /journals/:j/currentissue/ 301\n${red}`);

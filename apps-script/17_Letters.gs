@@ -27,26 +27,95 @@ function pubDetails_() {
 function longDate_(iso) { return fmtD_(iso || today_()); }
 
 // ------------------------------------------------------------ signatories
+/** Two offices sign ACRI Journals documents where required: the President of ACRI and the Controller of Journals, ACRI.
+ *  Each office holder uploads their own signature (PNG) in the portal (Profile → My signature). An admin can also
+ *  upload it for them here; the holder's own upload is used when both exist. Letters and certificates are signed by
+ *  the Controller of Journals by default; committee decisions (Ethics Committee, JSAM) carry both signatures. */
+const OFFICES = {
+  president: { label: 'President of ACRI', designation: 'President', org: 'Ahmedabad Centre for Research and Innovation' },
+  controller: { label: 'Controller of Journals, ACRI', designation: 'Controller of Journals, ACRI', org: 'ACRI Journals' },
+};
 function signatories_() { return all_('Signatories').filter(s => String(s.active) !== 'false').sort((a, b) => (Number(a.order) || 99) - (Number(b.order) || 99)); }
-function signatory_(id) { const l = signatories_(); return l.find(s => s.id === id) || l[0] || null; }
+/** The signature image to use: the person's own upload wins, then the image an admin uploaded for them. */
+function withSigImg_(s) {
+  if (!s) return null;
+  const user = s.userId ? find_('Users', 'id', s.userId) : null;
+  return Object.assign({}, s, { fileId: (user && user.signatureFileId) || s.fileId || '' });
+}
+function officeSignatory_(key) {
+  if (!OFFICES[key]) return null;
+  const s = signatories_().find(x => x.office === key);
+  if (s) return withSigImg_(s);
+  // No signatory set up for the Controller office: use whoever holds an active Controller of Journals appointment.
+  if (key === 'controller') {
+    const a = activeAppointments_(NETWORK).find(x => x.role === 'controller'), user = a ? find_('Users', 'id', a.userId) : null;
+    if (user) return { id: 'office:controller', office: 'controller', name: nameOf_(user), designation: OFFICES.controller.designation, org: OFFICES.controller.org, fileId: user.signatureFileId || '', userId: user.id };
+  }
+  return null;
+}
+/** id: a signatory id, 'office:president' / 'office:controller', or '' for the default (the Controller of Journals). */
+function signatory_(id) {
+  if (id && String(id).indexOf('office:') === 0) return officeSignatory_(String(id).slice(7));
+  const l = signatories_(), hit = id ? l.find(s => s.id === id) : null;
+  if (hit) return withSigImg_(hit);
+  return officeSignatory_('controller') || withSigImg_(l[0]) || null;
+}
+/** Both office signatures (as available), for committee decisions and other documents that need them. */
+function officeSigs_() { return ['controller', 'president'].map(officeSignatory_).filter(Boolean); }
+function isSignatoryUser_(u) { return isController_(u) || signatories_().some(s => s.userId === u.id); }
 
 function sig_list(p, u) {
-  need_(isAdmin_(u), 'Admins only.');
-  return { ok: true, items: all_('Signatories').map(s => ({ id: s.id, name: s.name, designation: s.designation, org: s.org, order: s.order, active: String(s.active) !== 'false', hasImage: !!s.fileId, image: s.fileId ? imgFromFile_(s.fileId) : '' })) };
+  need_(isOffice_(u), 'Not allowed.');
+  const users = {}; all_('Users').forEach(x => users[x.id] = x);
+  return { ok: true, offices: OFFICES, items: all_('Signatories').map(s => { const w = withSigImg_(s), x = users[s.userId] || null; return { id: s.id, name: s.name, designation: s.designation, org: s.org, order: s.order, office: s.office || '', email: x ? x.email : '', ownSignature: !!(x && x.signatureFileId), active: String(s.active) !== 'false', hasImage: !!w.fileId, image: w.fileId ? imgFromFile_(w.fileId) : '' }; }),
+    controllerAppointee: (() => { const a = activeAppointments_(NETWORK).find(x => x.role === 'controller'), x = a ? users[a.userId] : null; return x ? { name: nameOf_(x), email: x.email, hasSignature: !!x.signatureFileId } : null; })() };
 }
 function sig_save(p, u) {
   need_(isAdmin_(u), 'Admins only.');
   const s = p.signatory || {}; need_(s.name && s.designation, 'Name and designation are required.');
-  let fileId = '';
+  const office = OFFICES[s.office] ? s.office : '';
+  let fileId = '', userId = '';
+  if (s.email) { const x = find_('Users', 'email', normEmail_(s.email)); need_(x, 'No ACRI One account uses ' + s.email + '. Ask the person to create one first, or leave the email blank.'); userId = x.id; }
   if (s.image) {
     need_(/png|jpe?g/i.test(s.mime || ''), 'Upload the signature as a PNG (transparent background is best) or JPG.');
     fileId = lettersFolder_('Signatures').createFile(Utilities.newBlob(Utilities.base64Decode(s.image), s.mime, 'signature-' + s.name.replace(/\W+/g, '-') + '.' + (/png/i.test(s.mime) ? 'png' : 'jpg'))).getId();
   }
-  const row = { name: s.name.trim(), designation: s.designation.trim(), org: (s.org || '').trim(), order: s.order || '', active: s.active !== false };
+  const row = { name: s.name.trim(), designation: s.designation.trim(), org: (s.org || '').trim(), order: s.order || '', active: s.active !== false, office: office, userId: userId };
   if (fileId) row.fileId = fileId;
+  if (s.removeImage) row.fileId = '';
+  // One signatory per office: giving an office to this person takes it from anyone else.
+  if (office) all_('Signatories').filter(x => x.office === office && x.id !== s.id).forEach(x => update_('Signatories', 'id', x.id, { office: '' }));
   if (s.id && find_('Signatories', 'id', s.id)) update_('Signatories', 'id', s.id, row);
   else insert_('Signatories', Object.assign({ id: uid_('S'), created: now_() }, row));
   return { ok: true };
+}
+/** The signed-in person's offices (President / Controller), so they can upload their own signature from their profile. */
+function office_sigs(p, u) {
+  const me = find_('Users', 'id', u.id), offices = [];
+  Object.keys(OFFICES).forEach(k => { const s = officeSignatory_(k); if (s && s.userId === u.id) offices.push(OFFICES[k].label); });
+  if (isController_(u) && offices.indexOf(OFFICES.controller.label) < 0) offices.push(OFFICES.controller.label);
+  if (isStrategist_(u)) offices.push('Strategist, ACRI Journals');
+  return { ok: true, offices: offices, canSign: offices.length > 0 || isGrowth_(u) || myJournals_(u).length > 0, hasSignature: !!me.signatureFileId, signature: me.signatureFileId ? imgFromFile_(me.signatureFileId) : '' };
+}
+
+// ------------------------------------------------------------ verification and the documents register
+/** Every committee decision, letter and certificate gets an ACRIJ reference that anyone can check at /verify/. */
+function verifyUrl_(ref) { return siteUrl_() + '/verify/?ref=' + String(ref).replace(/[^A-Za-z0-9\/\-]/g, ''); }
+function registerDoc_(d) {
+  insert_('Letters', { id: uid_('L'), ref: d.ref, type: d.type, journal: d.journal || '', to: d.to || '', subject: d.subject || '', body: d.body || '', signatory: d.signatory || '', date: d.date || today_(), fileId: d.fileId || '', createdBy: d.by || 'system', created: now_() });
+}
+const DOC_TYPES = { letter: 'Letter', notice: 'Notice', certificate: 'Certificate', ethics: 'Ethics Committee decision', jsam: 'JSAM decision', cop: 'Certificate of publication' };
+function public_verify(p) {
+  const ref = String(p.ref || '').trim().toUpperCase().replace(/\s+/g, '');
+  need_(/^ACRIJ\/\d{4}\/[A-Z]{2,5}\/\d{3,}$/.test(ref), 'Enter a reference number such as ACRIJ/2026/EC/001.');
+  const l = all_('Letters').find(x => String(x.ref).toUpperCase() === ref);
+  const c = l ? null : all_('Certificates').find(x => String(x.ref).toUpperCase() === ref);
+  if (!l && !c) return { ok: true, found: false, ref: ref };
+  const jname = (slug) => { try { return slug ? journalRow_(slug).name : ''; } catch (e) { return ''; } };
+  if (c) return { ok: true, found: true, ref: ref, type: DOC_TYPES.cop, date: String(c.created).slice(0, 10), subject: 'Certificate of publication for ' + c.name + ' (' + c.articleId + ')', journal: jname(c.journal), status: 'Valid' };
+  let status = 'Valid';
+  if (l.type === 'ethics') { const e = all_('EthicsCases').find(x => x.letterRef === l.ref); if (e && e.validUntil && String(e.validUntil).slice(0, 10) < today_()) status = 'Expired on ' + fmtD_(e.validUntil); if (e && e.status === 'withdrawn') status = 'Withdrawn'; }
+  return { ok: true, found: true, ref: ref, type: DOC_TYPES[l.type] || 'Document', date: String(l.date || l.created).slice(0, 10), subject: l.subject || '', journal: jname(l.journal), status: status };
 }
 
 // ------------------------------------------------------------ the letterhead
@@ -56,25 +125,29 @@ function letterheadHtml_(opt) {
   // A hosted journal's letterhead carries its own institution as publisher.
   const P = j && j.partner && j.publisher ? { name: j.publisher.name, address: j.publisher.address || '', phone: j.publisher.phone || '', email: j.publisher.email || j.officeEmail, web: (j.publisher.website || siteUrl_() + '/journals/' + j.slug + '/').replace(/^https?:\/\//, '') } : pubDetails_();
   const logo = j ? imgFromUrl_(siteUrl_() + '/assets/journals/' + j.slug + '/logo.png') : '';
-  const sg = opt.sigObj || (opt.signatory === 'none' ? null : signatory_(opt.signatory)), sig = sg ? imgFromFile_(sg.fileId) : '';
+  const sg = opt.sigObj || (opt.signatory === 'none' ? null : signatory_(opt.signatory));
+  const sgs = (opt.sigs && opt.sigs.length ? opt.sigs : (sg ? [sg] : [])).filter(Boolean);
+  const COM = { ethics: { name: 'ACRI RESEARCH ETHICS COMMITTEE', email: ethicsEmail_() }, jsam: { name: 'JSAM · JOURNAL STANDARDS, ADMISSIONS AND MONITORING COMMITTEE', email: jsamEmail_() } }[opt.committee] || null;
+  if (COM) P.email = COM.email;
   const brand = '<span style="font-family:Georgia,\'Times New Roman\',serif;font-weight:bold;font-size:25px;color:#0B2545;letter-spacing:.5px">ACRI</span><span style="display:inline-block;width:2px;height:20px;background:#1F7A4D;margin:0 10px;vertical-align:-3px"></span><span style="font-family:Arial,sans-serif;font-weight:bold;font-size:10.5px;letter-spacing:4px;color:#0B2545">JOURNALS</span>';
   const left = j
     ? (logo ? '<img src="' + logo + '" style="height:58px;vertical-align:middle;margin-right:12px">' : '') + '<span style="display:inline-block;vertical-align:middle"><span style="font-family:Georgia,serif;font-weight:bold;font-size:17px;color:' + accent + '">' + esc_(j.name) + '</span><br><span style="font-family:Arial,sans-serif;font-size:10px;color:#5E6875;letter-spacing:1px">' + esc_(j.code) + (j.issnOnline ? ' · e-ISSN ' + esc_(j.issnOnline) : '') + ' · AN ACRI JOURNALS PUBLICATION</span></span>'
-    : brand + '<br><span style="font-family:Arial,sans-serif;font-size:10px;color:#5E6875;letter-spacing:1px">PUBLISHED BY ' + esc_(P.name.toUpperCase()) + '</span>';
+    : brand + '<br><span style="font-family:Arial,sans-serif;font-size:' + (COM ? '9px' : '10px') + ';color:' + (COM ? accent : '#5E6875') + ';letter-spacing:' + (COM ? '.5px;font-weight:bold;white-space:nowrap' : '1px') + '">' + (COM ? esc_(COM.name) : 'PUBLISHED BY ' + esc_(P.name.toUpperCase())) + '</span>';
   const right = '<div style="font-family:Arial,sans-serif;font-size:9.5px;line-height:1.55;color:#5E6875;text-align:right">' + esc_(P.name) + '<br>' + (opt.address ? esc_(P.address).replace(/, (?=[^,]*Gujarat)/, ',<br>') + '<br>' + (P.phone ? 'Tel ' + esc_(P.phone) + '<br>' : '') : '') + esc_(P.email) + '<br>' + esc_(P.web) + '</div>';
-  const sigBlock = sg ? '<div style="margin-top:34px">' + (sig ? '<img src="' + sig + '" style="height:58px;display:block;margin:0 0 2px">' : '<div style="height:40px"></div>') +
-    '<div style="border-top:1px solid #9AA3AE;width:220px;padding-top:6px;font-family:Arial,sans-serif;font-size:11.5px;line-height:1.45"><b>' + esc_(sg.name) + '</b><br>' + esc_(sg.designation) + (sg.org ? '<br>' + esc_(sg.org) : '') + '</div></div>' : '';
+  const oneSig = (x) => { const im = imgFromFile_(x.fileId); return '<td style="vertical-align:top;padding:0 34px 0 0"><div style="height:60px;position:relative">' + (im ? '<img src="' + im + '" style="height:58px;max-width:210px;position:absolute;left:0;bottom:0">' : '') + '</div>' +
+    '<div style="border-top:1px solid #9AA3AE;width:210px;padding-top:6px;font-family:Arial,sans-serif;font-size:11.5px;line-height:1.45"><b>' + esc_(x.name) + '</b><br>' + esc_(x.designation) + (x.org ? '<br>' + esc_(x.org) : '') + '</div></td>'; };
+  const sigBlock = sgs.length ? (opt.sigLead ? '<p style="margin:26px 0 0">' + esc_(opt.sigLead) + '</p>' : '') + '<table cellspacing="0" cellpadding="0" style="margin-top:' + (opt.sigLead ? '10px' : '34px') + '"><tr>' + sgs.map(oneSig).join('') + '</tr></table>' : '';
   return '<html><head><style>@page{size:A4;margin:16mm 18mm 16mm 18mm}body{font-family:Georgia,\'Times New Roman\',serif;font-size:12.5px;line-height:1.62;color:#15191E}p{margin:0 0 10px}ul,ol{margin:0 0 10px 18px;padding:0}a{color:' + accent + '}</style></head><body>' +
     '<table width="100%" cellspacing="0" cellpadding="0"><tr><td style="vertical-align:middle">' + left + '</td><td style="vertical-align:top;width:42%">' + right + '</td></tr></table>' +
     '<div style="height:3px;background:' + accent + ';margin:12px 0 0"></div><div style="height:1px;background:#1F7A4D;margin:2px 0 ' + (opt.fromDesk ? '8px' : '18px') + '"></div>' +
     (opt.fromDesk ? '<div style="font-family:Arial,sans-serif;font-size:10.5px;color:' + accent + ';letter-spacing:.5px;margin:0 0 16px">FROM THE DESK OF <b>' + esc_(String(opt.fromDesk.name).toUpperCase()) + '</b> · ' + esc_(opt.fromDesk.designation) + '</div>' : '') +
     '<table width="100%" cellspacing="0" cellpadding="0" style="font-family:Arial,sans-serif;font-size:11px;color:#2F3742"><tr><td>' + (opt.ref ? 'Ref. No.: <b>' + esc_(opt.ref) + '</b>' : '') + '</td><td style="text-align:right">Date: <b>' + esc_(longDate_(opt.date)) + '</b></td></tr></table>' +
-    (opt.kind === 'notice' ? '<div style="text-align:center;margin:22px 0 6px;font-family:Arial,sans-serif;font-weight:bold;letter-spacing:5px;font-size:15px;color:' + accent + '">NOTICE</div>' : '') +
+    (opt.kind === 'notice' || opt.docTitle ? '<div style="text-align:center;margin:22px 0 6px;font-family:Arial,sans-serif;font-weight:bold;letter-spacing:' + (opt.docTitle ? '3px' : '5px') + ';font-size:15px;color:' + accent + '">' + esc_(opt.docTitle ? String(opt.docTitle).toUpperCase() : 'NOTICE') + '</div>' + (opt.docTitle ? '<div style="width:80px;height:2px;background:#1F7A4D;margin:6px auto 4px"></div>' : '') : '') +
     (opt.to ? '<div style="margin-top:18px;white-space:pre-line">' + esc_(opt.to) + '</div>' : '') +
     (opt.subject ? '<p style="margin:18px 0 14px' + (opt.kind === 'notice' ? ';text-align:center' : '') + '"><b>' + (opt.kind === 'notice' ? '' : 'Subject: ') + esc_(opt.subject) + '</b></p>' : '<div style="height:12px"></div>') +
     '<div>' + (opt.bodyHtml || '') + '</div>' + sigBlock +
     (opt.fromDesk ? '<p style="margin-top:26px;font-family:Arial,sans-serif;font-size:9.5px;line-height:1.5;color:#5E6875;border-left:2px solid #C9CED5;padding:4px 10px">The views expressed in this letter are those of ' + esc_(opt.fromDesk.name) + ' in their capacity as a member of the editorial board, and do not necessarily represent the views of ' + esc_(j ? j.name : 'the journal') + ', ACRI Journals or ' + esc_(P.name) + '.</p>' : '') +
-    '<div style="margin-top:40px;border-top:1px solid #E2E5E9;padding-top:8px;font-family:Arial,sans-serif;font-size:8.5px;color:#8A939F;text-align:center">ACRI Journals is published by ' + esc_(P.name) + ' · ' + esc_(P.web) + (opt.ref ? ' · Verify this document by quoting ' + esc_(opt.ref) + ' to ' + esc_(P.email) : '') + '</div>' +
+    '<div style="margin-top:40px;border-top:1px solid #E2E5E9;padding-top:8px;font-family:Arial,sans-serif;font-size:8.5px;color:#8A939F;text-align:center">ACRI Journals is published by ' + esc_(P.name) + ' · ' + esc_(P.web) + (opt.ref ? ' · Verify this document at ' + esc_(verifyUrl_(opt.ref).replace(/^https?:\/\//, '')) : '') + '</div>' +
     '</body></html>';
 }
 function htmlToPdf_(html, name, folder) {
@@ -89,7 +162,7 @@ function letterBody_(t) { return md_(t || '').replace(/margin:0 0 16px/g, 'margi
 /** Admins write on any letterhead and choose a signatory. Board members write on their own journal's
  *  letterhead, as themselves ("From the desk of …"), signed with their own signature. */
 function letterCtx_(p, u) {
-  const l = p.letter || {}, admin = isAdmin_(u);
+  const l = p.letter || {}, admin = isOffice_(u);
   if (!admin) need_(l.journal && isBoard_(u, l.journal), 'Choose one of your journals.');
   const asMe = !admin || l.signatory === 'me';
   if (asMe) need_(l.journal, 'Choose the journal whose letterhead you are writing on.');
@@ -109,11 +182,11 @@ function letter_create(p, u) {
   return { ok: true, ref: ref, fileId: pdf.id, name: pdf.name, data: pdf.b64 };
 }
 function letter_list(p, u) {
-  need_(isAdmin_(u) || myJournals_(u).length, 'Not allowed.');
-  return { ok: true, items: all_('Letters').filter(x => isAdmin_(u) || x.createdBy === u.email).map(x => { delete x._row; return x; }).reverse().slice(0, 300) };
+  need_(isOffice_(u) || myJournals_(u).length, 'Not allowed.');
+  return { ok: true, items: all_('Letters').filter(x => isOffice_(u) || x.createdBy === u.email).map(x => { delete x._row; return x; }).reverse().slice(0, 300) };
 }
 function letter_file(p, u) {
-  if (!isAdmin_(u)) need_(all_('Letters').some(x => x.fileId === p.fileId && x.createdBy === u.email), 'Not allowed.');
+  if (!isOffice_(u)) need_(all_('Letters').some(x => x.fileId === p.fileId && x.createdBy === u.email), 'Not allowed.');
   const f = DriveApp.getFileById(p.fileId), b = f.getBlob();
   return { ok: true, name: f.getName(), mime: b.getContentType(), data: Utilities.base64Encode(b.getBytes()) };
 }
@@ -121,7 +194,7 @@ function letter_file(p, u) {
 // ------------------------------------------------------------ certificates of publication
 function articleJson_(journal, id) { const raw = ghRead_('content/articles/' + journal + '/' + id + '/article.json'); return raw ? JSON.parse(raw) : null; }
 function pubCertHtml_(a, j, author, ref) {
-  const P = pubDetails_(), accent = j.accent || '#0B2545', sg = signatory_(''), sig = sg ? imgFromFile_(sg.fileId) : '';
+  const P = pubDetails_(), accent = j.accent || '#0B2545', sg = signatory_(''), sig = sg ? imgFromFile_(sg.fileId) : ''; // the Controller of Journals by default
   const logo = imgFromUrl_(siteUrl_() + '/assets/journals/' + j.slug + '/logo.png');
   const name = ((author.given || '') + ' ' + (author.family || '')).trim();
   const affs = (author.affiliations || []).map(id => ((a.affiliations || []).find(f => String(f.id) === String(id)) || {}).name).filter(String);
@@ -146,7 +219,7 @@ function pubCertHtml_(a, j, author, ref) {
     '<div style="font-size:14px;line-height:1.6">published after peer review in<br><b style="color:' + accent + '">' + esc_(j.name) + '</b>' + (j.issnOnline ? ' (e-ISSN ' + esc_(j.issnOnline) + ')' : '') + '<br>' + esc_(where) + '</div>' +
     (a.doi ? '<div style="font-family:Arial,sans-serif;font-size:11px;margin-top:8px">DOI: <b>' + esc_(a.doi) + '</b></div>' : '') +
     '<table width="100%" cellspacing="0" cellpadding="0" style="margin-top:22px"><tr>' +
-    '<td style="text-align:left;vertical-align:bottom;width:50%;font-family:Arial,sans-serif;font-size:9.5px;color:#5E6875">Issued ' + esc_(longDate_()) + '<br>Verify at ' + esc_(url) + '<br>' + esc_(P.name) + '</td>' +
+    '<td style="text-align:left;vertical-align:bottom;width:50%;font-family:Arial,sans-serif;font-size:9.5px;color:#5E6875">Issued ' + esc_(longDate_()) + '<br>Article: ' + esc_(url) + '<br>Verify: ' + esc_(verifyUrl_(ref).replace(/^https?:\/\//, '')) + '<br>' + esc_(P.name) + '</td>' +
     '<td style="text-align:right;vertical-align:bottom">' + (sg ? '<div style="display:inline-block;text-align:center">' + (sig ? '<img src="' + sig + '" style="height:54px;display:block;margin:0 auto 2px">' : '<div style="height:44px"></div>') +
     '<div style="border-top:1px solid #9AA3AE;padding-top:5px;font-family:Arial,sans-serif;font-size:11px;min-width:210px"><b>' + esc_(sg.name) + '</b><br>' + esc_(sg.designation) + (sg.org ? '<br>' + esc_(sg.org) : '') + '</div></div>' : '') + '</td></tr></table>' +
     '</div></body></html>';
@@ -174,8 +247,8 @@ function certificatesFor_(journal, id, withData) {
 /** Author (their own published submission) or admin (any article, incl. back issues). Returns one PDF. */
 function cert_get(p, u) {
   let journal = p.journal, id = p.articleId;
-  if (p.subId) { const s = sub_(p.subId); need_(s.submitterId === u.id || isAdmin_(u) || isEic_(u, s.journal), 'Not allowed.'); need_(s.status === 'published', 'Available once the article is published.'); journal = s.journal; id = s.id; }
-  else need_(isAdmin_(u) || isLead_(u, journal), 'Not allowed.');
+  if (p.subId) { const s = sub_(p.subId); need_(s.submitterId === u.id || isOffice_(u) || isEic_(u, s.journal), 'Not allowed.'); need_(s.status === 'published', 'Available once the article is published.'); journal = s.journal; id = s.id; }
+  else need_(isOffice_(u) || isLead_(u, journal), 'Not allowed.');
   const list = certificatesFor_(journal, id, false);
   if (p.list) return { ok: true, items: list.map(x => ({ author: x.author, name: x.name, ref: x.ref })) };
   const c = list.find(x => String(x.author) === String(p.author || 0)) || list[0]; need_(c, 'No authors on this article.');
@@ -184,14 +257,14 @@ function cert_get(p, u) {
 }
 /** Admin: regenerate (e.g. after correcting an author's name or uploading a new signature). */
 function cert_reset(p, u) {
-  need_(isAdmin_(u), 'Admins only.');
+  need_(isOffice_(u), 'Not allowed.');
   where_('Certificates', c => c.articleId === p.articleId).forEach(c => { try { DriveApp.getFileById(c.fileId).setTrashed(true); } catch (e) { } remove_('Certificates', 'id', c.id); });
   return { ok: true };
 }
 
 // ------------------------------------------------------------ compose email (admins)
 function mail_compose(p, u) {
-  need_(isAdmin_(u), 'Admins only.');
+  need_(isOffice_(u), 'Not allowed.');
   const split = (s) => String(s || '').split(/[,;\s]+/).map(normEmail_).filter(Boolean);
   const to = split(p.to), cc = split(p.cc), bcc = split(p.bcc);
   need_(to.length, 'Add at least one recipient.');
@@ -211,4 +284,4 @@ function mail_compose(p, u) {
   insert_('SentMail', { id: uid_('E'), ts: now_(), by: u.email, from: snd.from, to: to.join(', '), cc: cc.join(', '), bcc: bcc.join(', '), subject: p.subject, body: p.body, attachments: att.map(a => a.name).join(', '), status: last.status || '', detail: last.detail || '' });
   return { ok: last.status !== 'error', error: last.status === 'error' ? last.detail : '', message: last.status === 'error' ? 'Not sent: ' + last.detail : 'Sent to ' + to.join(', ') + (att.length ? ' with ' + att.length + ' attachment' + (att.length > 1 ? 's' : '') : '') + '.' };
 }
-function mail_sent(p, u) { need_(isAdmin_(u), 'Admins only.'); return { ok: true, items: all_('SentMail').map(x => { delete x._row; return x; }).reverse().slice(0, 200) }; }
+function mail_sent(p, u) { need_(isOffice_(u), 'Not allowed.'); return { ok: true, items: all_('SentMail').map(x => { delete x._row; return x; }).reverse().slice(0, 200) }; }

@@ -23,7 +23,7 @@
  */
 
 /** AES: the ACRI Editorial System. Bump the version with every code update. */
-const AES = { NAME: 'AES', FULL: 'ACRI Editorial System', VERSION: '2.0.0' };
+const AES = { NAME: 'AES', FULL: 'ACRI Editorial System', VERSION: '2.1.0' };
 
 const CFG = {
   APP: 'ACRI Journals',
@@ -43,12 +43,15 @@ function mailDomain_() { return prop_('MAIL_DOMAIN', 'journals.acriindia.org'); 
 function editorsEmail_() { return prop_('EDITORS_EMAIL', 'editor@' + mailDomain_()); }
 function controllerEmail_() { return prop_('CONTROLLER_EMAIL', 'controller@' + mailDomain_()); }
 function systemFrom_() { return prop_('SYSTEM_FROM', 'no.reply@' + mailDomain_()); }
+function ethicsEmail_() { return prop_('ETHICS_EMAIL', 'ethics@' + mailDomain_()); }
+function jsamEmail_() { return prop_('JSAM_EMAIL', 'jsam@' + mailDomain_()); }
+function jsamUrl_(hash) { return siteUrl_() + '/jsam/' + (hash ? '#/' + hash : ''); }
 function portalUrl_(hash) { return siteUrl_() + '/portal/' + (hash ? '#/' + hash : ''); }
 
 /** Sheet schema. Columns are created by setup(); add new columns at the END only. */
 const SCHEMA = {
   Users: ['id', 'email', 'given', 'family', 'degrees', 'affiliation', 'country', 'orcid', 'phone', 'passHash', 'salt', 'verified', 'verifyToken', 'resetToken', 'resetExpires', 'reviewer', 'subjects', 'roles', 'status', 'created', 'lastLogin', 'designation', 'department', 'instAddress', 'profileUrl', 'instEmail', 'reviewDays', 'reviewMax', 'reviewPauseUntil', 'reviewNote', 'signatureFileId', 'photo', 'bio', 'pageSlug', 'scholarUrl', 'linkedinUrl', 'website', 'showEmail', 'pageOff'],
-  Sessions: ['token', 'userId', 'expires', 'created'],
+  Sessions: ['token', 'userId', 'expires', 'created', 'scope'],
   HostApps: ['id', 'created', 'status', 'institution', 'instType', 'city', 'country', 'website', 'address', 'contactName', 'contactRole', 'contactEmail', 'phone', 'journalName', 'acronym', 'scope', 'subjects', 'frequency', 'audience', 'eicName', 'eicEmail', 'adminEmail', 'notes', 'decidedBy', 'decidedAt', 'decisionNote', 'journal'],
   Journals: ['slug', 'code', 'name', 'fromEmail', 'fromName', 'eicEmail', 'active', 'json', 'updated'],
   Submissions: ['id', 'journal', 'year', 'serial', 'status', 'type', 'subject', 'title', 'subtitle', 'abstract', 'keywords', 'authors', 'affiliations', 'declarations', 'coverLetter', 'submitterId', 'editorId', 'version', 'created', 'updated', 'submittedAt', 'decision', 'decisionAt', 'acceptedAt', 'doi', 'zenodoId', 'previewToken', 'volume', 'issue', 'published', 'flags'],
@@ -63,13 +66,18 @@ const SCHEMA = {
   Campaigns: ['id', 'journal', 'name', 'subject', 'preheader', 'preset', 'content', 'sender', 'audience', 'status', 'scheduledAt', 'createdBy', 'created', 'updated', 'stats', 'sentAt'],
   Queue: ['id', 'campaignId', 'email', 'name', 'token', 'status', 'error', 'ts'],
   Automations: ['id', 'journal', 'type', 'name', 'enabled', 'everyDays', 'campaignId', 'endDate', 'nextRun', 'lastRun', 'config', 'updated'],
-  Signatories: ['id', 'name', 'designation', 'org', 'fileId', 'order', 'active', 'created'],
+  Signatories: ['id', 'name', 'designation', 'org', 'fileId', 'order', 'active', 'created', 'office', 'userId'],
   Letters: ['id', 'ref', 'type', 'journal', 'to', 'subject', 'body', 'signatory', 'date', 'fileId', 'createdBy', 'created'],
   Certificates: ['id', 'articleId', 'journal', 'author', 'name', 'ref', 'fileId', 'created'],
   SentMail: ['id', 'ts', 'by', 'from', 'to', 'cc', 'bcc', 'subject', 'body', 'attachments', 'status', 'detail'],
   Recommendations: ['id', 'journal', 'kind', 'name', 'email', 'affiliation', 'url', 'note', 'by', 'byName', 'status', 'created', 'updated', 'handledBy'],
   Errors: ['ref', 'ts', 'code', 'action', 'message', 'user', 'detail'],
   Messages: ['id', 'journal', 'to', 'name', 'email', 'role', 'msId', 'subject', 'body', 'status', 'created', 'readAt', 'readBy', 'reply', 'repliedAt', 'repliedBy', 'note', 'meta'],
+  // Ethics Committee and JSAM. Members are drawn automatically from the confirmed editorial boards of ACRI's own journals.
+  CommitteeMembers: ['committee', 'userId', 'emailOn', 'active', 'role', 'added', 'updated'],
+  EthicsCases: ['id', 'ref', 'kind', 'subId', 'journal', 'title', 'status', 'raisedBy', 'raisedRole', 'reason', 'applicant', 'details', 'files', 'authorNote', 'votes', 'comments', 'decision', 'conditions', 'validUntil', 'decidedBy', 'decidedAt', 'letterRef', 'letterFileId', 'created', 'updated'],
+  JsamCases: ['id', 'ref', 'kind', 'journal', 'appId', 'title', 'status', 'summary', 'openedBy', 'created', 'updated', 'votes', 'comments', 'responses', 'outcome', 'closedAt', 'usedFor'],
+  JsamLog: ['ref', 'ts', 'caseId', 'journal', 'action', 'reason', 'by', 'byEmail', 'prevStatus', 'newStatus', 'letterFileId', 'notified'],
   Partners: ['id', 'name', 'type', 'url', 'logoUrl', 'country', 'description', 'contactName', 'contactEmail', 'contactPhone', 'journals', 'message', 'status', 'showOnSite', 'order', 'created', 'decidedAt', 'decidedBy', 'note'],
 };
 
@@ -103,14 +111,18 @@ const ROLES = {
   editor: { label: 'Editor', plural: 'Editors', rank: 3 },
   board: { label: 'Editorial Board Member', plural: 'Editorial Board', rank: 4 },
   mgmt: { label: 'Management Team', plural: 'Management team', rank: 0 },
+  strategist: { label: 'Strategist', plural: 'Management team', rank: 0.2 },
+  controller: { label: 'Controller of Journals', plural: 'Management team', rank: 0.1 },
   jadmin: { label: 'Journal Admin', plural: 'Journal administration', rank: 0.5 },
 };
 /** The ACRI Journals management team is kept as appointments to this pseudo-journal. It gives no editorial rights. */
 const NETWORK = '_network';
+/** Roles held on the network (not on a journal). Strategist: growth, no editorial part. Controller of Journals: administrative office. */
+const NET_ROLES = ['mgmt', 'strategist', 'controller'];
 const AGREEMENT_VERSION = '1.0';
 
 const FILE_KINDS = {
   manuscript: 'Anonymised manuscript', titlepage: 'Title page', figure: 'Figure', supplementary: 'Supplementary file',
   cover: 'Cover letter', response: 'Response to reviewers', final: 'Final manuscript (non-anonymised)', final_figure: 'Final figure',
-  proof_corrections: 'Proof corrections',
+  proof_corrections: 'Proof corrections', ethics: 'Ethics documents',
 };

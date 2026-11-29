@@ -44,6 +44,9 @@ function auth_verify(p) {
 function auth_login(p) {
   const u = find_('Users', 'email', normEmail_(p.email));
   if (!u || hashPw_(p.password || '', u.salt) !== u.passHash) throw new Error('Incorrect email or password.');
+  // JSAM has its own sign-in (on /jsam/). Its sessions work only inside JSAM, and only for the JSAM Administrator and JSAM members.
+  const scope = p.scope === 'jsam' ? 'jsam' : '';
+  if (scope) { u.roles = effectiveRoles_(u); need_(jsamRoleOf_(u), 'This account is not part of JSAM. Sign in to the ACRI Journals portal instead.'); }
   if (u.status === 'disabled') throw new Error('This account has been disabled. Contact the editorial office.');
   if (!(String(u.verified) === 'true' || u.verified === true)) {
     mailTemplate_('verify', u.email, { name: u.given, link: portalUrl_('verify?token=' + (u.verifyToken || '')) });
@@ -51,10 +54,12 @@ function auth_login(p) {
   }
   const t = token_();
   const exp = new Date(Date.now() + CFG.SESSION_HOURS * 3600e3).toISOString();
-  insert_('Sessions', { token: t, userId: u.id, expires: exp, created: now_() });
-  CacheService.getScriptCache().put('S:' + t, u.id, 21600);
+  insert_('Sessions', { token: t, userId: u.id, expires: exp, created: now_(), scope: scope });
+  CacheService.getScriptCache().put('S:' + t, u.id + '|' + scope, 21600);
   update_('Users', 'id', u.id, { lastLogin: now_() });
-  return { ok: true, token: t, user: publicUser_(u) };
+  const out = publicUser_(u); if (scope) out.jsam = jsamRoleOf_(Object.assign({}, u, { roles: effectiveRoles_(u) }));
+  else try { const er = ethicsRoleOf_(Object.assign({}, u, { roles: effectiveRoles_(u) })); out.ethics = er ? er.role : ''; } catch (e) { }
+  return { ok: true, token: t, user: out, scope: scope };
 }
 
 function auth_logout(p) {
@@ -86,21 +91,23 @@ function auth_reset(p) {
 function session_(token) {
   if (!token) throw new Error('AUTH');
   const c = CacheService.getScriptCache();
-  let uid = c.get('S:' + token);
-  if (!uid) {
+  let hit = c.get('S:' + token);
+  if (!hit) {
     const s = find_('Sessions', 'token', token);
     if (!s || new Date(s.expires) < new Date()) throw new Error('AUTH');
-    uid = s.userId; c.put('S:' + token, uid, 21600);
+    hit = s.userId + '|' + (s.scope || ''); c.put('S:' + token, hit, 21600);
   }
+  const [uid, scope] = String(hit).split('|');
   const u = find_('Users', 'id', uid);
   if (!u || u.status === 'disabled') throw new Error('AUTH');
   u.roles = effectiveRoles_(u);
+  u._scope = scope || '';
   return u;
 }
 
 /** Editorial roles come ONLY from active, signed, in-term appointments. Admin is a user flag. */
 function effectiveRoles_(u) {
-  const r = { admin: !!(u.roles && u.roles.admin), eic: [], senior: [], editor: [], board: [], jadmin: [] };
+  const r = { admin: !!(u.roles && u.roles.admin), eic: [], senior: [], editor: [], board: [], jadmin: [], strategist: [], controller: [] };
   const today = today_();
   all_('Appointments').forEach(a => {
     if (a.userId !== u.id || a.status !== 'active') return;
@@ -111,6 +118,15 @@ function effectiveRoles_(u) {
   return r;
 }
 function isAdmin_(u) { return !!(u.roles && u.roles.admin); }
+/** Controller of Journals, ACRI: the administrative office. Runs the editorial office, production, teams (except EICs),
+ *  issues, indexing, email, letters and the Ethics Committee's paperwork. Cannot change Settings, People (admin flags),
+ *  appoint Editors-in-Chief or management, decide on manuscripts, or take JSAM actions. */
+function isController_(u) { return !!(u.roles && (u.roles.controller || []).length); }
+/** Strategist: ACRI Journals management, responsible for growth (indexing, partners, outreach, hosted-journal pipeline).
+ *  No editorial part: never sees manuscripts, reviews or reviewer identities. */
+function isStrategist_(u) { return !!(u.roles && (u.roles.strategist || []).length); }
+function isOffice_(u) { return isAdmin_(u) || isController_(u); }
+function isGrowth_(u) { return isOffice_(u) || isStrategist_(u); }
 function isEic_(u, j) { return isAdmin_(u) || ((u.roles.eic || []).indexOf(j) >= 0); }
 /** Journal Admin of a hosted journal, or its EIC: may run the journal's settings, team, issues, ISSN, messages and email. */
 function isLead_(u, j) { return isEic_(u, j) || ((u.roles.jadmin || []).indexOf(j) >= 0); }
@@ -121,6 +137,7 @@ function need_(cond, msg) { if (!cond) throw new Error(msg || 'You do not have p
 function auth_me(p, u) {
   const out = publicUser_(u);
   out.pendingAgreements = where_('Appointments', a => a.userId === u.id && a.status === 'pending').map(a => ({ id: a.id, token: a.token, journal: a.journal, role: a.role }));
+  try { out.ethics = ethicsRoleOf_(u); out.jsam = jsamRoleOf_(u); out.scope = u._scope || ''; } catch (e) { }
   return { ok: true, user: out };
 }
 

@@ -55,8 +55,13 @@ const SENDER = {
   decision: 'editor', decision_reviewer: 'editor', accepted: 'editor', editor_assigned: 'editor',
   appoint: 'editor', appoint_signed: 'editor', term_reminder: 'editor', term_ended: 'editor', appoint_declined: 'editor',
   partner_received: 'system', partner_approved: 'system', partner_rejected: 'system',
+  ec_new: 'ethics', ec_editors: 'ethics', ec_docs: 'ethics', ec_reply: 'ethics', ec_decision: 'ethics', ec_editors_decision: 'ethics', ec_received: 'ethics',
+  jsam_new: 'jsam', jsam_action: 'jsam', jsam_reply: 'jsam',
 };
 function senderFor_(key, j) {
+  // Committee emails always come from the committee's own address, whatever the journal.
+  if (SENDER[key] === 'ethics') return { from: ethicsEmail_(), fromName: 'ACRI Research Ethics Committee', replyTo: ethicsEmail_() };
+  if (SENDER[key] === 'jsam') return { from: jsamEmail_(), fromName: 'JSAM · ACRI Journals', replyTo: jsamEmail_() };
   const cls = j ? (SENDER[key] || 'journal') : 'system';
   if (cls === 'editor') return { from: j.editorEmail, fromName: j.code + ' Editors', replyTo: j.editorEmail };
   if (cls === 'journal') return { from: j.noReplyEmail, fromName: j.code + ' · ' + j.name.slice(0, 40), replyTo: j.officeEmail };

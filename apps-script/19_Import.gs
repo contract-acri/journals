@@ -3,7 +3,7 @@
  *  The submission joins the editorial queue as "submitted" with its own manuscript ID, and the
  *  corresponding author gets an ACRI One account (if new) with a link to set a password. */
 function adm_importSub(p, u) {
-  need_(isAdmin_(u), 'Only an admin can import a submission.');
+  need_(isOffice_(u), 'Only the editorial office can import a submission.');
   const f = p.sub || {};
   const j = journalRow_(f.journal); need_(j && !j.network, 'Choose a journal.');
   need_(String(f.title || '').trim(), 'Enter the title.');

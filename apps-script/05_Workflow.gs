@@ -35,7 +35,7 @@ function eicEmails_(slug) {
 }
 
 function public_journals() {
-  return { ok: true, journals: all_('Journals').filter(r => String(r.active) !== 'false').map(r => { const j = journalRow_(r.slug); return { slug: j.slug, code: j.code, name: j.name, accent: j.accent, articleTypes: j.articleTypes || [], subjects: j.subjects || [], school: !!(j.schoolJournal || j.slug === 'ijsri'), hosted: !!j.partner, publisher: j.partner && j.publisher ? j.publisher.name : '' }; }) };
+  return { ok: true, journals: all_('Journals').filter(r => String(r.active) !== 'false').map(r => { const j = journalRow_(r.slug); return { slug: j.slug, code: j.code, name: j.name, accent: j.accent, jsamStatus: j.jsamStatus || 'good', closed: ['paused', 'suspended', 'delisted'].indexOf(j.jsamStatus) >= 0, articleTypes: j.articleTypes || [], subjects: j.subjects || [], school: !!(j.schoolJournal || j.slug === 'ijsri'), hosted: !!j.partner, publisher: j.partner && j.publisher ? j.publisher.name : '' }; }) };
 }
 
 // ------------------------------------------------------------ helpers
@@ -50,6 +50,7 @@ function authorEmails_(s) {
 }
 function roleFor_(s, u) {
   if (isAdmin_(u)) return 'admin';
+  if (isController_(u)) return 'office';
   if (isEic_(u, s.journal)) return 'eic';
   if (isSenior_(u, s.journal)) return 'senior';
   if (s.editorId === u.id && isBoard_(u, s.journal)) return 'editor';
@@ -118,6 +119,7 @@ function sub_submit(p, u) {
     let s = sub_(p.id);
     need_(s.submitterId === u.id, 'Not your submission.');
     need_(['draft', 'returned', 'revision'].indexOf(s.status) >= 0, 'Already submitted.');
+    if (s.status === 'draft') jsamGate_(s.journal, 'submit');
     const files = where_('Files', f => f.subId === s.id && String(f.version) === String(s.version) && String(f.active) !== 'false');
     const has = k => files.some(f => f.kind === k);
     const errs = [];
@@ -224,6 +226,7 @@ function sub_get(p, u) {
   const reviews = where_('Reviews', r => r.subId === s.id);
   const acts = where_('Activity', a => a.subId === s.id);
   if (role === 'author') {
+    try { v.ethics = ethicsAuthorView_(s.id); } catch (e) { }
     v.history = acts.filter(a => a.author === 'yes').map(a => ({ ts: a.ts, action: a.action, detail: a.action === 'decision' ? a.detail : (['returned', 'proof_corrections'].indexOf(a.action) >= 0 ? a.detail : '') }));
     // Reviewer comments become visible once a decision exists for that version.
     v.reviews = reviews.filter(r => r.status === 'submitted' && decidedVersion_(acts, r.version)).map(r => ({ version: r.version, number: r.number, toAuthor: r.toAuthor }));
@@ -232,9 +235,11 @@ function sub_get(p, u) {
     v.submitter = publicUser_(users[s.submitterId]);
     v.editor = s.editorId ? publicUser_(users[s.editorId]) : null;
     v.history = acts.map(a => ({ ts: a.ts, action: a.action, detail: a.detail, by: users[a.userId] ? nameOf_(users[a.userId]) : a.userId }));
-    v.reviews = reviews.map(r => ({ id: r.id, version: r.version, number: r.number, status: r.status, reviewer: users[r.reviewerId] ? { name: nameOf_(users[r.reviewerId]), email: users[r.reviewerId].email, affiliation: users[r.reviewerId].affiliation } : null, invitedAt: r.invitedAt, respondedAt: r.respondedAt, due: r.due, submittedAt: r.submittedAt, scores: r.scores, recommendation: r.recommendation, toAuthor: r.toAuthor, toEditor: r.toEditor, reminders: r.reminders }));
+    const cleanScores = (sc) => { const o = Object.assign({}, sc || {}); delete o.ethicsFlag; delete o.ethicsReason; return o; };
+    v.reviews = reviews.map(r => ({ id: r.id, version: r.version, number: r.number, status: r.status, reviewer: users[r.reviewerId] ? { name: nameOf_(users[r.reviewerId]), email: users[r.reviewerId].email, affiliation: users[r.reviewerId].affiliation } : null, invitedAt: r.invitedAt, respondedAt: r.respondedAt, due: r.due, submittedAt: r.submittedAt, scores: cleanScores(r.scores), ethicsFlag: r.status === 'submitted' && !!(r.scores || {}).ethicsFlag, ethicsReason: r.status === 'submitted' ? (r.scores || {}).ethicsReason || '' : '', recommendation: r.recommendation, toAuthor: r.toAuthor, toEditor: r.toEditor, reminders: r.reminders }));
     v.boardMembers = ['eic', 'senior', 'editor', 'board'].reduce((a, r) => a.concat(journalStaff_(s.journal, r)), []).filter((x, i, a) => a.findIndex(y => y.id === x.id) === i).map(x => ({ id: x.id, name: nameOf_(x), email: x.email, reviewDays: Number(x.reviewDays) || 21, reviewMax: Number(x.reviewMax) || 2, paused: x.reviewPauseUntil && String(x.reviewPauseUntil).slice(0, 10) >= today_() ? String(x.reviewPauseUntil).slice(0, 10) : '' }));
     v.canDecide = role === 'admin' || role === 'eic';
+    try { v.ethics = ethicsSummaryFor_(s.id); } catch (e) { }
   }
   return { ok: true, sub: v };
 }
@@ -257,19 +262,25 @@ function dash(p, u) {
   const eicJ = js.filter(j => isSenior_(u, j)), boardJ = js.filter(j => isBoard_(u, j));
   if (boardJ.length) out.editor = subs.filter(s => s.editorId === u.id && ['under_review', 'reviews_complete', 'with_editor', 'revision'].indexOf(s.status) >= 0).map(s => listItem_(s, 'editor'));
   if (eicJ.length) out.eic = subs.filter(s => eicJ.indexOf(s.journal) >= 0 && ['draft', 'withdrawn'].indexOf(s.status) < 0).map(s => listItem_(s, 'editor'));
-  if (isAdmin_(u)) {
+  if (isOffice_(u)) {
     out.office = subs.filter(s => s.status === 'submitted').map(s => listItem_(s, 'editor'));
     out.production = subs.filter(s => ['accepted', 'production', 'proof', 'proof_approved'].indexOf(s.status) >= 0 || (s.status === 'published' && !(s.flags || {}).doiRegistered)).map(s => listItem_(s, 'editor'));
   }
   out.journals = js.map(journalRow_).map(j => ({ slug: j.slug, code: j.code, name: j.name, accent: j.accent }));
   out.pendingAgreements = where_('Appointments', a => a.userId === u.id && a.status === 'pending').map(a => ({ token: a.token, journal: a.journal, role: roleLabel_(a) }));
   out.newMessages = msg_count_(u);
+  try {
+    const er = ethicsRoleOf_(u); out.user.ethics = er ? er.role : '';
+    if (er && (er.member || er.office)) out.ethicsOpen = all_('EthicsCases').filter(c => ['open', 'awaiting_author'].indexOf(c.status) >= 0 && (er.office || !ecConflicted_(c, u.id))).length;
+    const leads = js.filter(j => isLead_(u, j) && !isAdmin_(u));
+    if (leads.length) out.jsamNotices = all_('JsamCases').filter(c => c.kind === 'monitoring' && c.status === 'open' && leads.indexOf(c.journal) >= 0 && where_('JsamLog', l => l.caseId === c.id && l.letterFileId).length).length;
+  } catch (e) { console.error(e); }
   return out;
 }
 
 // ------------------------------------------------------------ editorial office & editors
 function ed_techCheck(p, u) {
-  const s = sub_(p.id); need_(isAdmin_(u), 'Editorial office only.'); need_(s.status === 'submitted', 'Not awaiting technical check.');
+  const s = sub_(p.id); need_(isOffice_(u), 'Editorial office only.'); need_(s.status === 'submitted', 'Not awaiting technical check.');
   const j = journalRow_(s.journal);
   if (p.pass) {
     update_('Submissions', 'id', s.id, { status: 'with_editor', updated: now_() });
@@ -348,6 +359,7 @@ function ed_decide(p, u) {
   const s = sub_(p.id); need_(isEic_(u, s.journal), 'Only the Editor-in-Chief can record decisions.');
   need_(DECISIONS[p.decision], 'Choose a decision.');
   need_(['with_editor', 'under_review', 'reviews_complete'].indexOf(s.status) >= 0, 'This manuscript is not awaiting a decision.');
+  if (p.decision === 'accept') ethicsGate_(s, 'accepted');
   const j = journalRow_(s.journal);
   const label = DECISIONS[p.decision];
   const rv = where_('Reviews', r => r.subId === s.id && String(r.version) === String(s.version) && r.status === 'submitted');
@@ -372,7 +384,7 @@ function ed_decide(p, u) {
 function review_(token) { const r = find_('Reviews', 'token', token); need_(r && token, 'This review link is invalid.'); need_(r.status !== 'cancelled', 'This review invitation has been withdrawn. Thank you.'); return r; }
 function rev_get(p) {
   const r = review_(p.token), s = sub_(r.subId), j = journalRow_(s.journal);
-  const out = { id: r.id, status: r.status, number: r.number, due: r.due, version: r.version, scores: r.scores || {}, recommendation: r.recommendation, toAuthor: r.toAuthor, toEditor: r.toEditor, submittedAt: r.submittedAt,
+  const out = { id: r.id, status: r.status, number: r.number, due: r.due, version: r.version, scores: r.scores || {}, ethics: { flag: !!(r.scores || {}).ethicsFlag, reason: (r.scores || {}).ethicsReason || '' }, recommendation: r.recommendation, toAuthor: r.toAuthor, toEditor: r.toEditor, submittedAt: r.submittedAt,
     ms: { id: s.id, title: s.title, subtitle: s.subtitle, type: s.type, abstract: tryJson_(s.abstract), keywords: s.keywords || [], journal: j.name, code: j.code, accent: j.accent } };
   if (r.status === 'accepted' || r.status === 'submitted') {
     out.files = where_('Files', f => f.subId === s.id && String(f.version) === String(r.version) && String(f.active) !== 'false' && ['manuscript', 'response', 'supplementary', 'figure'].indexOf(f.kind) >= 0).map(fileView_);
@@ -401,12 +413,16 @@ function rev_file(p) {
 function rev_save(p) {
   const r = review_(p.token); need_(r.status === 'accepted', 'This review can no longer be edited.');
   const patch = { scores: p.scores || {}, recommendation: p.recommendation || '', toAuthor: p.toAuthor || '', toEditor: p.toEditor || '' };
+  // The reviewer can ask for an additional go-ahead from the Ethics Committee (kept with the scores; the case opens on submit).
+  if (p.ethics) patch.scores = Object.assign({}, patch.scores, { ethicsFlag: !!p.ethics.flag, ethicsReason: String(p.ethics.reason || '').slice(0, 4000) });
+  if (p.submit && p.ethics && p.ethics.flag) need_(String(p.ethics.reason || '').trim().length >= 20, 'Please explain in a sentence or two why this manuscript needs the Ethics Committee.');
   if (p.submit) {
     need_(patch.recommendation, 'Choose a recommendation.');
     need_(String(patch.toAuthor).trim().length >= 100, 'Please write at least a short paragraph of comments for the authors (100+ characters).');
     patch.status = 'submitted'; patch.submittedAt = now_();
   }
   update_('Reviews', 'id', r.id, patch);
+  if (p.submit && p.ethics && p.ethics.flag) { try { ethicsFromReview_(r, p.ethics); } catch (e) { console.error(e); } }
   if (p.submit) {
     const s = sub_(r.subId), j = journalRow_(s.journal), rv = find_('Users', 'id', r.reviewerId);
     log_(s.id, r.reviewerId, 'review_submitted', 'Reviewer ' + r.number + ': ' + DECISIONS[patch.recommendation]);

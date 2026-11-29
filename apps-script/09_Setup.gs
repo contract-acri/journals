@@ -13,7 +13,7 @@ function setup() {
   });
   const def = ss.getSheetByName('Sheet1'); if (def && ss.getSheets().length > 1) ss.deleteSheet(def);
   const P = PropertiesService.getScriptProperties();
-  const defaults = { GITHUB_BRANCH: 'main', ZEPTO_HOST: 'api.zeptomail.in', ZENODO_SANDBOX: 'true', SITE_URL: 'https://acriindia.org.in', MAIL_DOMAIN: 'journals.acriindia.org', SYSTEM_FROM: 'no.reply@journals.acriindia.org', CAMPAIGN_PROVIDER: 'brevo', NEWSLETTER_FROM: 'newsletter@journals.acriindia.org', CONTROLLER_EMAIL: 'controller@journals.acriindia.org', EDITORS_EMAIL: 'editor@journals.acriindia.org', ADMIN_EMAILS: 'sfenilshah5283@gmail.com,president@acriindia.org', ZENODO_COMMUNITY: '', MAIL_PROVIDER: 'auto' };
+  const defaults = { GITHUB_BRANCH: 'main', ZEPTO_HOST: 'api.zeptomail.in', ZENODO_SANDBOX: 'true', SITE_URL: 'https://acriindia.org.in', MAIL_DOMAIN: 'journals.acriindia.org', SYSTEM_FROM: 'no.reply@journals.acriindia.org', CAMPAIGN_PROVIDER: 'brevo', NEWSLETTER_FROM: 'newsletter@journals.acriindia.org', CONTROLLER_EMAIL: 'controller@journals.acriindia.org', EDITORS_EMAIL: 'editor@journals.acriindia.org', ETHICS_EMAIL: 'ethics@journals.acriindia.org', JSAM_EMAIL: 'jsam@journals.acriindia.org', COMMITTEE_EMAIL_DEFAULT: 'true', ADMIN_EMAILS: 'sfenilshah5283@gmail.com,president@acriindia.org', ZENODO_COMMUNITY: '', MAIL_PROVIDER: 'auto' };
   Object.keys(defaults).forEach(k => { if (!P.getProperty(k)) P.setProperty(k, defaults[k]); });
   rootFolder_();
   seedJournals_();
@@ -61,11 +61,14 @@ function selfTest() {
 
 /** Runs every morning: reviewer reminders, editorial term reminders/endings, scheduled automations. */
 function dailyTick() {
-  [dailyReminders, termsTick, automationsTick, issnTick].forEach(fn => { try { fn(); } catch (e) { console.error(fn.name, e); } });
+  [dailyReminders, termsTick, automationsTick, issnTick, committeesTick].forEach(fn => { try { fn(); } catch (e) { console.error(fn.name, e); } });
 }
 
 /** Copy each journal's settings from the website repository (content/journals/<slug>/journal.json) into the sheet.
  *  Run once after setup(), and whenever journal.json was edited directly in GitHub. */
+/** Daily: add newly confirmed board members to the Ethics Committee and JSAM. */
+function committeesTick() { ['ethics', 'jsam'].forEach(c => committeeSync_(c)); }
+
 function syncJournalsFromRepo() {
   all_('Journals').forEach(r => {
     const raw = ghRead_('content/journals/' + r.slug + '/journal.json'); if (!raw) return;

@@ -8,6 +8,8 @@ const PUBLIC = {
   // Editors sign their agreement from the emailed link; email preference centre; partner applications.
   'agreement.get': agreement_get, 'agreement.sign': agreement_sign, 'agreement.decline': agreement_decline,
   'public.emailPrefs': public_emailPrefs, 'public.partnerApply': public_partnerApply, 'public.hostApply': public_hostApply, 'public.contact': public_contact,
+  // Anyone can check that a letter, certificate or committee decision with an ACRIJ reference number is genuine.
+  'public.verify': public_verify,
 };
 const PRIVATE = {
   'auth.logout': (p, u) => auth_logout(p), 'auth.me': auth_me, 'auth.profile': auth_profile,
@@ -30,6 +32,13 @@ const PRIVATE = {
   'partner.list': partner_list, 'partner.save': partner_save,
   'idx.readiness': idx_readiness, 'idx.tick': idx_tick, 'idx.pack': idx_issnPack, 'idx.stage': idx_issnStage, 'adm.logo': adm_logo,
   'bi.list': bi_list, 'bi.get': bi_get, 'bi.save': bi_save, 'bi.bulk': bi_bulk, 'bi.doi': bi_registerDoi,
+  // Ethics Committee (portal session)
+  'ec.list': ec_list, 'ec.get': ec_get, 'ec.refer': ec_refer, 'ec.apply': ec_apply, 'ec.upload': ec_upload, 'ec.file': ec_file, 'ec.respond': ec_authorRespond,
+  'ec.comment': ec_comment, 'ec.request': ec_requestDocs, 'ec.decide': ec_decide, 'ec.withdraw': ec_withdraw, 'ec.letter': ec_letter, 'ec.forSub': ec_forSub,
+  'com.members': com_members, 'com.setMember': com_setMember, 'growth.stats': growth_stats, 'office.sig': office_sigs,
+  // JSAM (JSAM session only, signed in on /jsam/), plus the journal's reply to a JSAM notice (portal session)
+  'jsam.dash': jsam_dash, 'jsam.get': jsam_get, 'jsam.open': jsam_open, 'jsam.comment': jsam_comment, 'jsam.act': jsam_act, 'jsam.file': jsam_file, 'jsam.members': jsam_members, 'jsam.setMember': jsam_setMember,
+  'jnotice.list': jsam_notices, 'jnotice.respond': jsam_journalRespond,
 };
 
 function doPost(e) {
@@ -40,7 +49,12 @@ function doPost(e) {
     p = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     const a = p.action;
     if (PUBLIC[a]) return json_(PUBLIC[a](p));
-    if (PRIVATE[a]) { const u = session_(p.token); return json_(PRIVATE[a](p, u)); }
+    if (PRIVATE[a]) {
+      const u = session_(p.token);
+      // A JSAM session (signed in on /jsam/) can only be used for JSAM. The portal session cannot take JSAM actions.
+      if (u._scope === 'jsam' && !/^(jsam\.|auth\.(me|logout))/.test(a)) throw new Error('AUTH');
+      return json_(PRIVATE[a](p, u));
+    }
     return json_({ ok: false, error: 'Unknown action.' });
   } catch (err) {
     const m = String(err && err.message || err);
@@ -64,8 +78,10 @@ function aesCode_(m) {
     [/Missing sheet/i, 'AES-SHEET-404'], [/No item with the given ID|DriveApp|Access denied: Drive/i, 'AES-DRIVE-404'],
     [/too many times|timed out|Exceeded maximum execution|Lock|Service (Spreadsheets|unavailable)|try again later/i, 'AES-SRV-429'],
     [/permission|not allowed|admins only|only (an |the )?(admin|editor|editorial)|editorial office only|not your/i, 'AES-AUTH-403'],
+    [/needs JSAM admission|with the Ethics Committee|not accepting new submissions|cannot publish new articles|already has this status|case is closed|already decided|already closed|already used for|a JSAM (action|decision)|has not asked you|does not apply to this kind/i, 'AES-VAL-409'],
+    [/JSAM Administrator|not part of JSAM|Sign in on the JSAM page|serve on this journal|conflict of interest|Chair or the Member Secretary|only committee members|only the (chair|editors|Editor-in-Chief|Strategist)|for members of the Ethics Committee|do not have access to this ethics|management team, the Strategist|Strategist does not/i, 'AES-AUTH-403'],
     [/can no longer|already (submitted|signed|invited|responded)|not awaiting|is not (sending|active|open)|only drafts|at this stage|cannot be (edited|withdrawn|changed)/i, 'AES-VAL-409'],
-    [/^(please|enter|choose|add|write|upload|set|check|this |the |name|title|journal|slug|code|password|article id|repository|.+ (is|are) (required|not valid|too large))/i, 'AES-VAL-422'],
+    [/^(please|enter|choose|add|write|upload|set|check|this |the |name|title|journal|slug|code|password|article id|repository|explain|describe|give|list|studies with|files must|file missing|unknown|no |.+ (is|are) (required|not valid|too large))/i, 'AES-VAL-422'],
   ];
   for (const [re, c] of R) if (re.test(m)) return c;
   return 'AES-SYS-500';

@@ -1,5 +1,5 @@
 /**
- * AES · ACRI Editorial System (Google Apps Script) — version 2.0.0
+ * AES · ACRI Editorial System (Google Apps Script) — version 2.1.0
  * ONE FILE: paste into Code.gs (replace everything). Manifest: appsscript.json. Run setup() once,
  * set the Script Properties, then run syncJournalsFromRepo() and selfTest().
  */
@@ -30,7 +30,7 @@
  */
 
 /** AES: the ACRI Editorial System. Bump the version with every code update. */
-const AES = { NAME: 'AES', FULL: 'ACRI Editorial System', VERSION: '2.0.0' };
+const AES = { NAME: 'AES', FULL: 'ACRI Editorial System', VERSION: '2.1.0' };
 
 const CFG = {
   APP: 'ACRI Journals',
@@ -50,12 +50,15 @@ function mailDomain_() { return prop_('MAIL_DOMAIN', 'journals.acriindia.org'); 
 function editorsEmail_() { return prop_('EDITORS_EMAIL', 'editor@' + mailDomain_()); }
 function controllerEmail_() { return prop_('CONTROLLER_EMAIL', 'controller@' + mailDomain_()); }
 function systemFrom_() { return prop_('SYSTEM_FROM', 'no.reply@' + mailDomain_()); }
+function ethicsEmail_() { return prop_('ETHICS_EMAIL', 'ethics@' + mailDomain_()); }
+function jsamEmail_() { return prop_('JSAM_EMAIL', 'jsam@' + mailDomain_()); }
+function jsamUrl_(hash) { return siteUrl_() + '/jsam/' + (hash ? '#/' + hash : ''); }
 function portalUrl_(hash) { return siteUrl_() + '/portal/' + (hash ? '#/' + hash : ''); }
 
 /** Sheet schema. Columns are created by setup(); add new columns at the END only. */
 const SCHEMA = {
   Users: ['id', 'email', 'given', 'family', 'degrees', 'affiliation', 'country', 'orcid', 'phone', 'passHash', 'salt', 'verified', 'verifyToken', 'resetToken', 'resetExpires', 'reviewer', 'subjects', 'roles', 'status', 'created', 'lastLogin', 'designation', 'department', 'instAddress', 'profileUrl', 'instEmail', 'reviewDays', 'reviewMax', 'reviewPauseUntil', 'reviewNote', 'signatureFileId', 'photo', 'bio', 'pageSlug', 'scholarUrl', 'linkedinUrl', 'website', 'showEmail', 'pageOff'],
-  Sessions: ['token', 'userId', 'expires', 'created'],
+  Sessions: ['token', 'userId', 'expires', 'created', 'scope'],
   HostApps: ['id', 'created', 'status', 'institution', 'instType', 'city', 'country', 'website', 'address', 'contactName', 'contactRole', 'contactEmail', 'phone', 'journalName', 'acronym', 'scope', 'subjects', 'frequency', 'audience', 'eicName', 'eicEmail', 'adminEmail', 'notes', 'decidedBy', 'decidedAt', 'decisionNote', 'journal'],
   Journals: ['slug', 'code', 'name', 'fromEmail', 'fromName', 'eicEmail', 'active', 'json', 'updated'],
   Submissions: ['id', 'journal', 'year', 'serial', 'status', 'type', 'subject', 'title', 'subtitle', 'abstract', 'keywords', 'authors', 'affiliations', 'declarations', 'coverLetter', 'submitterId', 'editorId', 'version', 'created', 'updated', 'submittedAt', 'decision', 'decisionAt', 'acceptedAt', 'doi', 'zenodoId', 'previewToken', 'volume', 'issue', 'published', 'flags'],
@@ -70,13 +73,18 @@ const SCHEMA = {
   Campaigns: ['id', 'journal', 'name', 'subject', 'preheader', 'preset', 'content', 'sender', 'audience', 'status', 'scheduledAt', 'createdBy', 'created', 'updated', 'stats', 'sentAt'],
   Queue: ['id', 'campaignId', 'email', 'name', 'token', 'status', 'error', 'ts'],
   Automations: ['id', 'journal', 'type', 'name', 'enabled', 'everyDays', 'campaignId', 'endDate', 'nextRun', 'lastRun', 'config', 'updated'],
-  Signatories: ['id', 'name', 'designation', 'org', 'fileId', 'order', 'active', 'created'],
+  Signatories: ['id', 'name', 'designation', 'org', 'fileId', 'order', 'active', 'created', 'office', 'userId'],
   Letters: ['id', 'ref', 'type', 'journal', 'to', 'subject', 'body', 'signatory', 'date', 'fileId', 'createdBy', 'created'],
   Certificates: ['id', 'articleId', 'journal', 'author', 'name', 'ref', 'fileId', 'created'],
   SentMail: ['id', 'ts', 'by', 'from', 'to', 'cc', 'bcc', 'subject', 'body', 'attachments', 'status', 'detail'],
   Recommendations: ['id', 'journal', 'kind', 'name', 'email', 'affiliation', 'url', 'note', 'by', 'byName', 'status', 'created', 'updated', 'handledBy'],
   Errors: ['ref', 'ts', 'code', 'action', 'message', 'user', 'detail'],
   Messages: ['id', 'journal', 'to', 'name', 'email', 'role', 'msId', 'subject', 'body', 'status', 'created', 'readAt', 'readBy', 'reply', 'repliedAt', 'repliedBy', 'note', 'meta'],
+  // Ethics Committee and JSAM. Members are drawn automatically from the confirmed editorial boards of ACRI's own journals.
+  CommitteeMembers: ['committee', 'userId', 'emailOn', 'active', 'role', 'added', 'updated'],
+  EthicsCases: ['id', 'ref', 'kind', 'subId', 'journal', 'title', 'status', 'raisedBy', 'raisedRole', 'reason', 'applicant', 'details', 'files', 'authorNote', 'votes', 'comments', 'decision', 'conditions', 'validUntil', 'decidedBy', 'decidedAt', 'letterRef', 'letterFileId', 'created', 'updated'],
+  JsamCases: ['id', 'ref', 'kind', 'journal', 'appId', 'title', 'status', 'summary', 'openedBy', 'created', 'updated', 'votes', 'comments', 'responses', 'outcome', 'closedAt', 'usedFor'],
+  JsamLog: ['ref', 'ts', 'caseId', 'journal', 'action', 'reason', 'by', 'byEmail', 'prevStatus', 'newStatus', 'letterFileId', 'notified'],
   Partners: ['id', 'name', 'type', 'url', 'logoUrl', 'country', 'description', 'contactName', 'contactEmail', 'contactPhone', 'journals', 'message', 'status', 'showOnSite', 'order', 'created', 'decidedAt', 'decidedBy', 'note'],
 };
 
@@ -110,16 +118,20 @@ const ROLES = {
   editor: { label: 'Editor', plural: 'Editors', rank: 3 },
   board: { label: 'Editorial Board Member', plural: 'Editorial Board', rank: 4 },
   mgmt: { label: 'Management Team', plural: 'Management team', rank: 0 },
+  strategist: { label: 'Strategist', plural: 'Management team', rank: 0.2 },
+  controller: { label: 'Controller of Journals', plural: 'Management team', rank: 0.1 },
   jadmin: { label: 'Journal Admin', plural: 'Journal administration', rank: 0.5 },
 };
 /** The ACRI Journals management team is kept as appointments to this pseudo-journal. It gives no editorial rights. */
 const NETWORK = '_network';
+/** Roles held on the network (not on a journal). Strategist: growth, no editorial part. Controller of Journals: administrative office. */
+const NET_ROLES = ['mgmt', 'strategist', 'controller'];
 const AGREEMENT_VERSION = '1.0';
 
 const FILE_KINDS = {
   manuscript: 'Anonymised manuscript', titlepage: 'Title page', figure: 'Figure', supplementary: 'Supplementary file',
   cover: 'Cover letter', response: 'Response to reviewers', final: 'Final manuscript (non-anonymised)', final_figure: 'Final figure',
-  proof_corrections: 'Proof corrections',
+  proof_corrections: 'Proof corrections', ethics: 'Ethics documents',
 };
 
 // ===== 01_Db.gs =====
@@ -131,7 +143,7 @@ function sh_(name) {
   if (!s) throw new Error('Missing sheet "' + name + '". Run setup() once.');
   return s;
 }
-const JSON_COLS = { authors: 1, affiliations: 1, declarations: 1, roles: 1, scores: 1, json: 1, flags: 1, keywords: 1, subject: 1, subjects: 1, journals: 1, content: 1, audience: 1, stats: 1, config: 1, tags: 1, signMeta: 1 };
+const JSON_COLS = { authors: 1, affiliations: 1, declarations: 1, roles: 1, scores: 1, json: 1, flags: 1, keywords: 1, subject: 1, subjects: 1, journals: 1, content: 1, audience: 1, stats: 1, config: 1, tags: 1, signMeta: 1, files: 1, votes: 1, comments: 1, responses: 1, details: 1 };
 
 function decode_(k, v) {
   if (v === '' || v === null) return JSON_COLS[k] ? null : '';
@@ -254,6 +266,9 @@ function auth_verify(p) {
 function auth_login(p) {
   const u = find_('Users', 'email', normEmail_(p.email));
   if (!u || hashPw_(p.password || '', u.salt) !== u.passHash) throw new Error('Incorrect email or password.');
+  // JSAM has its own sign-in (on /jsam/). Its sessions work only inside JSAM, and only for the JSAM Administrator and JSAM members.
+  const scope = p.scope === 'jsam' ? 'jsam' : '';
+  if (scope) { u.roles = effectiveRoles_(u); need_(jsamRoleOf_(u), 'This account is not part of JSAM. Sign in to the ACRI Journals portal instead.'); }
   if (u.status === 'disabled') throw new Error('This account has been disabled. Contact the editorial office.');
   if (!(String(u.verified) === 'true' || u.verified === true)) {
     mailTemplate_('verify', u.email, { name: u.given, link: portalUrl_('verify?token=' + (u.verifyToken || '')) });
@@ -261,10 +276,12 @@ function auth_login(p) {
   }
   const t = token_();
   const exp = new Date(Date.now() + CFG.SESSION_HOURS * 3600e3).toISOString();
-  insert_('Sessions', { token: t, userId: u.id, expires: exp, created: now_() });
-  CacheService.getScriptCache().put('S:' + t, u.id, 21600);
+  insert_('Sessions', { token: t, userId: u.id, expires: exp, created: now_(), scope: scope });
+  CacheService.getScriptCache().put('S:' + t, u.id + '|' + scope, 21600);
   update_('Users', 'id', u.id, { lastLogin: now_() });
-  return { ok: true, token: t, user: publicUser_(u) };
+  const out = publicUser_(u); if (scope) out.jsam = jsamRoleOf_(Object.assign({}, u, { roles: effectiveRoles_(u) }));
+  else try { const er = ethicsRoleOf_(Object.assign({}, u, { roles: effectiveRoles_(u) })); out.ethics = er ? er.role : ''; } catch (e) { }
+  return { ok: true, token: t, user: out, scope: scope };
 }
 
 function auth_logout(p) {
@@ -296,21 +313,23 @@ function auth_reset(p) {
 function session_(token) {
   if (!token) throw new Error('AUTH');
   const c = CacheService.getScriptCache();
-  let uid = c.get('S:' + token);
-  if (!uid) {
+  let hit = c.get('S:' + token);
+  if (!hit) {
     const s = find_('Sessions', 'token', token);
     if (!s || new Date(s.expires) < new Date()) throw new Error('AUTH');
-    uid = s.userId; c.put('S:' + token, uid, 21600);
+    hit = s.userId + '|' + (s.scope || ''); c.put('S:' + token, hit, 21600);
   }
+  const [uid, scope] = String(hit).split('|');
   const u = find_('Users', 'id', uid);
   if (!u || u.status === 'disabled') throw new Error('AUTH');
   u.roles = effectiveRoles_(u);
+  u._scope = scope || '';
   return u;
 }
 
 /** Editorial roles come ONLY from active, signed, in-term appointments. Admin is a user flag. */
 function effectiveRoles_(u) {
-  const r = { admin: !!(u.roles && u.roles.admin), eic: [], senior: [], editor: [], board: [], jadmin: [] };
+  const r = { admin: !!(u.roles && u.roles.admin), eic: [], senior: [], editor: [], board: [], jadmin: [], strategist: [], controller: [] };
   const today = today_();
   all_('Appointments').forEach(a => {
     if (a.userId !== u.id || a.status !== 'active') return;
@@ -321,6 +340,15 @@ function effectiveRoles_(u) {
   return r;
 }
 function isAdmin_(u) { return !!(u.roles && u.roles.admin); }
+/** Controller of Journals, ACRI: the administrative office. Runs the editorial office, production, teams (except EICs),
+ *  issues, indexing, email, letters and the Ethics Committee's paperwork. Cannot change Settings, People (admin flags),
+ *  appoint Editors-in-Chief or management, decide on manuscripts, or take JSAM actions. */
+function isController_(u) { return !!(u.roles && (u.roles.controller || []).length); }
+/** Strategist: ACRI Journals management, responsible for growth (indexing, partners, outreach, hosted-journal pipeline).
+ *  No editorial part: never sees manuscripts, reviews or reviewer identities. */
+function isStrategist_(u) { return !!(u.roles && (u.roles.strategist || []).length); }
+function isOffice_(u) { return isAdmin_(u) || isController_(u); }
+function isGrowth_(u) { return isOffice_(u) || isStrategist_(u); }
 function isEic_(u, j) { return isAdmin_(u) || ((u.roles.eic || []).indexOf(j) >= 0); }
 /** Journal Admin of a hosted journal, or its EIC: may run the journal's settings, team, issues, ISSN, messages and email. */
 function isLead_(u, j) { return isEic_(u, j) || ((u.roles.jadmin || []).indexOf(j) >= 0); }
@@ -331,6 +359,7 @@ function need_(cond, msg) { if (!cond) throw new Error(msg || 'You do not have p
 function auth_me(p, u) {
   const out = publicUser_(u);
   out.pendingAgreements = where_('Appointments', a => a.userId === u.id && a.status === 'pending').map(a => ({ id: a.id, token: a.token, journal: a.journal, role: a.role }));
+  try { out.ethics = ethicsRoleOf_(u); out.jsam = jsamRoleOf_(u); out.scope = u._scope || ''; } catch (e) { }
   return { ok: true, user: out };
 }
 
@@ -640,8 +669,13 @@ const SENDER = {
   decision: 'editor', decision_reviewer: 'editor', accepted: 'editor', editor_assigned: 'editor',
   appoint: 'editor', appoint_signed: 'editor', term_reminder: 'editor', term_ended: 'editor', appoint_declined: 'editor',
   partner_received: 'system', partner_approved: 'system', partner_rejected: 'system',
+  ec_new: 'ethics', ec_editors: 'ethics', ec_docs: 'ethics', ec_reply: 'ethics', ec_decision: 'ethics', ec_editors_decision: 'ethics', ec_received: 'ethics',
+  jsam_new: 'jsam', jsam_action: 'jsam', jsam_reply: 'jsam',
 };
 function senderFor_(key, j) {
+  // Committee emails always come from the committee's own address, whatever the journal.
+  if (SENDER[key] === 'ethics') return { from: ethicsEmail_(), fromName: 'ACRI Research Ethics Committee', replyTo: ethicsEmail_() };
+  if (SENDER[key] === 'jsam') return { from: jsamEmail_(), fromName: 'JSAM · ACRI Journals', replyTo: jsamEmail_() };
   const cls = j ? (SENDER[key] || 'journal') : 'system';
   if (cls === 'editor') return { from: j.editorEmail, fromName: j.code + ' Editors', replyTo: j.editorEmail };
   if (cls === 'journal') return { from: j.noReplyEmail, fromName: j.code + ' · ' + j.name.slice(0, 40), replyTo: j.officeEmail };
@@ -695,7 +729,7 @@ function eicEmails_(slug) {
 }
 
 function public_journals() {
-  return { ok: true, journals: all_('Journals').filter(r => String(r.active) !== 'false').map(r => { const j = journalRow_(r.slug); return { slug: j.slug, code: j.code, name: j.name, accent: j.accent, articleTypes: j.articleTypes || [], subjects: j.subjects || [], school: !!(j.schoolJournal || j.slug === 'ijsri'), hosted: !!j.partner, publisher: j.partner && j.publisher ? j.publisher.name : '' }; }) };
+  return { ok: true, journals: all_('Journals').filter(r => String(r.active) !== 'false').map(r => { const j = journalRow_(r.slug); return { slug: j.slug, code: j.code, name: j.name, accent: j.accent, jsamStatus: j.jsamStatus || 'good', closed: ['paused', 'suspended', 'delisted'].indexOf(j.jsamStatus) >= 0, articleTypes: j.articleTypes || [], subjects: j.subjects || [], school: !!(j.schoolJournal || j.slug === 'ijsri'), hosted: !!j.partner, publisher: j.partner && j.publisher ? j.publisher.name : '' }; }) };
 }
 
 // ------------------------------------------------------------ helpers
@@ -710,6 +744,7 @@ function authorEmails_(s) {
 }
 function roleFor_(s, u) {
   if (isAdmin_(u)) return 'admin';
+  if (isController_(u)) return 'office';
   if (isEic_(u, s.journal)) return 'eic';
   if (isSenior_(u, s.journal)) return 'senior';
   if (s.editorId === u.id && isBoard_(u, s.journal)) return 'editor';
@@ -778,6 +813,7 @@ function sub_submit(p, u) {
     let s = sub_(p.id);
     need_(s.submitterId === u.id, 'Not your submission.');
     need_(['draft', 'returned', 'revision'].indexOf(s.status) >= 0, 'Already submitted.');
+    if (s.status === 'draft') jsamGate_(s.journal, 'submit');
     const files = where_('Files', f => f.subId === s.id && String(f.version) === String(s.version) && String(f.active) !== 'false');
     const has = k => files.some(f => f.kind === k);
     const errs = [];
@@ -884,6 +920,7 @@ function sub_get(p, u) {
   const reviews = where_('Reviews', r => r.subId === s.id);
   const acts = where_('Activity', a => a.subId === s.id);
   if (role === 'author') {
+    try { v.ethics = ethicsAuthorView_(s.id); } catch (e) { }
     v.history = acts.filter(a => a.author === 'yes').map(a => ({ ts: a.ts, action: a.action, detail: a.action === 'decision' ? a.detail : (['returned', 'proof_corrections'].indexOf(a.action) >= 0 ? a.detail : '') }));
     // Reviewer comments become visible once a decision exists for that version.
     v.reviews = reviews.filter(r => r.status === 'submitted' && decidedVersion_(acts, r.version)).map(r => ({ version: r.version, number: r.number, toAuthor: r.toAuthor }));
@@ -892,9 +929,11 @@ function sub_get(p, u) {
     v.submitter = publicUser_(users[s.submitterId]);
     v.editor = s.editorId ? publicUser_(users[s.editorId]) : null;
     v.history = acts.map(a => ({ ts: a.ts, action: a.action, detail: a.detail, by: users[a.userId] ? nameOf_(users[a.userId]) : a.userId }));
-    v.reviews = reviews.map(r => ({ id: r.id, version: r.version, number: r.number, status: r.status, reviewer: users[r.reviewerId] ? { name: nameOf_(users[r.reviewerId]), email: users[r.reviewerId].email, affiliation: users[r.reviewerId].affiliation } : null, invitedAt: r.invitedAt, respondedAt: r.respondedAt, due: r.due, submittedAt: r.submittedAt, scores: r.scores, recommendation: r.recommendation, toAuthor: r.toAuthor, toEditor: r.toEditor, reminders: r.reminders }));
+    const cleanScores = (sc) => { const o = Object.assign({}, sc || {}); delete o.ethicsFlag; delete o.ethicsReason; return o; };
+    v.reviews = reviews.map(r => ({ id: r.id, version: r.version, number: r.number, status: r.status, reviewer: users[r.reviewerId] ? { name: nameOf_(users[r.reviewerId]), email: users[r.reviewerId].email, affiliation: users[r.reviewerId].affiliation } : null, invitedAt: r.invitedAt, respondedAt: r.respondedAt, due: r.due, submittedAt: r.submittedAt, scores: cleanScores(r.scores), ethicsFlag: r.status === 'submitted' && !!(r.scores || {}).ethicsFlag, ethicsReason: r.status === 'submitted' ? (r.scores || {}).ethicsReason || '' : '', recommendation: r.recommendation, toAuthor: r.toAuthor, toEditor: r.toEditor, reminders: r.reminders }));
     v.boardMembers = ['eic', 'senior', 'editor', 'board'].reduce((a, r) => a.concat(journalStaff_(s.journal, r)), []).filter((x, i, a) => a.findIndex(y => y.id === x.id) === i).map(x => ({ id: x.id, name: nameOf_(x), email: x.email, reviewDays: Number(x.reviewDays) || 21, reviewMax: Number(x.reviewMax) || 2, paused: x.reviewPauseUntil && String(x.reviewPauseUntil).slice(0, 10) >= today_() ? String(x.reviewPauseUntil).slice(0, 10) : '' }));
     v.canDecide = role === 'admin' || role === 'eic';
+    try { v.ethics = ethicsSummaryFor_(s.id); } catch (e) { }
   }
   return { ok: true, sub: v };
 }
@@ -917,19 +956,25 @@ function dash(p, u) {
   const eicJ = js.filter(j => isSenior_(u, j)), boardJ = js.filter(j => isBoard_(u, j));
   if (boardJ.length) out.editor = subs.filter(s => s.editorId === u.id && ['under_review', 'reviews_complete', 'with_editor', 'revision'].indexOf(s.status) >= 0).map(s => listItem_(s, 'editor'));
   if (eicJ.length) out.eic = subs.filter(s => eicJ.indexOf(s.journal) >= 0 && ['draft', 'withdrawn'].indexOf(s.status) < 0).map(s => listItem_(s, 'editor'));
-  if (isAdmin_(u)) {
+  if (isOffice_(u)) {
     out.office = subs.filter(s => s.status === 'submitted').map(s => listItem_(s, 'editor'));
     out.production = subs.filter(s => ['accepted', 'production', 'proof', 'proof_approved'].indexOf(s.status) >= 0 || (s.status === 'published' && !(s.flags || {}).doiRegistered)).map(s => listItem_(s, 'editor'));
   }
   out.journals = js.map(journalRow_).map(j => ({ slug: j.slug, code: j.code, name: j.name, accent: j.accent }));
   out.pendingAgreements = where_('Appointments', a => a.userId === u.id && a.status === 'pending').map(a => ({ token: a.token, journal: a.journal, role: roleLabel_(a) }));
   out.newMessages = msg_count_(u);
+  try {
+    const er = ethicsRoleOf_(u); out.user.ethics = er ? er.role : '';
+    if (er && (er.member || er.office)) out.ethicsOpen = all_('EthicsCases').filter(c => ['open', 'awaiting_author'].indexOf(c.status) >= 0 && (er.office || !ecConflicted_(c, u.id))).length;
+    const leads = js.filter(j => isLead_(u, j) && !isAdmin_(u));
+    if (leads.length) out.jsamNotices = all_('JsamCases').filter(c => c.kind === 'monitoring' && c.status === 'open' && leads.indexOf(c.journal) >= 0 && where_('JsamLog', l => l.caseId === c.id && l.letterFileId).length).length;
+  } catch (e) { console.error(e); }
   return out;
 }
 
 // ------------------------------------------------------------ editorial office & editors
 function ed_techCheck(p, u) {
-  const s = sub_(p.id); need_(isAdmin_(u), 'Editorial office only.'); need_(s.status === 'submitted', 'Not awaiting technical check.');
+  const s = sub_(p.id); need_(isOffice_(u), 'Editorial office only.'); need_(s.status === 'submitted', 'Not awaiting technical check.');
   const j = journalRow_(s.journal);
   if (p.pass) {
     update_('Submissions', 'id', s.id, { status: 'with_editor', updated: now_() });
@@ -1008,6 +1053,7 @@ function ed_decide(p, u) {
   const s = sub_(p.id); need_(isEic_(u, s.journal), 'Only the Editor-in-Chief can record decisions.');
   need_(DECISIONS[p.decision], 'Choose a decision.');
   need_(['with_editor', 'under_review', 'reviews_complete'].indexOf(s.status) >= 0, 'This manuscript is not awaiting a decision.');
+  if (p.decision === 'accept') ethicsGate_(s, 'accepted');
   const j = journalRow_(s.journal);
   const label = DECISIONS[p.decision];
   const rv = where_('Reviews', r => r.subId === s.id && String(r.version) === String(s.version) && r.status === 'submitted');
@@ -1032,7 +1078,7 @@ function ed_decide(p, u) {
 function review_(token) { const r = find_('Reviews', 'token', token); need_(r && token, 'This review link is invalid.'); need_(r.status !== 'cancelled', 'This review invitation has been withdrawn. Thank you.'); return r; }
 function rev_get(p) {
   const r = review_(p.token), s = sub_(r.subId), j = journalRow_(s.journal);
-  const out = { id: r.id, status: r.status, number: r.number, due: r.due, version: r.version, scores: r.scores || {}, recommendation: r.recommendation, toAuthor: r.toAuthor, toEditor: r.toEditor, submittedAt: r.submittedAt,
+  const out = { id: r.id, status: r.status, number: r.number, due: r.due, version: r.version, scores: r.scores || {}, ethics: { flag: !!(r.scores || {}).ethicsFlag, reason: (r.scores || {}).ethicsReason || '' }, recommendation: r.recommendation, toAuthor: r.toAuthor, toEditor: r.toEditor, submittedAt: r.submittedAt,
     ms: { id: s.id, title: s.title, subtitle: s.subtitle, type: s.type, abstract: tryJson_(s.abstract), keywords: s.keywords || [], journal: j.name, code: j.code, accent: j.accent } };
   if (r.status === 'accepted' || r.status === 'submitted') {
     out.files = where_('Files', f => f.subId === s.id && String(f.version) === String(r.version) && String(f.active) !== 'false' && ['manuscript', 'response', 'supplementary', 'figure'].indexOf(f.kind) >= 0).map(fileView_);
@@ -1061,12 +1107,16 @@ function rev_file(p) {
 function rev_save(p) {
   const r = review_(p.token); need_(r.status === 'accepted', 'This review can no longer be edited.');
   const patch = { scores: p.scores || {}, recommendation: p.recommendation || '', toAuthor: p.toAuthor || '', toEditor: p.toEditor || '' };
+  // The reviewer can ask for an additional go-ahead from the Ethics Committee (kept with the scores; the case opens on submit).
+  if (p.ethics) patch.scores = Object.assign({}, patch.scores, { ethicsFlag: !!p.ethics.flag, ethicsReason: String(p.ethics.reason || '').slice(0, 4000) });
+  if (p.submit && p.ethics && p.ethics.flag) need_(String(p.ethics.reason || '').trim().length >= 20, 'Please explain in a sentence or two why this manuscript needs the Ethics Committee.');
   if (p.submit) {
     need_(patch.recommendation, 'Choose a recommendation.');
     need_(String(patch.toAuthor).trim().length >= 100, 'Please write at least a short paragraph of comments for the authors (100+ characters).');
     patch.status = 'submitted'; patch.submittedAt = now_();
   }
   update_('Reviews', 'id', r.id, patch);
+  if (p.submit && p.ethics && p.ethics.flag) { try { ethicsFromReview_(r, p.ethics); } catch (e) { console.error(e); } }
   if (p.submit) {
     const s = sub_(r.subId), j = journalRow_(s.journal), rv = find_('Users', 'id', r.reviewerId);
     log_(s.id, r.reviewerId, 'review_submitted', 'Reviewer ' + r.number + ': ' + DECISIONS[patch.recommendation]);
@@ -1120,8 +1170,9 @@ function articleMeta_(s) {
 }
 
 function prod_send(p, u) {
-  need_(isAdmin_(u), 'Production is handled by the editorial office.');
+  need_(isOffice_(u), 'Production is handled by the editorial office.');
   const s = sub_(p.id); need_(['accepted', 'production', 'proof'].indexOf(s.status) >= 0, 'Only accepted manuscripts can go to production.');
+  ethicsGate_(s, 'sent to production');
   const files = where_('Files', f => f.subId === s.id && String(f.active) !== 'false');
   const ms = files.filter(f => f.kind === 'final').pop() || files.filter(f => f.kind === 'manuscript').pop();
   need_(ms && /\.docx$/i.test(ms.name), 'No final .docx manuscript found.');
@@ -1143,7 +1194,7 @@ function prod_send(p, u) {
 
 /** Called by the portal (and a 10-minute trigger): when the converted article exists in the repo, notify the author. */
 function prod_check(p, u) {
-  if (u) need_(isAdmin_(u), 'Not allowed.');
+  if (u) need_(isOffice_(u), 'Not allowed.');
   const list = p && p.id ? [sub_(p.id)] : where_('Submissions', s => s.status === 'production');
   const out = [];
   list.forEach(s => {
@@ -1165,12 +1216,12 @@ function productionTick() { try { prod_check({}, null); } catch (e) { console.er
 
 /** Read / edit the converted article directly (fix a typo, a caption, an affiliation). */
 function prod_source(p, u) {
-  need_(isAdmin_(u), 'Not allowed.');
+  need_(isOffice_(u), 'Not allowed.');
   const s = sub_(p.id);
   return { ok: true, article: ghRead_(artPath_(s) + '/article.json'), body: ghRead_(artPath_(s) + '/body.html') };
 }
 function prod_saveSource(p, u) {
-  need_(isAdmin_(u), 'Not allowed.');
+  need_(isOffice_(u), 'Not allowed.');
   const s = sub_(p.id);
   JSON.parse(p.article); // validate
   ghCommit_([{ path: artPath_(s) + '/article.json', text: p.article }, { path: artPath_(s) + '/body.html', text: p.body }], 'Edit: ' + s.id);
@@ -1179,8 +1230,9 @@ function prod_saveSource(p, u) {
 }
 
 function prod_publish(p, u) {
-  need_(isAdmin_(u), 'Not allowed.');
+  need_(isOffice_(u), 'Not allowed.');
   const s = sub_(p.id);
+  jsamGate_(s.journal, 'publish'); ethicsGate_(s, 'published');
   if ((journalRow_(s.journal) || {}).partner) { const rd = hostReadiness_(s.journal); need_(rd.ready, 'This hosted journal does not yet meet the ISSN India requirements. Still needed: ' + rd.items.filter(x => x.required && !x.ok).map(x => x.label).join('; ') + '.'); } need_(['proof', 'proof_approved'].indexOf(s.status) >= 0 || p.force, 'Publish after the author has approved the proofs.');
   const raw = ghRead_(artPath_(s) + '/article.json'); need_(raw, 'Converted article not found in the repository.');
   const a = JSON.parse(raw);
@@ -1203,7 +1255,7 @@ function prod_publish(p, u) {
 }
 
 function prod_registerDoi(p, u) {
-  need_(isAdmin_(u), 'Not allowed.');
+  need_(isOffice_(u), 'Not allowed.');
   const s = sub_(p.id); need_(s.status === 'published', 'Publish the article first.');
   const sub = Object.assign({}, s, { abstract: tryJson_(s.abstract) });
   let r;
@@ -1214,7 +1266,7 @@ function prod_registerDoi(p, u) {
   return { ok: true, doi: r.doi, url: r.url };
 }
 function prod_reserveDoi(p, u) {
-  need_(isAdmin_(u), 'Not allowed.');
+  need_(isOffice_(u), 'Not allowed.');
   const s = sub_(p.id); need_(!s.zenodoId, 'A DOI is already reserved: ' + s.doi);
   const z = zenodoReserve_(Object.assign({}, s, { abstract: tryJson_(s.abstract) }), journalRow_(s.journal));
   update_('Submissions', 'id', s.id, { zenodoId: z.id, doi: z.doi });
@@ -1226,7 +1278,7 @@ function prod_reserveDoi(p, u) {
 /** Administration: journals, editorial boards, roles, issues, subscribers, diagnostics. */
 
 function adm_overview(p, u) {
-  need_(isAdmin_(u));
+  need_(isOffice_(u));
   const subs = all_('Submissions').filter(s => s.status !== 'draft');
   const by = {}; subs.forEach(s => { by[s.status] = (by[s.status] || 0) + 1; });
   return { ok: true, counts: by, total: subs.length, users: all_('Users').length, reviewers: all_('Users').filter(x => String(x.reviewer) === 'true').length,
@@ -1237,7 +1289,7 @@ function tint_(hex) { const n = parseInt(String(hex).replace('#', ''), 16), m = 
 function safe_(fn) { try { return fn(); } catch (e) { return { error: String(e.message) }; } }
 
 function adm_allSubs(p, u) {
-  need_(isAdmin_(u));
+  need_(isOffice_(u));
   return { ok: true, items: all_('Submissions').filter(s => s.status !== 'draft' && (!p.journal || s.journal === p.journal)).map(s => listItem_(s, 'editor')).sort((a, b) => String(b.updated).localeCompare(String(a.updated))) };
 }
 
@@ -1256,15 +1308,17 @@ function adm_setRoles(p, u) {
 }
 
 function adm_journals(p, u) {
-  const mine = all_('Journals').filter(r => isAdmin_(u) || (isLead_(u, r.slug) && (r.json || {}).partner));
-  need_(isAdmin_(u) || mine.length, 'Not allowed.');
-  return { ok: true, items: mine.map(r => Object.assign(journalRow_(r.slug), { issues: where_('Issues', i => i.journal === r.slug) })) };
+  const mine = all_('Journals').filter(r => isGrowth_(u) || (isLead_(u, r.slug) && (r.json || {}).partner));
+  need_(isGrowth_(u) || mine.length, 'Not allowed.');
+  return { ok: true, items: mine.map(r => Object.assign(journalRow_(r.slug), { issues: where_('Issues', i => i.journal === r.slug) })), admitted: isAdmin_(u) ? jsamAdmittedFree_() : [] };
 }
 /** Save a journal (new or existing): updates the sheet AND commits journal.json so the website updates. */
 function adm_saveJournal(p, u) {
   const j = p.journal;
   const existing = find_('Journals', 'slug', j.slug || '');
-  const lead = !isAdmin_(u);
+  need_(!isStrategist_(u) || isOffice_(u), 'The Strategist does not change journal settings.');
+  if (!existing) { need_(isAdmin_(u), 'Only an ACRI Journals admin can add a new journal.'); jsamAdmissionCheck_(p, j, u); }
+  const lead = !isOffice_(u);
   if (lead) {
     need_(existing && (existing.json || {}).partner && isLead_(u, j.slug), 'Only an ACRI Journals admin can change this journal.');
     // A hosted journal's own team cannot change what ACRI controls.
@@ -1309,7 +1363,7 @@ function adm_saveJournal(p, u) {
 
 function adm_saveIssue(p, u) {
   const i = p.issue;
-  need_(isAdmin_(u) || (i && isLead_(u, i.journal) && (journalRow_(i.journal) || {}).partner), 'Not allowed.'); need_(i.journal && i.volume && i.issue, 'Journal, volume and issue are required.');
+  need_(isOffice_(u) || (i && isLead_(u, i.journal) && (journalRow_(i.journal) || {}).partner), 'Not allowed.'); need_(i.journal && i.volume && i.issue, 'Journal, volume and issue are required.');
   const ex = where_('Issues', x => x.journal === i.journal && String(x.volume) === String(i.volume) && String(x.issue) === String(i.issue))[0];
   const newlyPublished = i.status === 'published' && (!ex || ex.status !== 'published');
   const sh = sh_('Issues');
@@ -1322,7 +1376,7 @@ function adm_saveIssue(p, u) {
 }
 
 function adm_testEmail(p, u) {
-  need_(isAdmin_(u));
+  need_(isOffice_(u));
   mailTemplate_('role_granted', u.email, { name: u.given, role: 'Test recipient', journal: p.journal ? journalRow_(p.journal).name : 'ACRI Journals', link: portalUrl_('') }, p.journal ? { journal: p.journal } : {});
   const last = all_('EmailLog').pop();
   return { ok: true, result: last };
@@ -1330,7 +1384,7 @@ function adm_testEmail(p, u) {
 
 /** Rebuild the website without content changes (e.g. after a CSS change). */
 function adm_rebuild(p, u) {
-  need_(isAdmin_(u));
+  need_(isOffice_(u));
   ghCommit_([{ path: 'content/.rebuild', text: now_() }], 'Rebuild site');
   return { ok: true };
 }
@@ -1347,6 +1401,8 @@ const PUBLIC = {
   // Editors sign their agreement from the emailed link; email preference centre; partner applications.
   'agreement.get': agreement_get, 'agreement.sign': agreement_sign, 'agreement.decline': agreement_decline,
   'public.emailPrefs': public_emailPrefs, 'public.partnerApply': public_partnerApply, 'public.hostApply': public_hostApply, 'public.contact': public_contact,
+  // Anyone can check that a letter, certificate or committee decision with an ACRIJ reference number is genuine.
+  'public.verify': public_verify,
 };
 const PRIVATE = {
   'auth.logout': (p, u) => auth_logout(p), 'auth.me': auth_me, 'auth.profile': auth_profile,
@@ -1369,6 +1425,13 @@ const PRIVATE = {
   'partner.list': partner_list, 'partner.save': partner_save,
   'idx.readiness': idx_readiness, 'idx.tick': idx_tick, 'idx.pack': idx_issnPack, 'idx.stage': idx_issnStage, 'adm.logo': adm_logo,
   'bi.list': bi_list, 'bi.get': bi_get, 'bi.save': bi_save, 'bi.bulk': bi_bulk, 'bi.doi': bi_registerDoi,
+  // Ethics Committee (portal session)
+  'ec.list': ec_list, 'ec.get': ec_get, 'ec.refer': ec_refer, 'ec.apply': ec_apply, 'ec.upload': ec_upload, 'ec.file': ec_file, 'ec.respond': ec_authorRespond,
+  'ec.comment': ec_comment, 'ec.request': ec_requestDocs, 'ec.decide': ec_decide, 'ec.withdraw': ec_withdraw, 'ec.letter': ec_letter, 'ec.forSub': ec_forSub,
+  'com.members': com_members, 'com.setMember': com_setMember, 'growth.stats': growth_stats, 'office.sig': office_sigs,
+  // JSAM (JSAM session only, signed in on /jsam/), plus the journal's reply to a JSAM notice (portal session)
+  'jsam.dash': jsam_dash, 'jsam.get': jsam_get, 'jsam.open': jsam_open, 'jsam.comment': jsam_comment, 'jsam.act': jsam_act, 'jsam.file': jsam_file, 'jsam.members': jsam_members, 'jsam.setMember': jsam_setMember,
+  'jnotice.list': jsam_notices, 'jnotice.respond': jsam_journalRespond,
 };
 
 function doPost(e) {
@@ -1379,7 +1442,12 @@ function doPost(e) {
     p = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     const a = p.action;
     if (PUBLIC[a]) return json_(PUBLIC[a](p));
-    if (PRIVATE[a]) { const u = session_(p.token); return json_(PRIVATE[a](p, u)); }
+    if (PRIVATE[a]) {
+      const u = session_(p.token);
+      // A JSAM session (signed in on /jsam/) can only be used for JSAM. The portal session cannot take JSAM actions.
+      if (u._scope === 'jsam' && !/^(jsam\.|auth\.(me|logout))/.test(a)) throw new Error('AUTH');
+      return json_(PRIVATE[a](p, u));
+    }
     return json_({ ok: false, error: 'Unknown action.' });
   } catch (err) {
     const m = String(err && err.message || err);
@@ -1403,8 +1471,10 @@ function aesCode_(m) {
     [/Missing sheet/i, 'AES-SHEET-404'], [/No item with the given ID|DriveApp|Access denied: Drive/i, 'AES-DRIVE-404'],
     [/too many times|timed out|Exceeded maximum execution|Lock|Service (Spreadsheets|unavailable)|try again later/i, 'AES-SRV-429'],
     [/permission|not allowed|admins only|only (an |the )?(admin|editor|editorial)|editorial office only|not your/i, 'AES-AUTH-403'],
+    [/needs JSAM admission|with the Ethics Committee|not accepting new submissions|cannot publish new articles|already has this status|case is closed|already decided|already closed|already used for|a JSAM (action|decision)|has not asked you|does not apply to this kind/i, 'AES-VAL-409'],
+    [/JSAM Administrator|not part of JSAM|Sign in on the JSAM page|serve on this journal|conflict of interest|Chair or the Member Secretary|only committee members|only the (chair|editors|Editor-in-Chief|Strategist)|for members of the Ethics Committee|do not have access to this ethics|management team, the Strategist|Strategist does not/i, 'AES-AUTH-403'],
     [/can no longer|already (submitted|signed|invited|responded)|not awaiting|is not (sending|active|open)|only drafts|at this stage|cannot be (edited|withdrawn|changed)/i, 'AES-VAL-409'],
-    [/^(please|enter|choose|add|write|upload|set|check|this |the |name|title|journal|slug|code|password|article id|repository|.+ (is|are) (required|not valid|too large))/i, 'AES-VAL-422'],
+    [/^(please|enter|choose|add|write|upload|set|check|this |the |name|title|journal|slug|code|password|article id|repository|explain|describe|give|list|studies with|files must|file missing|unknown|no |.+ (is|are) (required|not valid|too large))/i, 'AES-VAL-422'],
   ];
   for (const [re, c] of R) if (re.test(m)) return c;
   return 'AES-SYS-500';
@@ -1432,7 +1502,7 @@ function setup() {
   });
   const def = ss.getSheetByName('Sheet1'); if (def && ss.getSheets().length > 1) ss.deleteSheet(def);
   const P = PropertiesService.getScriptProperties();
-  const defaults = { GITHUB_BRANCH: 'main', ZEPTO_HOST: 'api.zeptomail.in', ZENODO_SANDBOX: 'true', SITE_URL: 'https://acriindia.org.in', MAIL_DOMAIN: 'journals.acriindia.org', SYSTEM_FROM: 'no.reply@journals.acriindia.org', CAMPAIGN_PROVIDER: 'brevo', NEWSLETTER_FROM: 'newsletter@journals.acriindia.org', CONTROLLER_EMAIL: 'controller@journals.acriindia.org', EDITORS_EMAIL: 'editor@journals.acriindia.org', ADMIN_EMAILS: 'sfenilshah5283@gmail.com,president@acriindia.org', ZENODO_COMMUNITY: '', MAIL_PROVIDER: 'auto' };
+  const defaults = { GITHUB_BRANCH: 'main', ZEPTO_HOST: 'api.zeptomail.in', ZENODO_SANDBOX: 'true', SITE_URL: 'https://acriindia.org.in', MAIL_DOMAIN: 'journals.acriindia.org', SYSTEM_FROM: 'no.reply@journals.acriindia.org', CAMPAIGN_PROVIDER: 'brevo', NEWSLETTER_FROM: 'newsletter@journals.acriindia.org', CONTROLLER_EMAIL: 'controller@journals.acriindia.org', EDITORS_EMAIL: 'editor@journals.acriindia.org', ETHICS_EMAIL: 'ethics@journals.acriindia.org', JSAM_EMAIL: 'jsam@journals.acriindia.org', COMMITTEE_EMAIL_DEFAULT: 'true', ADMIN_EMAILS: 'sfenilshah5283@gmail.com,president@acriindia.org', ZENODO_COMMUNITY: '', MAIL_PROVIDER: 'auto' };
   Object.keys(defaults).forEach(k => { if (!P.getProperty(k)) P.setProperty(k, defaults[k]); });
   rootFolder_();
   seedJournals_();
@@ -1480,11 +1550,14 @@ function selfTest() {
 
 /** Runs every morning: reviewer reminders, editorial term reminders/endings, scheduled automations. */
 function dailyTick() {
-  [dailyReminders, termsTick, automationsTick, issnTick].forEach(fn => { try { fn(); } catch (e) { console.error(fn.name, e); } });
+  [dailyReminders, termsTick, automationsTick, issnTick, committeesTick].forEach(fn => { try { fn(); } catch (e) { console.error(fn.name, e); } });
 }
 
 /** Copy each journal's settings from the website repository (content/journals/<slug>/journal.json) into the sheet.
  *  Run once after setup(), and whenever journal.json was edited directly in GitHub. */
+/** Daily: add newly confirmed board members to the Ethics Committee and JSAM. */
+function committeesTick() { ['ethics', 'jsam'].forEach(c => committeeSync_(c)); }
+
 function syncJournalsFromRepo() {
   all_('Journals').forEach(r => {
     const raw = ghRead_('content/journals/' + r.slug + '/journal.json'); if (!raw) return;
@@ -1647,8 +1720,10 @@ function certificateHtml_(a, u, j) {
 
 // ------------------------------------------------------------ admin / EIC actions
 function canAppoint_(u, journal, role) {
-  if (journal === NETWORK || role === 'mgmt') return isAdmin_(u);
+  if (journal === NETWORK || NET_ROLES.indexOf(role) >= 0) return isAdmin_(u);
   if (isAdmin_(u)) return true;
+  // The Controller of Journals runs the editorial teams of every journal, except Editors-in-Chief (admins only).
+  if (isController_(u)) return role !== 'eic';
   // A hosted journal's Journal Admin runs its whole team, including the EIC and other Journal Admins.
   if (((u.roles.jadmin || []).indexOf(journal) >= 0) && (journalRow_(journal) || {}).partner) return true;
   if (role === 'jadmin') return false;
@@ -1656,7 +1731,7 @@ function canAppoint_(u, journal, role) {
 }
 
 function team_list(p, u) {
-  need_(isAdmin_(u) || (p.journal && isLead_(u, p.journal)), 'Not allowed.');
+  need_(isOffice_(u) || (p.journal && isLead_(u, p.journal)), 'Not allowed.');
   const users = {}; all_('Users').forEach(x => users[x.id] = x);
   const items = all_('Appointments').filter(a => !p.journal || a.journal === p.journal).map(a => {
     const x = users[a.userId] || {};
@@ -1668,9 +1743,9 @@ function team_list(p, u) {
 
 function team_appoint(p, u) {
   need_(ROLES[p.role], 'Choose a role.');
-  need_((p.journal === NETWORK) === (p.role === 'mgmt'), p.journal === NETWORK ? 'The management team uses the role "Management team".' : 'Choose an editorial role for a journal.');
+  need_((p.journal === NETWORK) === (NET_ROLES.indexOf(p.role) >= 0), p.journal === NETWORK ? 'The management team uses the roles Management team, Strategist or Controller of Journals.' : 'Choose an editorial role for a journal.');
   if (p.role === 'mgmt') need_(String(p.title || '').trim(), 'Enter the title shown on the website, e.g. Chairperson, Managing Director or Head of Operations.');
-  need_(canAppoint_(u, p.journal, p.role), 'Only an admin can appoint an Editor-in-Chief. EICs can appoint other roles in their journal.');
+  need_(canAppoint_(u, p.journal, p.role), p.journal === NETWORK ? 'Only an admin can appoint the management team, the Strategist or the Controller of Journals.' : 'Only an admin can appoint an Editor-in-Chief. EICs can appoint other roles in their journal.');
   need_(p.start && p.end && p.end > p.start, 'Enter a valid term (start and end dates).');
   const j = journalRow_(p.journal), email = normEmail_(p.email);
   need_(/@/.test(email), 'Enter an email.');
@@ -1733,7 +1808,7 @@ function team_renew(p, u) {
 function addDaysFrom_(iso, n) { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
 
 function team_file(p, u) {
-  need_(isAdmin_(u), 'Not allowed.');
+  need_(isOffice_(u), 'Not allowed.');
   const b = DriveApp.getFileById(p.fileId).getBlob();
   return { ok: true, name: b.getName(), mime: b.getContentType(), data: Utilities.base64Encode(b.getBytes()) };
 }
@@ -1799,6 +1874,8 @@ function agreement_sign(p) {
   if (x.status === 'invited') update_('Users', 'id', x.id, { status: 'active' });
   mailTemplate_('appoint_signed', x.email, { name: x.given, role: roleLabel_(a), journal: j.name, start: fmtD_(a.start), end: fmtD_(a.end), link: portalUrl_('') }, { journal: a.journal, attachments: [{ name: pdf.name, b64: pdf.b64 }], cc: officeEmails_(a.journal) });
   syncBoard_(a.journal);
+  // A new confirmed board member of an ACRI journal joins the Ethics Committee and JSAM automatically.
+  if (BOARD_ROLES.indexOf(a.role) >= 0) ['ethics', 'jsam'].forEach(c => { try { committeeSync_(c); } catch (e) { console.error(e); } });
   return { ok: true, message: 'Thank you. Your agreement is signed and your appointment is active. A signed copy has been emailed to you.' };
 }
 function agreement_decline(p) {
@@ -1878,7 +1955,7 @@ function mgmtAgreementHtml_(a, u) {
 <p style="color:#5E6875;margin:0 0 18px">Version ${AGREEMENT_VERSION} · ACRI Journals management team</p>
 <p>This Agreement is between <b>ACRI Journals</b>, operated by ${CFG.LEGAL_ENTITY} ("ACRI Journals"), and <b>${esc_(name)}</b> ("you"). It sets out the terms of your appointment as <b>${esc_(role)}</b> of ACRI Journals.</p>
 <h3>1. Appointment and term</h3><p>You are appointed ${esc_(role)} from <b>${fmtD_(a.start)}</b> to <b>${fmtD_(a.end)}</b>. The appointment takes effect when you sign this Agreement and may be renewed by mutual agreement.</p>
-<h3>2. Responsibilities</h3><p>You will support the management, operations, governance and development of ACRI Journals in the role described above, in line with the ACRI Journals <a href="${siteUrl_()}/policies/">policies</a> and the COPE Core Practices.</p>
+<h3>2. Responsibilities</h3><p>${a.role === 'strategist' ? 'As Strategist, you are responsible for the overall growth of ACRI Journals: its reach, indexing and ISSN readiness, partnerships, outreach and email campaigns, the pipeline of journals that apply to join the network, and its long-term plans. You have access to network statistics, indexing checklists, partners, campaigns and hosting applications. You have no access to manuscripts, peer review or reviewer identities, and you take no part in editorial work.' : a.role === 'controller' ? 'As Controller of Journals, ACRI, you run the administrative office of ACRI Journals: technical checks of submissions, production and publication, DOIs, issues and back issues, editorial teams (other than Editors-in-Chief), indexing, email, letters and certificates, messages, and the paperwork of the Ethics Committee. You sign letters and certificates of ACRI Journals, and, with the President of ACRI, the decisions of the Ethics Committee and JSAM. You do not decide on manuscripts, change system settings, or take JSAM actions.' : 'You will support the management, operations, governance and development of ACRI Journals in the role described above.'} You will act in line with the ACRI Journals <a href="${siteUrl_()}/policies/">policies</a> and the COPE Core Practices.</p>
 <h3>3. Editorial independence</h3><p>The management team does not take part in decisions on individual manuscripts. You will not seek to influence the review or acceptance of any manuscript, and you will refer any concern about a manuscript to the journal's Editor-in-Chief.</p>
 <h3>4. Confidentiality</h3><p>You will keep confidential any non-public information about manuscripts, authors, reviewers, editors, finances and operations that you learn in this role. This continues after your term ends.</p>
 <h3>5. Conflicts of interest</h3><p>You will declare any interest that could affect, or appear to affect, your judgement, and step aside from any matter in which you have such an interest.</p>
@@ -1972,14 +2049,14 @@ function oneClickUnsub_(token) {
 }
 
 function mail_lists(p, u) {
-  need_(isAdmin_(u) || anyEic_(u), 'Not allowed.');
+  need_(isGrowth_(u) || anyEic_(u), 'Not allowed.');
   const counts = {};
   all_('Contacts').forEach(c => { const k = c.list; counts[k] = counts[k] || { list: k, name: listName_(k), subscribed: 0, pending: 0, unsubscribed: 0, bounced: 0 }; counts[k][c.status] = (counts[k][c.status] || 0) + 1; });
   ['network'].concat(all_('Journals').map(j => j.slug)).forEach(k => { counts[k] = counts[k] || { list: k, name: listName_(k), subscribed: 0, pending: 0, unsubscribed: 0, bounced: 0 }; });
   return { ok: true, lists: Object.values(counts) };
 }
 function anyEic_(u) { return (u.roles.eic || []).length > 0 || (u.roles.jadmin || []).length > 0; }
-function mailScope_(u, journal) { need_(isAdmin_(u) || (journal && isLead_(u, journal)), 'Only admins, or the EIC for their own journal, can manage email.'); }
+function mailScope_(u, journal) { need_(isGrowth_(u) || (journal && isLead_(u, journal)), 'Only admins, or the EIC for their own journal, can manage email.'); }
 
 function mail_contacts(p, u) {
   mailScope_(u, p.list !== 'network' ? p.list : null);
@@ -2015,8 +2092,8 @@ function mail_setContact(p, u) {
 
 // ------------------------------------------------------------ campaigns
 function mail_campaigns(p, u) {
-  need_(isAdmin_(u) || anyEic_(u), 'Not allowed.');
-  return { ok: true, presets: PRESETS, items: all_('Campaigns').filter(c => isAdmin_(u) || isLead_(u, c.journal)).map(c => ({ id: c.id, journal: c.journal, name: c.name, subject: c.subject, preset: c.preset, status: c.status, scheduledAt: c.scheduledAt, sentAt: c.sentAt, stats: c.stats || {}, updated: c.updated, audience: c.audience, sender: c.sender, preheader: c.preheader, content: c.content })).reverse() };
+  need_(isGrowth_(u) || anyEic_(u), 'Not allowed.');
+  return { ok: true, presets: PRESETS, items: all_('Campaigns').filter(c => isGrowth_(u) || isLead_(u, c.journal)).map(c => ({ id: c.id, journal: c.journal, name: c.name, subject: c.subject, preset: c.preset, status: c.status, scheduledAt: c.scheduledAt, sentAt: c.sentAt, stats: c.stats || {}, updated: c.updated, audience: c.audience, sender: c.sender, preheader: c.preheader, content: c.content })).reverse() };
 }
 function mail_saveCampaign(p, u) {
   const c = p.campaign || {}; mailScope_(u, c.journal || null);
@@ -2218,9 +2295,9 @@ function seedAutomations_(slug) {
   });
 }
 function mail_automations(p, u) {
-  need_(isAdmin_(u) || anyEic_(u), 'Not allowed.');
+  need_(isGrowth_(u) || anyEic_(u), 'Not allowed.');
   all_('Journals').forEach(j => seedAutomations_(j.slug)); seedAutomations_('network');
-  return { ok: true, types: AUTOMATION_TYPES, items: all_('Automations').filter(a => isAdmin_(u) || isLead_(u, a.journal)).map(a => ({ id: a.id, journal: a.journal, type: a.type, name: a.name, enabled: String(a.enabled) !== 'false', everyDays: a.everyDays, campaignId: a.campaignId, endDate: a.endDate, nextRun: a.nextRun, lastRun: a.lastRun, config: a.config || {} })) };
+  return { ok: true, types: AUTOMATION_TYPES, items: all_('Automations').filter(a => isGrowth_(u) || isLead_(u, a.journal)).map(a => ({ id: a.id, journal: a.journal, type: a.type, name: a.name, enabled: String(a.enabled) !== 'false', everyDays: a.everyDays, campaignId: a.campaignId, endDate: a.endDate, nextRun: a.nextRun, lastRun: a.lastRun, config: a.config || {} })) };
 }
 function mail_saveAutomation(p, u) {
   const a = find_('Automations', 'id', p.id); need_(a, 'Automation not found.'); mailScope_(u, a.journal !== 'network' ? a.journal : null);
@@ -2294,10 +2371,10 @@ function public_partnerApply(p) {
   return { ok: true, message: 'Thank you. Your application has been received, and we will reply by email.' };
 }
 
-function partner_list(p, u) { need_(isAdmin_(u)); return { ok: true, types: PARTNER_TYPES, items: all_('Partners').map(x => { delete x._row; return x; }).reverse() }; }
+function partner_list(p, u) { need_(isGrowth_(u)); return { ok: true, types: PARTNER_TYPES, items: all_('Partners').map(x => { delete x._row; return x; }).reverse() }; }
 
 function partner_save(p, u) {
-  need_(isAdmin_(u));
+  need_(isGrowth_(u));
   const x = p.partner || {}; need_(x.name, 'Name is required.');
   let rec = x.id ? find_('Partners', 'id', x.id) : null;
   const patch = {};
@@ -2335,7 +2412,7 @@ Object.assign(TEMPLATES, {
 function biPath_(j, id) { return 'content/articles/' + j + '/' + id; }
 
 function bi_list(p, u) {
-  need_(isAdmin_(u));
+  need_(isOffice_(u));
   const dir = gh_('get', '/contents/content/articles/' + p.journal + '?ref=' + prop_('GITHUB_BRANCH', 'main')) || [];
   let idx = [];
   try { idx = JSON.parse(UrlFetchApp.fetch(siteUrl_() + '/search/index.json', { muteHttpExceptions: true }).getContentText() || '[]'); } catch (e) { }
@@ -2345,7 +2422,7 @@ function bi_list(p, u) {
   return { ok: true, items: items };
 }
 function bi_get(p, u) {
-  need_(isAdmin_(u));
+  need_(isOffice_(u));
   const raw = ghRead_(biPath_(p.journal, p.id) + '/article.json'); need_(raw, 'Article not found.');
   return { ok: true, article: JSON.parse(raw), body: ghRead_(biPath_(p.journal, p.id) + '/body.html') || '' };
 }
@@ -2357,7 +2434,7 @@ function bi_get(p, u) {
  *  At least one of these must exist for a new article.
  */
 function bi_save(p, u) {
-  need_(isAdmin_(u));
+  need_(isOffice_(u));
   const a = p.article || {};
   need_(/^[A-Z0-9]+-\d{4}-\d{3,}$/.test(a.id || ''), 'Article ID must look like IJBMRS-2025-001.');
   need_(a.journal && a.title && a.published, 'Journal, title and original publication date are required.');
@@ -2390,7 +2467,7 @@ function bi_save(p, u) {
 
 /** Bulk add from CSV text (same columns as legacy/ijbmrs-template.csv). PDFs are fetched from their URLs. */
 function bi_bulk(p, u) {
-  need_(isAdmin_(u));
+  need_(isOffice_(u));
   const rows = parseCsv_(p.csv || ''); need_(rows.length, 'No rows found. Include the header row.');
   const out = []; let batch = [];
   const flush = () => { if (batch.length) { ghCommit_(batch, 'Back issues: bulk import (' + batch.filter(f => /article.json$/.test(f.path)).length + ')'); batch = []; } };
@@ -2440,7 +2517,7 @@ function parseCsv_(text) {
 /** Register a NEW DOI for a back-issue article on Zenodo, keeping the original publication date,
  *  and recording any previous DOI as an identical work. */
 function bi_registerDoi(p, u) {
-  need_(isAdmin_(u));
+  need_(isOffice_(u));
   const base = biPath_(p.journal, p.id);
   const a = JSON.parse(ghRead_(base + '/article.json') || 'null'); need_(a, 'Article not found.');
   const j = journalRow_(p.journal);
@@ -2590,9 +2667,9 @@ function readiness_(slug) {
     stats: { articles: idx.length, issues: Object.keys(byIssue).length, eb: eb.length, foreignEb: foreign.length } };
 }
 
-function idx_readiness(p, u) { need_(isAdmin_(u) || isLead_(u, p.journal), 'Not allowed.'); return { ok: true, r: readiness_(p.journal), stages: ISSN_STAGES }; }
+function idx_readiness(p, u) { need_(isGrowth_(u) || isLead_(u, p.journal), 'Not allowed.'); return { ok: true, r: readiness_(p.journal), stages: ISSN_STAGES }; }
 function idx_tick(p, u) {
-  need_(isAdmin_(u) || isLead_(u, p.journal), 'Not allowed.');
+  need_(isGrowth_(u) || isLead_(u, p.journal), 'Not allowed.');
   const r = find_('Journals', 'slug', p.journal); const json = Object.assign({}, r.json || {});
   json.readinessManual = Object.assign({}, json.readinessManual || {}, { [p.key]: !!p.ok });
   update_('Journals', 'slug', p.journal, { json: json, updated: now_() }); CacheService.getScriptCache().remove('J:' + p.journal);
@@ -2601,7 +2678,7 @@ function idx_tick(p, u) {
 
 /** Prefilled values for the ISSN India online form, and the enclosures/email the office needs. */
 function idx_issnPack(p, u) {
-  need_(isAdmin_(u), 'Not allowed.');
+  need_(isGrowth_(u), 'Not allowed.');
   const j = journalRow_(p.journal), cfg = siteConfig_(), eb = boardMembers_(p.journal);
   const url = siteUrl_() + '/journals/' + j.slug + '/';
   const form = [
@@ -2623,7 +2700,7 @@ function idx_issnPack(p, u) {
 
 /** Move the ISSN workflow forward. stage: applied | verification | provisional | assigned | not_applied */
 function idx_issnStage(p, u) {
-  need_(isAdmin_(u), 'Not allowed.');
+  need_(isOffice_(u), 'Not allowed.');
   const r = find_('Journals', 'slug', p.journal); const json = Object.assign({}, r.json || {});
   json.issnStatus = Object.assign({}, json.issnStatus || {}, { online: p.stage });
   json.issnApp = Object.assign({}, json.issnApp || {}, p.app || {});
@@ -2662,7 +2739,7 @@ function onIssueForIssn_(journal, volume, issue) {
 
 /** Logo upload: kind = logo | mark | logo-white | mark-white; png or svg. Empty data removes it (back to generated). */
 function adm_logo(p, u) {
-  need_(isAdmin_(u) || (isLead_(u, p.journal) && (journalRow_(p.journal) || {}).partner), 'Not allowed.');
+  need_(isOffice_(u) || (isLead_(u, p.journal) && (journalRow_(p.journal) || {}).partner), 'Not allowed.');
   need_(['logo', 'mark', 'logo-white', 'mark-white', 'inst'].indexOf(p.kind) >= 0, 'Unknown logo type.');
   const ext = /svg/i.test(p.mime || p.name || '') ? 'svg' : 'png', base = 'content/journals/' + p.journal + '/' + p.kind;
   const files = p.data ? [{ path: base + '.' + ext, bytes: Utilities.base64Decode(p.data) }] : [{ path: base + '.png', delete: true }];
@@ -2703,16 +2780,16 @@ function public_contact(p) {
 
 /** Who sees which messages: admins (the journal office / controller) see everything;
  *  an Editor-in-Chief sees messages addressed to the EIC of their own journal(s). */
-function canSeeMsg_(u, m) { return isAdmin_(u) || (m.to === 'eic' && m.journal && isLead_(u, m.journal)); }
+function canSeeMsg_(u, m) { return isOffice_(u) || (m.to === 'eic' && m.journal && isLead_(u, m.journal)); }
 function msgView_(m) { const o = Object.assign({}, m); delete o._row; o.toLabel = MSG_TO[m.to] || m.to; return o; }
 
 function msg_list(p, u) {
-  need_(isAdmin_(u) || anyEic_(u), 'Not allowed.');
+  need_(isOffice_(u) || anyEic_(u), 'Not allowed.');
   const items = all_('Messages').filter(m => canSeeMsg_(u, m) && (!p.status || (p.status === 'open' ? m.status !== 'closed' : m.status === p.status)) && (!p.journal || m.journal === p.journal));
   return { ok: true, items: items.map(msgView_).reverse(), unread: items.filter(m => m.status === 'new').length };
 }
 function msg_count_(u) {
-  if (!(isAdmin_(u) || anyEic_(u))) return 0;
+  if (!(isOffice_(u) || anyEic_(u))) return 0;
   try { return all_('Messages').filter(m => m.status === 'new' && canSeeMsg_(u, m)).length; } catch (e) { return 0; }
 }
 
@@ -2724,8 +2801,8 @@ function msg_update(p, u) {
   if (p.op === 'close') patch.status = 'closed';
   if (p.op === 'reopen') patch.status = 'read';
   if (p.op === 'note') patch.note = String(p.note || '').slice(0, 2000);
-  if (p.op === 'forward') { need_(isAdmin_(u) && m.journal, 'Choose a journal for this message first.'); Object.assign(patch, { to: 'eic', status: 'new', note: ((m.note || '') + '\n[' + today_() + '] Passed to the Editor-in-Chief by ' + u.email).trim() }); }
-  if (p.op === 'journal') { need_(isAdmin_(u), 'Not allowed.'); patch.journal = p.journal || ''; }
+  if (p.op === 'forward') { need_(isOffice_(u) && m.journal, 'Choose a journal for this message first.'); Object.assign(patch, { to: 'eic', status: 'new', note: ((m.note || '') + '\n[' + today_() + '] Passed to the Editor-in-Chief by ' + u.email).trim() }); }
+  if (p.op === 'journal') { need_(isOffice_(u), 'Not allowed.'); patch.journal = p.journal || ''; }
   if (p.op === 'reply') {
     const text = String(p.reply || '').trim(); need_(text.length >= 5, 'Write your reply.');
     const j = m.journal ? journalRow_(m.journal) : null;
@@ -2762,6 +2839,10 @@ const SETTINGS = [
   ['Email addresses', 'NEWSLETTER_FROM', 'Campaign / newsletter sender (Brevo)', 'email', 'All campaigns come from this address, e.g. newsletter@journals.acriindia.org'],
   ['Email addresses', 'CONTROLLER_EMAIL', 'Journal office (controller)', 'email', 'Replies to journal emails go here'],
   ['Email addresses', 'EDITORS_EMAIL', 'Editors address', 'email', 'Decisions and reviewer emails come from here'],
+  ['Email addresses', 'ETHICS_EMAIL', 'Ethics Committee address', 'email', 'Ethics Committee emails and decision letters come from here, e.g. ethics@journals.acriindia.org'],
+  ['Email addresses', 'JSAM_EMAIL', 'JSAM address', 'email', 'JSAM notices and decisions come from here, e.g. jsam@journals.acriindia.org'],
+  ['Committees', 'JSAM_ADMIN_EMAIL', 'JSAM Administrator', 'email', 'The ONE admin account that can take JSAM actions (admit, notice, pause, suspend, reinstate, delist). Blank = the first address in Admin emails.'],
+  ['Committees', 'COMMITTEE_EMAIL_DEFAULT', 'New-case emails for new members', 'select', 'Whether newly added committee members get new-case emails until you change it', ['true', 'false']],
   ['Zenodo (DOIs)', 'ZENODO_TOKEN', 'Zenodo token', 'secret', 'deposit:write and deposit:actions'],
   ['Zenodo (DOIs)', 'ZENODO_SANDBOX', 'Mode', 'select', 'false = real DOIs on zenodo.org', ['false', 'true']],
   ['Zenodo (DOIs)', 'ZENODO_COMMUNITY', 'Community (optional)', 'text', 'Last part of the community address, e.g. acri-journals'],
@@ -2886,26 +2967,95 @@ function pubDetails_() {
 function longDate_(iso) { return fmtD_(iso || today_()); }
 
 // ------------------------------------------------------------ signatories
+/** Two offices sign ACRI Journals documents where required: the President of ACRI and the Controller of Journals, ACRI.
+ *  Each office holder uploads their own signature (PNG) in the portal (Profile → My signature). An admin can also
+ *  upload it for them here; the holder's own upload is used when both exist. Letters and certificates are signed by
+ *  the Controller of Journals by default; committee decisions (Ethics Committee, JSAM) carry both signatures. */
+const OFFICES = {
+  president: { label: 'President of ACRI', designation: 'President', org: 'Ahmedabad Centre for Research and Innovation' },
+  controller: { label: 'Controller of Journals, ACRI', designation: 'Controller of Journals, ACRI', org: 'ACRI Journals' },
+};
 function signatories_() { return all_('Signatories').filter(s => String(s.active) !== 'false').sort((a, b) => (Number(a.order) || 99) - (Number(b.order) || 99)); }
-function signatory_(id) { const l = signatories_(); return l.find(s => s.id === id) || l[0] || null; }
+/** The signature image to use: the person's own upload wins, then the image an admin uploaded for them. */
+function withSigImg_(s) {
+  if (!s) return null;
+  const user = s.userId ? find_('Users', 'id', s.userId) : null;
+  return Object.assign({}, s, { fileId: (user && user.signatureFileId) || s.fileId || '' });
+}
+function officeSignatory_(key) {
+  if (!OFFICES[key]) return null;
+  const s = signatories_().find(x => x.office === key);
+  if (s) return withSigImg_(s);
+  // No signatory set up for the Controller office: use whoever holds an active Controller of Journals appointment.
+  if (key === 'controller') {
+    const a = activeAppointments_(NETWORK).find(x => x.role === 'controller'), user = a ? find_('Users', 'id', a.userId) : null;
+    if (user) return { id: 'office:controller', office: 'controller', name: nameOf_(user), designation: OFFICES.controller.designation, org: OFFICES.controller.org, fileId: user.signatureFileId || '', userId: user.id };
+  }
+  return null;
+}
+/** id: a signatory id, 'office:president' / 'office:controller', or '' for the default (the Controller of Journals). */
+function signatory_(id) {
+  if (id && String(id).indexOf('office:') === 0) return officeSignatory_(String(id).slice(7));
+  const l = signatories_(), hit = id ? l.find(s => s.id === id) : null;
+  if (hit) return withSigImg_(hit);
+  return officeSignatory_('controller') || withSigImg_(l[0]) || null;
+}
+/** Both office signatures (as available), for committee decisions and other documents that need them. */
+function officeSigs_() { return ['controller', 'president'].map(officeSignatory_).filter(Boolean); }
+function isSignatoryUser_(u) { return isController_(u) || signatories_().some(s => s.userId === u.id); }
 
 function sig_list(p, u) {
-  need_(isAdmin_(u), 'Admins only.');
-  return { ok: true, items: all_('Signatories').map(s => ({ id: s.id, name: s.name, designation: s.designation, org: s.org, order: s.order, active: String(s.active) !== 'false', hasImage: !!s.fileId, image: s.fileId ? imgFromFile_(s.fileId) : '' })) };
+  need_(isOffice_(u), 'Not allowed.');
+  const users = {}; all_('Users').forEach(x => users[x.id] = x);
+  return { ok: true, offices: OFFICES, items: all_('Signatories').map(s => { const w = withSigImg_(s), x = users[s.userId] || null; return { id: s.id, name: s.name, designation: s.designation, org: s.org, order: s.order, office: s.office || '', email: x ? x.email : '', ownSignature: !!(x && x.signatureFileId), active: String(s.active) !== 'false', hasImage: !!w.fileId, image: w.fileId ? imgFromFile_(w.fileId) : '' }; }),
+    controllerAppointee: (() => { const a = activeAppointments_(NETWORK).find(x => x.role === 'controller'), x = a ? users[a.userId] : null; return x ? { name: nameOf_(x), email: x.email, hasSignature: !!x.signatureFileId } : null; })() };
 }
 function sig_save(p, u) {
   need_(isAdmin_(u), 'Admins only.');
   const s = p.signatory || {}; need_(s.name && s.designation, 'Name and designation are required.');
-  let fileId = '';
+  const office = OFFICES[s.office] ? s.office : '';
+  let fileId = '', userId = '';
+  if (s.email) { const x = find_('Users', 'email', normEmail_(s.email)); need_(x, 'No ACRI One account uses ' + s.email + '. Ask the person to create one first, or leave the email blank.'); userId = x.id; }
   if (s.image) {
     need_(/png|jpe?g/i.test(s.mime || ''), 'Upload the signature as a PNG (transparent background is best) or JPG.');
     fileId = lettersFolder_('Signatures').createFile(Utilities.newBlob(Utilities.base64Decode(s.image), s.mime, 'signature-' + s.name.replace(/\W+/g, '-') + '.' + (/png/i.test(s.mime) ? 'png' : 'jpg'))).getId();
   }
-  const row = { name: s.name.trim(), designation: s.designation.trim(), org: (s.org || '').trim(), order: s.order || '', active: s.active !== false };
+  const row = { name: s.name.trim(), designation: s.designation.trim(), org: (s.org || '').trim(), order: s.order || '', active: s.active !== false, office: office, userId: userId };
   if (fileId) row.fileId = fileId;
+  if (s.removeImage) row.fileId = '';
+  // One signatory per office: giving an office to this person takes it from anyone else.
+  if (office) all_('Signatories').filter(x => x.office === office && x.id !== s.id).forEach(x => update_('Signatories', 'id', x.id, { office: '' }));
   if (s.id && find_('Signatories', 'id', s.id)) update_('Signatories', 'id', s.id, row);
   else insert_('Signatories', Object.assign({ id: uid_('S'), created: now_() }, row));
   return { ok: true };
+}
+/** The signed-in person's offices (President / Controller), so they can upload their own signature from their profile. */
+function office_sigs(p, u) {
+  const me = find_('Users', 'id', u.id), offices = [];
+  Object.keys(OFFICES).forEach(k => { const s = officeSignatory_(k); if (s && s.userId === u.id) offices.push(OFFICES[k].label); });
+  if (isController_(u) && offices.indexOf(OFFICES.controller.label) < 0) offices.push(OFFICES.controller.label);
+  if (isStrategist_(u)) offices.push('Strategist, ACRI Journals');
+  return { ok: true, offices: offices, canSign: offices.length > 0 || isGrowth_(u) || myJournals_(u).length > 0, hasSignature: !!me.signatureFileId, signature: me.signatureFileId ? imgFromFile_(me.signatureFileId) : '' };
+}
+
+// ------------------------------------------------------------ verification and the documents register
+/** Every committee decision, letter and certificate gets an ACRIJ reference that anyone can check at /verify/. */
+function verifyUrl_(ref) { return siteUrl_() + '/verify/?ref=' + String(ref).replace(/[^A-Za-z0-9\/\-]/g, ''); }
+function registerDoc_(d) {
+  insert_('Letters', { id: uid_('L'), ref: d.ref, type: d.type, journal: d.journal || '', to: d.to || '', subject: d.subject || '', body: d.body || '', signatory: d.signatory || '', date: d.date || today_(), fileId: d.fileId || '', createdBy: d.by || 'system', created: now_() });
+}
+const DOC_TYPES = { letter: 'Letter', notice: 'Notice', certificate: 'Certificate', ethics: 'Ethics Committee decision', jsam: 'JSAM decision', cop: 'Certificate of publication' };
+function public_verify(p) {
+  const ref = String(p.ref || '').trim().toUpperCase().replace(/\s+/g, '');
+  need_(/^ACRIJ\/\d{4}\/[A-Z]{2,5}\/\d{3,}$/.test(ref), 'Enter a reference number such as ACRIJ/2026/EC/001.');
+  const l = all_('Letters').find(x => String(x.ref).toUpperCase() === ref);
+  const c = l ? null : all_('Certificates').find(x => String(x.ref).toUpperCase() === ref);
+  if (!l && !c) return { ok: true, found: false, ref: ref };
+  const jname = (slug) => { try { return slug ? journalRow_(slug).name : ''; } catch (e) { return ''; } };
+  if (c) return { ok: true, found: true, ref: ref, type: DOC_TYPES.cop, date: String(c.created).slice(0, 10), subject: 'Certificate of publication for ' + c.name + ' (' + c.articleId + ')', journal: jname(c.journal), status: 'Valid' };
+  let status = 'Valid';
+  if (l.type === 'ethics') { const e = all_('EthicsCases').find(x => x.letterRef === l.ref); if (e && e.validUntil && String(e.validUntil).slice(0, 10) < today_()) status = 'Expired on ' + fmtD_(e.validUntil); if (e && e.status === 'withdrawn') status = 'Withdrawn'; }
+  return { ok: true, found: true, ref: ref, type: DOC_TYPES[l.type] || 'Document', date: String(l.date || l.created).slice(0, 10), subject: l.subject || '', journal: jname(l.journal), status: status };
 }
 
 // ------------------------------------------------------------ the letterhead
@@ -2915,25 +3065,29 @@ function letterheadHtml_(opt) {
   // A hosted journal's letterhead carries its own institution as publisher.
   const P = j && j.partner && j.publisher ? { name: j.publisher.name, address: j.publisher.address || '', phone: j.publisher.phone || '', email: j.publisher.email || j.officeEmail, web: (j.publisher.website || siteUrl_() + '/journals/' + j.slug + '/').replace(/^https?:\/\//, '') } : pubDetails_();
   const logo = j ? imgFromUrl_(siteUrl_() + '/assets/journals/' + j.slug + '/logo.png') : '';
-  const sg = opt.sigObj || (opt.signatory === 'none' ? null : signatory_(opt.signatory)), sig = sg ? imgFromFile_(sg.fileId) : '';
+  const sg = opt.sigObj || (opt.signatory === 'none' ? null : signatory_(opt.signatory));
+  const sgs = (opt.sigs && opt.sigs.length ? opt.sigs : (sg ? [sg] : [])).filter(Boolean);
+  const COM = { ethics: { name: 'ACRI RESEARCH ETHICS COMMITTEE', email: ethicsEmail_() }, jsam: { name: 'JSAM · JOURNAL STANDARDS, ADMISSIONS AND MONITORING COMMITTEE', email: jsamEmail_() } }[opt.committee] || null;
+  if (COM) P.email = COM.email;
   const brand = '<span style="font-family:Georgia,\'Times New Roman\',serif;font-weight:bold;font-size:25px;color:#0B2545;letter-spacing:.5px">ACRI</span><span style="display:inline-block;width:2px;height:20px;background:#1F7A4D;margin:0 10px;vertical-align:-3px"></span><span style="font-family:Arial,sans-serif;font-weight:bold;font-size:10.5px;letter-spacing:4px;color:#0B2545">JOURNALS</span>';
   const left = j
     ? (logo ? '<img src="' + logo + '" style="height:58px;vertical-align:middle;margin-right:12px">' : '') + '<span style="display:inline-block;vertical-align:middle"><span style="font-family:Georgia,serif;font-weight:bold;font-size:17px;color:' + accent + '">' + esc_(j.name) + '</span><br><span style="font-family:Arial,sans-serif;font-size:10px;color:#5E6875;letter-spacing:1px">' + esc_(j.code) + (j.issnOnline ? ' · e-ISSN ' + esc_(j.issnOnline) : '') + ' · AN ACRI JOURNALS PUBLICATION</span></span>'
-    : brand + '<br><span style="font-family:Arial,sans-serif;font-size:10px;color:#5E6875;letter-spacing:1px">PUBLISHED BY ' + esc_(P.name.toUpperCase()) + '</span>';
+    : brand + '<br><span style="font-family:Arial,sans-serif;font-size:' + (COM ? '9px' : '10px') + ';color:' + (COM ? accent : '#5E6875') + ';letter-spacing:' + (COM ? '.5px;font-weight:bold;white-space:nowrap' : '1px') + '">' + (COM ? esc_(COM.name) : 'PUBLISHED BY ' + esc_(P.name.toUpperCase())) + '</span>';
   const right = '<div style="font-family:Arial,sans-serif;font-size:9.5px;line-height:1.55;color:#5E6875;text-align:right">' + esc_(P.name) + '<br>' + (opt.address ? esc_(P.address).replace(/, (?=[^,]*Gujarat)/, ',<br>') + '<br>' + (P.phone ? 'Tel ' + esc_(P.phone) + '<br>' : '') : '') + esc_(P.email) + '<br>' + esc_(P.web) + '</div>';
-  const sigBlock = sg ? '<div style="margin-top:34px">' + (sig ? '<img src="' + sig + '" style="height:58px;display:block;margin:0 0 2px">' : '<div style="height:40px"></div>') +
-    '<div style="border-top:1px solid #9AA3AE;width:220px;padding-top:6px;font-family:Arial,sans-serif;font-size:11.5px;line-height:1.45"><b>' + esc_(sg.name) + '</b><br>' + esc_(sg.designation) + (sg.org ? '<br>' + esc_(sg.org) : '') + '</div></div>' : '';
+  const oneSig = (x) => { const im = imgFromFile_(x.fileId); return '<td style="vertical-align:top;padding:0 34px 0 0"><div style="height:60px;position:relative">' + (im ? '<img src="' + im + '" style="height:58px;max-width:210px;position:absolute;left:0;bottom:0">' : '') + '</div>' +
+    '<div style="border-top:1px solid #9AA3AE;width:210px;padding-top:6px;font-family:Arial,sans-serif;font-size:11.5px;line-height:1.45"><b>' + esc_(x.name) + '</b><br>' + esc_(x.designation) + (x.org ? '<br>' + esc_(x.org) : '') + '</div></td>'; };
+  const sigBlock = sgs.length ? (opt.sigLead ? '<p style="margin:26px 0 0">' + esc_(opt.sigLead) + '</p>' : '') + '<table cellspacing="0" cellpadding="0" style="margin-top:' + (opt.sigLead ? '10px' : '34px') + '"><tr>' + sgs.map(oneSig).join('') + '</tr></table>' : '';
   return '<html><head><style>@page{size:A4;margin:16mm 18mm 16mm 18mm}body{font-family:Georgia,\'Times New Roman\',serif;font-size:12.5px;line-height:1.62;color:#15191E}p{margin:0 0 10px}ul,ol{margin:0 0 10px 18px;padding:0}a{color:' + accent + '}</style></head><body>' +
     '<table width="100%" cellspacing="0" cellpadding="0"><tr><td style="vertical-align:middle">' + left + '</td><td style="vertical-align:top;width:42%">' + right + '</td></tr></table>' +
     '<div style="height:3px;background:' + accent + ';margin:12px 0 0"></div><div style="height:1px;background:#1F7A4D;margin:2px 0 ' + (opt.fromDesk ? '8px' : '18px') + '"></div>' +
     (opt.fromDesk ? '<div style="font-family:Arial,sans-serif;font-size:10.5px;color:' + accent + ';letter-spacing:.5px;margin:0 0 16px">FROM THE DESK OF <b>' + esc_(String(opt.fromDesk.name).toUpperCase()) + '</b> · ' + esc_(opt.fromDesk.designation) + '</div>' : '') +
     '<table width="100%" cellspacing="0" cellpadding="0" style="font-family:Arial,sans-serif;font-size:11px;color:#2F3742"><tr><td>' + (opt.ref ? 'Ref. No.: <b>' + esc_(opt.ref) + '</b>' : '') + '</td><td style="text-align:right">Date: <b>' + esc_(longDate_(opt.date)) + '</b></td></tr></table>' +
-    (opt.kind === 'notice' ? '<div style="text-align:center;margin:22px 0 6px;font-family:Arial,sans-serif;font-weight:bold;letter-spacing:5px;font-size:15px;color:' + accent + '">NOTICE</div>' : '') +
+    (opt.kind === 'notice' || opt.docTitle ? '<div style="text-align:center;margin:22px 0 6px;font-family:Arial,sans-serif;font-weight:bold;letter-spacing:' + (opt.docTitle ? '3px' : '5px') + ';font-size:15px;color:' + accent + '">' + esc_(opt.docTitle ? String(opt.docTitle).toUpperCase() : 'NOTICE') + '</div>' + (opt.docTitle ? '<div style="width:80px;height:2px;background:#1F7A4D;margin:6px auto 4px"></div>' : '') : '') +
     (opt.to ? '<div style="margin-top:18px;white-space:pre-line">' + esc_(opt.to) + '</div>' : '') +
     (opt.subject ? '<p style="margin:18px 0 14px' + (opt.kind === 'notice' ? ';text-align:center' : '') + '"><b>' + (opt.kind === 'notice' ? '' : 'Subject: ') + esc_(opt.subject) + '</b></p>' : '<div style="height:12px"></div>') +
     '<div>' + (opt.bodyHtml || '') + '</div>' + sigBlock +
     (opt.fromDesk ? '<p style="margin-top:26px;font-family:Arial,sans-serif;font-size:9.5px;line-height:1.5;color:#5E6875;border-left:2px solid #C9CED5;padding:4px 10px">The views expressed in this letter are those of ' + esc_(opt.fromDesk.name) + ' in their capacity as a member of the editorial board, and do not necessarily represent the views of ' + esc_(j ? j.name : 'the journal') + ', ACRI Journals or ' + esc_(P.name) + '.</p>' : '') +
-    '<div style="margin-top:40px;border-top:1px solid #E2E5E9;padding-top:8px;font-family:Arial,sans-serif;font-size:8.5px;color:#8A939F;text-align:center">ACRI Journals is published by ' + esc_(P.name) + ' · ' + esc_(P.web) + (opt.ref ? ' · Verify this document by quoting ' + esc_(opt.ref) + ' to ' + esc_(P.email) : '') + '</div>' +
+    '<div style="margin-top:40px;border-top:1px solid #E2E5E9;padding-top:8px;font-family:Arial,sans-serif;font-size:8.5px;color:#8A939F;text-align:center">ACRI Journals is published by ' + esc_(P.name) + ' · ' + esc_(P.web) + (opt.ref ? ' · Verify this document at ' + esc_(verifyUrl_(opt.ref).replace(/^https?:\/\//, '')) : '') + '</div>' +
     '</body></html>';
 }
 function htmlToPdf_(html, name, folder) {
@@ -2948,7 +3102,7 @@ function letterBody_(t) { return md_(t || '').replace(/margin:0 0 16px/g, 'margi
 /** Admins write on any letterhead and choose a signatory. Board members write on their own journal's
  *  letterhead, as themselves ("From the desk of …"), signed with their own signature. */
 function letterCtx_(p, u) {
-  const l = p.letter || {}, admin = isAdmin_(u);
+  const l = p.letter || {}, admin = isOffice_(u);
   if (!admin) need_(l.journal && isBoard_(u, l.journal), 'Choose one of your journals.');
   const asMe = !admin || l.signatory === 'me';
   if (asMe) need_(l.journal, 'Choose the journal whose letterhead you are writing on.');
@@ -2968,11 +3122,11 @@ function letter_create(p, u) {
   return { ok: true, ref: ref, fileId: pdf.id, name: pdf.name, data: pdf.b64 };
 }
 function letter_list(p, u) {
-  need_(isAdmin_(u) || myJournals_(u).length, 'Not allowed.');
-  return { ok: true, items: all_('Letters').filter(x => isAdmin_(u) || x.createdBy === u.email).map(x => { delete x._row; return x; }).reverse().slice(0, 300) };
+  need_(isOffice_(u) || myJournals_(u).length, 'Not allowed.');
+  return { ok: true, items: all_('Letters').filter(x => isOffice_(u) || x.createdBy === u.email).map(x => { delete x._row; return x; }).reverse().slice(0, 300) };
 }
 function letter_file(p, u) {
-  if (!isAdmin_(u)) need_(all_('Letters').some(x => x.fileId === p.fileId && x.createdBy === u.email), 'Not allowed.');
+  if (!isOffice_(u)) need_(all_('Letters').some(x => x.fileId === p.fileId && x.createdBy === u.email), 'Not allowed.');
   const f = DriveApp.getFileById(p.fileId), b = f.getBlob();
   return { ok: true, name: f.getName(), mime: b.getContentType(), data: Utilities.base64Encode(b.getBytes()) };
 }
@@ -2980,7 +3134,7 @@ function letter_file(p, u) {
 // ------------------------------------------------------------ certificates of publication
 function articleJson_(journal, id) { const raw = ghRead_('content/articles/' + journal + '/' + id + '/article.json'); return raw ? JSON.parse(raw) : null; }
 function pubCertHtml_(a, j, author, ref) {
-  const P = pubDetails_(), accent = j.accent || '#0B2545', sg = signatory_(''), sig = sg ? imgFromFile_(sg.fileId) : '';
+  const P = pubDetails_(), accent = j.accent || '#0B2545', sg = signatory_(''), sig = sg ? imgFromFile_(sg.fileId) : ''; // the Controller of Journals by default
   const logo = imgFromUrl_(siteUrl_() + '/assets/journals/' + j.slug + '/logo.png');
   const name = ((author.given || '') + ' ' + (author.family || '')).trim();
   const affs = (author.affiliations || []).map(id => ((a.affiliations || []).find(f => String(f.id) === String(id)) || {}).name).filter(String);
@@ -3005,7 +3159,7 @@ function pubCertHtml_(a, j, author, ref) {
     '<div style="font-size:14px;line-height:1.6">published after peer review in<br><b style="color:' + accent + '">' + esc_(j.name) + '</b>' + (j.issnOnline ? ' (e-ISSN ' + esc_(j.issnOnline) + ')' : '') + '<br>' + esc_(where) + '</div>' +
     (a.doi ? '<div style="font-family:Arial,sans-serif;font-size:11px;margin-top:8px">DOI: <b>' + esc_(a.doi) + '</b></div>' : '') +
     '<table width="100%" cellspacing="0" cellpadding="0" style="margin-top:22px"><tr>' +
-    '<td style="text-align:left;vertical-align:bottom;width:50%;font-family:Arial,sans-serif;font-size:9.5px;color:#5E6875">Issued ' + esc_(longDate_()) + '<br>Verify at ' + esc_(url) + '<br>' + esc_(P.name) + '</td>' +
+    '<td style="text-align:left;vertical-align:bottom;width:50%;font-family:Arial,sans-serif;font-size:9.5px;color:#5E6875">Issued ' + esc_(longDate_()) + '<br>Article: ' + esc_(url) + '<br>Verify: ' + esc_(verifyUrl_(ref).replace(/^https?:\/\//, '')) + '<br>' + esc_(P.name) + '</td>' +
     '<td style="text-align:right;vertical-align:bottom">' + (sg ? '<div style="display:inline-block;text-align:center">' + (sig ? '<img src="' + sig + '" style="height:54px;display:block;margin:0 auto 2px">' : '<div style="height:44px"></div>') +
     '<div style="border-top:1px solid #9AA3AE;padding-top:5px;font-family:Arial,sans-serif;font-size:11px;min-width:210px"><b>' + esc_(sg.name) + '</b><br>' + esc_(sg.designation) + (sg.org ? '<br>' + esc_(sg.org) : '') + '</div></div>' : '') + '</td></tr></table>' +
     '</div></body></html>';
@@ -3033,8 +3187,8 @@ function certificatesFor_(journal, id, withData) {
 /** Author (their own published submission) or admin (any article, incl. back issues). Returns one PDF. */
 function cert_get(p, u) {
   let journal = p.journal, id = p.articleId;
-  if (p.subId) { const s = sub_(p.subId); need_(s.submitterId === u.id || isAdmin_(u) || isEic_(u, s.journal), 'Not allowed.'); need_(s.status === 'published', 'Available once the article is published.'); journal = s.journal; id = s.id; }
-  else need_(isAdmin_(u) || isLead_(u, journal), 'Not allowed.');
+  if (p.subId) { const s = sub_(p.subId); need_(s.submitterId === u.id || isOffice_(u) || isEic_(u, s.journal), 'Not allowed.'); need_(s.status === 'published', 'Available once the article is published.'); journal = s.journal; id = s.id; }
+  else need_(isOffice_(u) || isLead_(u, journal), 'Not allowed.');
   const list = certificatesFor_(journal, id, false);
   if (p.list) return { ok: true, items: list.map(x => ({ author: x.author, name: x.name, ref: x.ref })) };
   const c = list.find(x => String(x.author) === String(p.author || 0)) || list[0]; need_(c, 'No authors on this article.');
@@ -3043,14 +3197,14 @@ function cert_get(p, u) {
 }
 /** Admin: regenerate (e.g. after correcting an author's name or uploading a new signature). */
 function cert_reset(p, u) {
-  need_(isAdmin_(u), 'Admins only.');
+  need_(isOffice_(u), 'Not allowed.');
   where_('Certificates', c => c.articleId === p.articleId).forEach(c => { try { DriveApp.getFileById(c.fileId).setTrashed(true); } catch (e) { } remove_('Certificates', 'id', c.id); });
   return { ok: true };
 }
 
 // ------------------------------------------------------------ compose email (admins)
 function mail_compose(p, u) {
-  need_(isAdmin_(u), 'Admins only.');
+  need_(isOffice_(u), 'Not allowed.');
   const split = (s) => String(s || '').split(/[,;\s]+/).map(normEmail_).filter(Boolean);
   const to = split(p.to), cc = split(p.cc), bcc = split(p.bcc);
   need_(to.length, 'Add at least one recipient.');
@@ -3070,7 +3224,7 @@ function mail_compose(p, u) {
   insert_('SentMail', { id: uid_('E'), ts: now_(), by: u.email, from: snd.from, to: to.join(', '), cc: cc.join(', '), bcc: bcc.join(', '), subject: p.subject, body: p.body, attachments: att.map(a => a.name).join(', '), status: last.status || '', detail: last.detail || '' });
   return { ok: last.status !== 'error', error: last.status === 'error' ? last.detail : '', message: last.status === 'error' ? 'Not sent: ' + last.detail : 'Sent to ' + to.join(', ') + (att.length ? ' with ' + att.length + ' attachment' + (att.length > 1 ? 's' : '') : '') + '.' };
 }
-function mail_sent(p, u) { need_(isAdmin_(u), 'Admins only.'); return { ok: true, items: all_('SentMail').map(x => { delete x._row; return x; }).reverse().slice(0, 200) }; }
+function mail_sent(p, u) { need_(isOffice_(u), 'Not allowed.'); return { ok: true, items: all_('SentMail').map(x => { delete x._row; return x; }).reverse().slice(0, 200) }; }
 
 // ===== 18_Board.gs =====
 /** Editorial board tools: importing an existing board, reviewing preferences, recommendations
@@ -3110,22 +3264,22 @@ function team_import(p, u) {
 const REC_KINDS = { author: 'Author to invite to submit', reviewer: 'Reviewer', board: 'Editorial board member', article: 'Paper or topic to publish' };
 function myJournals_(u) { return all_('Journals').map(j => j.slug).filter(s => isBoard_(u, s)); }
 function rec_submit(p, u) {
-  need_(isAdmin_(u) || myJournals_(u).length, 'Recommendations are for editorial board members.');
+  need_(isOffice_(u) || myJournals_(u).length, 'Recommendations are for editorial board members.');
   need_(REC_KINDS[p.kind], 'Choose what you are recommending.');
-  need_(p.journal && (isAdmin_(u) || isBoard_(u, p.journal)), 'Choose one of your journals.');
+  need_(p.journal && (isOffice_(u) || isBoard_(u, p.journal)), 'Choose one of your journals.');
   need_(String(p.name || '').trim(), 'Add a name (person or paper title).');
   if (p.email) need_(/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(p.email), 'Email is not valid.');
   insert_('Recommendations', { id: uid_('R'), journal: p.journal, kind: p.kind, name: String(p.name).trim().slice(0, 200), email: normEmail_(p.email || ''), affiliation: String(p.affiliation || '').slice(0, 200), url: String(p.url || '').slice(0, 300), note: String(p.note || '').slice(0, 2000), by: u.id, byName: nameOf_(u), status: 'new', created: now_(), updated: now_() });
   return { ok: true, message: 'Thank you. Your recommendation has been passed to the editorial office.' };
 }
 function rec_list(p, u) {
-  const mine = !(isAdmin_(u) || anyEic_(u));
-  const items = all_('Recommendations').filter(r => isAdmin_(u) || isLead_(u, r.journal) || r.by === u.id).filter(r => !p.mine || r.by === u.id);
+  const mine = !(isOffice_(u) || anyEic_(u));
+  const items = all_('Recommendations').filter(r => isOffice_(u) || isLead_(u, r.journal) || r.by === u.id).filter(r => !p.mine || r.by === u.id);
   return { ok: true, kinds: REC_KINDS, canManage: !mine, items: items.map(r => { delete r._row; return r; }).reverse() };
 }
 /** op: status | invite (email the recommended person from the journal office, naming the board member) */
 function rec_update(p, u) {
-  const r = find_('Recommendations', 'id', p.id); need_(r && (isAdmin_(u) || isLead_(u, r.journal)), 'Not allowed.');
+  const r = find_('Recommendations', 'id', p.id); need_(r && (isOffice_(u) || isLead_(u, r.journal)), 'Not allowed.');
   if (p.op === 'invite') {
     need_(r.email, 'There is no email address for this person.');
     const j = journalRow_(r.journal), rec = find_('Users', 'id', r.by) || {};
@@ -3143,7 +3297,7 @@ function rec_update(p, u) {
 
 // ------------------------------------------------------------ personal signature (for named letterheads)
 function me_signature(p, u) {
-  need_(isAdmin_(u) || myJournals_(u).length, 'Only editorial board members can add a signature.');
+  need_(isGrowth_(u) || myJournals_(u).length || isSignatoryUser_(u), 'Only editorial board members, the management team and ACRI signatories can add a signature.');
   if (!p.image) { update_('Users', 'id', u.id, { signatureFileId: '' }); return { ok: true }; }
   need_(/png|jpe?g/i.test(p.mime || ''), 'Upload a PNG (transparent background is best) or JPG.');
   const id = lettersFolder_('Signatures').createFile(Utilities.newBlob(Utilities.base64Decode(p.image), p.mime, 'signature-' + u.id + '.' + (/png/i.test(p.mime) ? 'png' : 'jpg'))).getId();
@@ -3158,8 +3312,8 @@ function selfSignatory_(u, journal) {
   return { id: 'me', name: nameOf_(u) + (u.degrees ? ', ' + u.degrees : ''), designation: (ap ? roleLabel_(ap) : 'Editorial Board') + ', ' + j.code, org: [u.designation, u.affiliation].filter(String).join(', '), fileId: u.signatureFileId || '' };
 }
 function me_tools(p, u) {
-  const js = isAdmin_(u) ? all_('Journals').map(j => j.slug) : myJournals_(u);
-  need_(js.length, 'Editor tools are for editorial board members.');
+  const js = isOffice_(u) ? all_('Journals').map(j => j.slug) : myJournals_(u);
+  need_(js.length || isGrowth_(u) || isSignatoryUser_(u), 'Editor tools are for editorial board members.');
   const me = find_('Users', 'id', u.id);
   return { ok: true, journals: js.map(s => { const j = journalRow_(s); return { slug: s, code: j.code, name: j.name }; }), hasSignature: !!me.signatureFileId, signature: me.signatureFileId ? imgFromFile_(me.signatureFileId) : '' };
 }
@@ -3186,7 +3340,7 @@ function me_photo(p, u) {
  *  The submission joins the editorial queue as "submitted" with its own manuscript ID, and the
  *  corresponding author gets an ACRI One account (if new) with a link to set a password. */
 function adm_importSub(p, u) {
-  need_(isAdmin_(u), 'Only an admin can import a submission.');
+  need_(isOffice_(u), 'Only the editorial office can import a submission.');
   const f = p.sub || {};
   const j = journalRow_(f.journal); need_(j && !j.network, 'Choose a journal.');
   need_(String(f.title || '').trim(), 'Enter the title.');
@@ -3249,7 +3403,7 @@ function public_hostApply(p) {
   need_(t('contactName').length >= 2, 'Please enter your name.');
   const email = normEmail_(p.contactEmail);
   need_(/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email), 'Please enter a valid email address.');
-  need_(instEmailOk_(email), 'Please use your official institutional email address, not a personal Gmail, Yahoo or Outlook address.');
+  instEmailOk_(email); // throws for Gmail, Yahoo, Outlook and other personal addresses
   need_(t('journalName').length >= 5, 'Please enter the proposed name of the journal.');
   need_(t('scope', 3000).length >= 40, 'Please describe the aims and scope of the journal in a few sentences.');
   need_(p.agree === true, 'Please accept the Journal Hosting Policy.');
@@ -3260,20 +3414,26 @@ function public_hostApply(p) {
     journalName: t('journalName'), acronym: t('acronym', 12).toUpperCase(), scope: t('scope', 3000), subjects: t('subjects', 600), frequency: t('frequency', 40), audience: t('audience', 200),
     eicName: t('eicName', 120), eicEmail: normEmail_(p.eicEmail || ''), adminEmail: normEmail_(p.adminEmail || email), notes: t('notes', 2000) });
   mailTemplate_('host_received', email, { name: rec.contactName, journal: rec.journalName, institution: rec.institution });
+  // Every new journal needs JSAM admission: the application opens an admission case automatically.
+  try { jsamOpenAdmission_(rec); } catch (e) { console.error(e); }
   return { ok: true, message: 'Thank you. Your application has been received. We will review it and reply by email, usually within two weeks.' };
 }
 
 function host_list(p, u) {
-  need_(isAdmin_(u), 'Not allowed.');
+  need_(isGrowth_(u), 'Not allowed.');
   const apps = all_('HostApps').map(a => { delete a._row; return a; }).reverse();
   const journals = all_('Journals').filter(r => (r.json || {}).partner).map(r => { const j = journalRow_(r.slug); return { slug: r.slug, code: r.code, name: r.name, publisher: (j.publisher || {}).name || '', status: j.partnerStatus || 'setup', active: j.active, school: !!j.schoolJournal, ready: hostReadiness_(r.slug) }; });
-  return { ok: true, apps: apps, journals: journals, types: INST_TYPES };
+  const cases = {}; all_('JsamCases').filter(c => c.appId).forEach(c => cases[c.appId] = { ref: c.ref, status: c.status, usedFor: c.usedFor });
+  apps.forEach(a => a.jsam = cases[a.id] || null);
+  journals.forEach(j => { const jj = journalRow_(j.slug); j.jsamStatus = jj.jsamStatus || 'good'; });
+  return { ok: true, apps: apps, journals: journals, types: INST_TYPES, admitted: jsamAdmittedFree_() };
 }
 
 function host_decide(p, u) {
   need_(isAdmin_(u), 'Not allowed.');
   const a = find_('HostApps', 'id', p.id); need_(a, 'Application not found.');
-  need_(['declined', 'new', 'reviewing'].indexOf(p.status) >= 0, 'Unknown status.');
+  // Admission (approve or decline) is decided in JSAM. Here the office can only mark an application as being reviewed.
+  need_(['new', 'reviewing'].indexOf(p.status) >= 0, 'Approving or declining a journal is a JSAM decision. Open the admission case in JSAM.');
   update_('HostApps', 'id', a.id, { status: p.status, decidedBy: u.email, decidedAt: now_(), decisionNote: String(p.note || '').slice(0, 2000) });
   if (p.status === 'declined' && p.notify !== false) mailTemplate_('host_declined', a.contactEmail, { name: a.contactName, journal: a.journalName, note: p.note || '' });
   return { ok: true };
@@ -3288,7 +3448,7 @@ function host_create(p, u) {
   const adminEmail = normEmail_(p.adminEmail), eicEmail = normEmail_(p.eicEmail || '');
   need_(/@/.test(adminEmail), 'Enter the email of the Journal Admin at the institution.');
   Object.assign(j, { partner: true, partnerStatus: 'setup', active: true, scopeType: j.scopeType || 'national' });
-  const res = adm_saveJournal({ journal: j, publish: p.publish }, u);
+  const res = adm_saveJournal({ journal: j, publish: p.publish, appId: p.appId, jsamCase: p.jsamCase }, u);
   const start = today_(), end = Utilities.formatDate(new Date(Date.now() + 3 * 365 * 864e5), 'Asia/Kolkata', 'yyyy-MM-dd');
   const out = [];
   team_appoint({ journal: j.slug, role: 'jadmin', email: adminEmail, given: p.adminGiven || '', family: p.adminFamily || '', title: 'Journal Admin', start: start, end: end, showOnSite: false, days: 14 }, u); out.push('Journal Admin invited (' + adminEmail + ')');
@@ -3301,7 +3461,8 @@ function host_create(p, u) {
 function host_status(p, u) {
   need_(isAdmin_(u), 'Not allowed.');
   const r = find_('Journals', 'slug', p.journal); need_(r && (r.json || {}).partner, 'Not a hosted journal.');
-  need_(['setup', 'live', 'suspended'].indexOf(p.status) >= 0, 'Unknown status.');
+  // Pausing, suspending and delisting are JSAM actions (published articles always stay online). Here: set-up → live only.
+  need_(['setup', 'live'].indexOf(p.status) >= 0, 'Suspending a journal is a JSAM action. Open the journal in JSAM.');
   if (p.status === 'live') { const rd = hostReadiness_(p.journal); need_(rd.ready, 'Before going live, complete: ' + rd.items.filter(x => x.required && !x.ok).map(x => x.label).join('; ') + '.'); }
   const json = Object.assign({}, r.json, { partnerStatus: p.status, active: p.status !== 'suspended' });
   update_('Journals', 'slug', p.journal, { json: json, active: json.active, updated: now_() });
@@ -3335,6 +3496,684 @@ function hostReadiness_(slug) {
 }
 
 Object.assign(TEMPLATES, {
-  host_received: d => [`Application received: ${d.journal}`, `<p>Dear ${esc_(d.name)},</p><p>Thank you for applying to host <b>${esc_(d.journal)}</b> of ${esc_(d.institution)} on ACRI Journals. Hosting is free of charge.</p><p>We will review the proposal against the <a href="${siteUrl_()}/policies/journal-hosting/">Journal Hosting Policy</a> and reply by email, usually within two weeks. If it is approved, your Journal Admin and Editor-in-Chief will each receive a personal link to set up the journal.</p><p>With best wishes,<br>ACRI Journals</p>`],
+  host_received: d => [`Application received: ${d.journal}`, `<p>Dear ${esc_(d.name)},</p><p>Thank you for applying to host <b>${esc_(d.journal)}</b> of ${esc_(d.institution)} on ACRI Journals. Hosting is free of charge.</p><p>We will review the proposal against the <a href="${siteUrl_()}/policies/journal-hosting/">Journal Hosting Policy</a> and reply by email, usually within two weeks. The proposal is considered by JSAM, the ACRI Journals Journal Standards, Admissions and Monitoring Committee. If it is admitted, your Journal Admin and Editor-in-Chief will each receive a personal link to set up the journal.</p><p>With best wishes,<br>ACRI Journals</p>`],
   host_declined: d => [`Your journal hosting application: ${d.journal}`, `<p>Dear ${esc_(d.name)},</p><p>Thank you for your interest in hosting <b>${esc_(d.journal)}</b> on ACRI Journals. After careful review, we are not able to host the journal at this time.</p>${d.note ? `<p>${esc_(d.note)}</p>` : ''}<p>You are welcome to apply again in future. With best wishes,<br>ACRI Journals</p>`],
 });
+
+// ===== 21_Committees.gs =====
+/** Committees: the ACRI Research Ethics Committee (EC) and JSAM.
+ *
+ *  Membership is automatic: every confirmed (signed, active, in-term) Editor-in-Chief, Senior Editor, Editor and
+ *  Editorial Board Member of ACRI's own journals is a member of both committees. Admins can switch each member's
+ *  new-case emails on or off, take someone out of a committee, and name an EC Chair and Member Secretary.
+ *  JSAM membership is private and is managed only inside JSAM (22_Jsam.gs).
+ *
+ *  Ethics Committee
+ *  - A reviewer can tick "needs an additional go-ahead from the Ethics Committee" in their report; editors and the
+ *    office can refer a manuscript; researchers can apply for prospective approval of a study (a "proposal").
+ *  - While a manuscript's ethics case is open, it cannot be accepted or sent to production.
+ *  - The committee can ask the author for documents (approval letters, consent forms), members comment and vote,
+ *    and the Chair or Member Secretary records the decision. Until a Chair or Member Secretary is named, the
+ *    ACRI Journals admin records decisions for the committee.
+ *  - Every decision is issued as a PDF on the Ethics Committee letterhead with a reference (ACRIJ/2026/EC/001),
+ *    emailed from ethics@ and verifiable at /verify/. */
+
+const BOARD_ROLES = ['eic', 'senior', 'editor', 'board'];
+const COMMITTEES = {
+  ethics: { name: 'ACRI Research Ethics Committee', short: 'Ethics Committee' },
+  jsam: { name: 'Journal Standards, Admissions and Monitoring Committee (JSAM)', short: 'JSAM' },
+};
+
+// ------------------------------------------------------------ membership
+/** userId → [{journal, role}] for everyone on the confirmed board of an ACRI (non-hosted) journal. */
+function eligibleMembers_() {
+  const own = {}; all_('Journals').forEach(r => { if (!(r.json || {}).partner && String(r.active) !== 'false') own[r.slug] = r.code; });
+  const today = today_(), by = {};
+  all_('Appointments').forEach(a => {
+    if (!own[a.journal] || BOARD_ROLES.indexOf(a.role) < 0 || a.status !== 'active') return;
+    if (a.start && String(a.start).slice(0, 10) > today) return;
+    if (a.end && String(a.end).slice(0, 10) < today) return;
+    (by[a.userId] = by[a.userId] || []).push({ journal: a.journal, code: own[a.journal], role: a.role });
+  });
+  return by;
+}
+/** Adds every newly eligible person to the committee (emails on by default). Runs daily and whenever the list is opened. */
+function committeeSync_(c) {
+  const elig = eligibleMembers_(), have = {};
+  where_('CommitteeMembers', m => m.committee === c).forEach(m => have[m.userId] = 1);
+  const on = String(prop_('COMMITTEE_EMAIL_DEFAULT', 'true')) !== 'false';
+  Object.keys(elig).forEach(uid => { if (!have[uid]) insert_('CommitteeMembers', { committee: c, userId: uid, emailOn: on, active: true, role: 'member', added: now_(), updated: now_() }); });
+}
+/** Full list with eligibility. A member counts only while eligible (board appointment active) and not taken out. */
+function committeeList_(c, doSync) {
+  if (doSync) committeeSync_(c);
+  const elig = eligibleMembers_(), users = {}; all_('Users').forEach(u => users[u.id] = u);
+  return where_('CommitteeMembers', m => m.committee === c).map(m => {
+    const x = users[m.userId] || {};
+    return { userId: m.userId, name: nameOf_(x) || x.email || '', email: x.email || '', affiliation: x.affiliation || '', emailOn: String(m.emailOn) !== 'false', active: String(m.active) !== 'false', role: m.role || 'member', eligible: !!elig[m.userId], boards: (elig[m.userId] || []).map(b => b.code + ' ' + ((ROLES[b.role] || {}).label || b.role)) };
+  }).sort((a, b) => (a.role === 'member') - (b.role === 'member') || String(a.name).localeCompare(String(b.name)));
+}
+function committeeMembers_(c) { return committeeList_(c).filter(m => m.eligible && m.active); }
+function committeeRow_(c, userId) { return where_('CommitteeMembers', m => m.committee === c && m.userId === userId)[0] || null; }
+function setCommitteeMember_(c, p) {
+  const m = committeeRow_(c, p.userId); need_(m, 'Member not found.');
+  const patch = { updated: now_() };
+  if (p.emailOn !== undefined) patch.emailOn = !!p.emailOn;
+  if (p.active !== undefined) patch.active = !!p.active;
+  if (p.role !== undefined) {
+    need_(['member', 'chair', 'secretary'].indexOf(p.role) >= 0, 'Unknown committee role.');
+    // One Chair and one Member Secretary at a time.
+    if (p.role !== 'member') where_('CommitteeMembers', x => x.committee === c && x.role === p.role && x.userId !== p.userId).forEach(x => updateMember_(c, x.userId, { role: 'member' }));
+    patch.role = p.role;
+  }
+  updateMember_(c, p.userId, patch);
+  return { ok: true };
+}
+/** CommitteeMembers has no single key column, so update by row. */
+function updateMember_(c, userId, patch) {
+  const m = committeeRow_(c, userId); if (!m) return;
+  const sh = sh_('CommitteeMembers'), h = SCHEMA.CommitteeMembers, cur = sh.getRange(m._row, 1, 1, h.length).getValues()[0];
+  h.forEach((k, i) => { if (patch.hasOwnProperty(k)) cur[i] = encode_(k, patch[k]); });
+  sh.getRange(m._row, 1, 1, h.length).setValues([cur]); dbDirty_('CommitteeMembers');
+}
+
+/** Ethics Committee admin view of members (admins and the Controller of Journals). */
+function com_members(p, u) {
+  need_(isOffice_(u), 'Not allowed.');
+  return { ok: true, committee: 'ethics', items: committeeList_('ethics', true), deciders: ethicsDeciders_().map(m => m.name) };
+}
+function com_setMember(p, u) { need_(isOffice_(u), 'Not allowed.'); return setCommitteeMember_('ethics', p); }
+
+// ------------------------------------------------------------ who does what in the Ethics Committee
+/** The Chair and the Member Secretary record decisions. Until either is named, the admin does. */
+function ethicsDeciders_() { return committeeMembers_('ethics').filter(m => m.role === 'chair' || m.role === 'secretary'); }
+function ethicsRoleOf_(u) {
+  const mem = committeeMembers_('ethics'), me = mem.find(m => m.userId === u.id), dec = mem.filter(m => m.role === 'chair' || m.role === 'secretary');
+  const adminActs = isAdmin_(u) && !dec.length; // "until committee members are appointed, the admin plays the role"
+  if (!me && !isOffice_(u)) return null;
+  return { member: !!me || adminActs, role: me ? me.role : (adminActs ? 'admin' : 'office'), decide: (me && (me.role === 'chair' || me.role === 'secretary')) || adminActs, office: isOffice_(u), noCommittee: !mem.length };
+}
+function needEthics_(u) { const r = ethicsRoleOf_(u); need_(r, 'This is for members of the Ethics Committee.'); return r; }
+
+// ------------------------------------------------------------ cases
+const EC_STATUS = { open: 'With the committee', awaiting_author: 'Waiting for the author', approved: 'Approved', approved_conditions: 'Approved with conditions', not_required: 'Ethics review not required', not_approved: 'Not approved', withdrawn: 'Withdrawn' };
+const EC_DECISIONS = { approved: 'Approve', approved_conditions: 'Approve with conditions', not_required: 'Ethics review not required', changes: 'Changes or documents required', not_approved: 'Not approved' };
+const EC_CLEAR = { approved: 1, approved_conditions: 1, not_required: 1, withdrawn: 1 };
+/** How a decision reads in letters and emails. */
+const EC_DECIDED = { approved: 'Approved', approved_conditions: 'Approved with conditions', not_required: 'Ethics review not required', changes: 'Changes or documents required', not_approved: 'Not approved' };
+
+function ecCase_(id) { const c = find_('EthicsCases', 'id', id); need_(c, 'Ethics case not found.'); return c; }
+function ecLatest_(subId) { const l = where_('EthicsCases', c => c.subId === subId); return l.length ? l[l.length - 1] : null; }
+/** Throws if a manuscript is waiting for the Ethics Committee (used before acceptance and production). */
+function ethicsGate_(s, what) {
+  const c = ecLatest_(s.id);
+  if (c && !EC_CLEAR[c.status]) throw new Error('This manuscript is with the Ethics Committee (' + c.ref + ', ' + (EC_STATUS[c.status] || c.status) + '). It can be ' + what + ' only after the committee\'s go-ahead.');
+}
+/** Is this committee member conflicted on this case (author, handling editor, or the applicant)? */
+function ecConflicted_(c, uid) {
+  if (c.kind === 'proposal') return c.applicant === uid;
+  try {
+    const s = sub_(c.subId), x = find_('Users', 'id', uid) || {};
+    return s.submitterId === uid || s.editorId === uid || (s.authors || []).some(a => normEmail_(a.email) === normEmail_(x.email));
+  } catch (e) { return false; }
+}
+function ecRecipients_(c) {
+  const out = committeeMembers_('ethics').filter(m => m.emailOn && !ecConflicted_(c, m.userId)).map(m => m.email);
+  out.push(ethicsEmail_());
+  return out.filter((e, i, a) => e && a.indexOf(e) === i);
+}
+
+/** Opens a case (or adds the concern to the open one). */
+function openEthicsCase_(o) {
+  {
+    if (o.sub) {
+      const open = where_('EthicsCases', c => c.subId === o.sub.id && !EC_CLEAR[c.status] && c.status !== 'not_approved')[0];
+      if (open) { ecAddComment_(open, { by: o.raisedBy || 'system', name: o.raisedName || 'System', text: 'Further concern raised (' + o.raisedRole + '): ' + o.reason }); return open; }
+    }
+    const c = insert_('EthicsCases', { id: uid_('EC'), ref: nextRef_('ECC'), kind: o.sub ? 'manuscript' : 'proposal', subId: o.sub ? o.sub.id : '', journal: o.sub ? o.sub.journal : (o.journal || ''),
+      title: o.sub ? o.sub.title : o.title, status: 'open', raisedBy: o.raisedBy || '', raisedRole: o.raisedRole || '', reason: String(o.reason || '').slice(0, 4000), applicant: o.applicant || '', details: o.details || {}, files: o.files || [],
+      authorNote: '', votes: {}, comments: [], decision: '', conditions: '', validUntil: '', decidedBy: '', decidedAt: '', letterRef: '', letterFileId: '', created: now_(), updated: now_() });
+    const label = o.sub ? o.sub.id + ': ' + o.sub.title : o.title;
+    mailTemplate_('ec_new', ecRecipients_(c), { ref: c.ref, what: label, kind: c.kind, raised: { reviewer: 'a peer reviewer', editor: 'the handling editor', eic: 'the Editor-in-Chief', office: 'the editorial office', applicant: 'the researcher' }[o.raisedRole] || 'the editorial office', reason: c.reason, link: portalUrl_('ethics/' + c.id) });
+    if (o.sub) {
+      log_(o.sub.id, o.raisedBy || 'system', 'ethics_referred', c.ref + ' · referred to the Ethics Committee by ' + o.raisedRole + '. Acceptance is on hold until the committee gives its go-ahead.');
+      const ed = o.sub.editorId ? find_('Users', 'id', o.sub.editorId) : null;
+      try { mailTemplate_('ec_editors', (ed ? [ed.email] : []).concat(eicEmails_(o.sub.journal)), { ref: c.ref, id: o.sub.id, title: o.sub.title, link: link_(o.sub.id) }, { journal: o.sub.journal }); } catch (e) { console.error(e); }
+    }
+    return c;
+  }
+}
+function ecAddComment_(c, cm) {
+  const list = (Array.isArray(c.comments) ? c.comments : []).concat([Object.assign({ ts: now_() }, cm)]);
+  update_('EthicsCases', 'id', c.id, { comments: list, updated: now_() });
+  c.comments = list;
+}
+
+/** Reviewer flag, from the report form (rev.save with ethics: { flag, reason }). Called from rev_save. */
+function ethicsFromReview_(r, ethics) {
+  if (!ethics || !ethics.flag) return;
+  need_(String(ethics.reason || '').trim().length >= 20, 'Please explain in a sentence or two why this manuscript needs the Ethics Committee.');
+  const s = sub_(r.subId), x = find_('Users', 'id', r.reviewerId) || {};
+  const open = where_('EthicsCases', c => c.subId === s.id && c.raisedBy === r.reviewerId && !EC_CLEAR[c.status])[0];
+  if (open) return;
+  openEthicsCase_({ sub: s, reason: ethics.reason, raisedBy: r.reviewerId, raisedName: 'Reviewer ' + r.number, raisedRole: 'reviewer' });
+}
+
+/** Editors and the office refer a manuscript from its page. */
+function ec_refer(p, u) {
+  const s = sub_(p.id), role = roleFor_(s, u);
+  need_(['admin', 'office', 'eic', 'senior', 'editor'].indexOf(role) >= 0, 'Only the editors or the editorial office can refer a manuscript to the Ethics Committee.');
+  need_(String(p.reason || '').trim().length >= 20, 'Explain in a sentence or two why the manuscript needs the Ethics Committee.');
+  const c = openEthicsCase_({ sub: s, reason: p.reason, raisedBy: u.id, raisedName: nameOf_(u), raisedRole: role === 'admin' || role === 'office' ? 'office' : (role === 'editor' ? 'editor' : 'eic') });
+  return { ok: true, ref: c.ref, message: 'Referred to the Ethics Committee (' + c.ref + '). The manuscript cannot be accepted until the committee gives its go-ahead.' };
+}
+
+/** Prospective approval of a study, for researchers without an ethics committee of their own (for example school students). */
+function ec_apply(p, u) {
+  const t = (k, n) => String((p.details || {})[k] || '').trim().slice(0, n || 4000);
+  need_(String(p.title || '').trim().length >= 10, 'Enter the title of the study.');
+  const d = { summary: t('summary'), participants: t('participants', 1500), minors: !!(p.details || {}).minors, consent: t('consent', 3000), risks: t('risks', 3000), data: t('data', 2000), institution: t('institution', 300), supervisor: t('supervisor', 300), start: t('start', 20), journal: t('journal', 30) };
+  need_(d.summary.length >= 80, 'Describe the study: its question, methods and what participants will do (a short paragraph).');
+  need_(d.participants && d.consent && d.risks, 'Describe the participants, how consent will be obtained, and the risks and how you will reduce them.');
+  if (d.minors) need_(d.supervisor, 'Studies with participants under 18 need a supervising teacher or mentor. Enter their name and email.');
+  const files = (p.files || []).slice(0, 6).map(f => ecStoreFile_(f, u.id));
+  const c = openEthicsCase_({ title: String(p.title).trim().slice(0, 300), journal: d.journal, reason: 'Application for ethics approval of a study.', raisedBy: u.id, raisedName: nameOf_(u), raisedRole: 'applicant', applicant: u.id, details: d, files: files });
+  mailTemplate_('ec_received', u.email, { name: u.given, ref: c.ref, title: c.title, link: portalUrl_('ethics/' + c.id) });
+  return { ok: true, id: c.id, ref: c.ref, message: 'Application received (' + c.ref + '). The Ethics Committee will reply by email from ' + ethicsEmail_() + '.' };
+}
+function ecFolder_() { return subFolder_(rootFolder_(), 'Ethics Committee'); }
+function ecStoreFile_(f, by) {
+  need_(f && f.data && f.name, 'File missing.');
+  const bytes = Utilities.base64Decode(f.data); need_(bytes.length <= CFG.MAX_UPLOAD_MB * 1048576, 'Files must be smaller than ' + CFG.MAX_UPLOAD_MB + ' MB.');
+  const name = String(f.name).replace(/[^\w.\- ]+/g, '_').slice(0, 120);
+  const file = ecFolder_().createFile(Utilities.newBlob(bytes, f.mime || 'application/octet-stream', name));
+  return { id: uid_('F'), driveId: file.getId(), name: name, size: bytes.length, by: by, ts: now_() };
+}
+function ecFiles_(c) {
+  const out = (Array.isArray(c.files) ? c.files : []).map(f => ({ id: f.id, name: f.name, kind: 'Ethics document', ts: f.ts }));
+  if (c.subId) where_('Files', f => f.subId === c.subId && f.kind === 'ethics' && String(f.active) !== 'false').forEach(f => out.push({ id: f.id, name: f.name, kind: 'Ethics document (v' + f.version + ')', ts: f.created }));
+  return out;
+}
+
+/** Who may see a case: committee members (unless conflicted), the office, the author/applicant (limited view). */
+function ecAccess_(c, u) {
+  const r = ethicsRoleOf_(u);
+  if (r && (r.office || (r.member && !ecConflicted_(c, u.id)))) return 'committee';
+  if (c.kind === 'proposal' && c.applicant === u.id) return 'author';
+  if (c.subId) { const s = sub_(c.subId); if (s.submitterId === u.id) return 'author'; if (['eic', 'senior', 'editor'].indexOf(roleFor_(s, u)) >= 0) return 'editor'; }
+  return null;
+}
+function ecView_(c, access, u) {
+  const v = { id: c.id, ref: c.ref, kind: c.kind, subId: c.subId, journal: c.journal, title: c.title, status: c.status, statusLabel: EC_STATUS[c.status] || c.status, created: c.created, updated: c.updated,
+    decision: c.decision, decisionLabel: EC_DECIDED[c.decision] || '', conditions: c.conditions, validUntil: c.validUntil, decidedAt: c.decidedAt, letterRef: c.letterRef, hasLetter: !!c.letterFileId, access: access, files: ecFiles_(c) };
+  const comments = Array.isArray(c.comments) ? c.comments : [];
+  v.requests = comments.filter(x => x.toAuthor).map(x => ({ ts: x.ts, text: x.text }));
+  v.authorNote = c.authorNote || '';
+  if (c.kind === 'proposal') v.details = c.details || {};
+  if (access === 'committee' || access === 'editor') {
+    v.reason = c.reason; v.raisedRole = c.raisedRole;
+    if (c.subId) { const s = sub_(c.subId), j = journalRow_(s.journal); v.ms = { id: s.id, type: s.type, journal: j.name, code: j.code, status: STATUS[s.status], abstract: tryJson_(s.abstract), keywords: s.keywords || [], ethicsStatement: (s.declarations || {}).ethicsStatement || '', manuscript: where_('Files', f => f.subId === s.id && String(f.version) === String(s.version) && f.kind === 'manuscript' && String(f.active) !== 'false').map(fileView_)[0] || null }; }
+  }
+  if (access === 'committee') {
+    const r = ethicsRoleOf_(u);
+    v.comments = comments; v.votes = c.votes || {}; v.myVote = (c.votes || {})[u.id] || null; v.canDecide = !!(r && r.decide) && !ecConflicted_(c, u.id); v.canAdmin = !!(r && (r.office || r.decide)); v.role = r ? r.role : '';
+    if (c.kind === 'proposal') { const a = find_('Users', 'id', c.applicant) || {}; v.applicant = { name: nameOf_(a), email: a.email, affiliation: a.affiliation }; }
+  }
+  return v;
+}
+
+function ec_list(p, u) {
+  const r = ethicsRoleOf_(u);
+  const mine = where_('EthicsCases', c => c.applicant === u.id && c.kind === 'proposal').map(c => ecView_(c, 'author', u));
+  if (!r) return { ok: true, role: null, items: [], mine: mine };
+  const items = all_('EthicsCases').filter(c => r.office || !ecConflicted_(c, u.id)).map(c => { const j = c.journal ? safe_(() => journalRow_(c.journal)) : {}; return { id: c.id, ref: c.ref, kind: c.kind, subId: c.subId, code: j && j.code || '', title: c.title, status: c.status, statusLabel: EC_STATUS[c.status], created: c.created, updated: c.updated, votes: Object.keys(c.votes || {}).length, myVote: !!(c.votes || {})[u.id] }; }).reverse();
+  return { ok: true, role: r, items: items, mine: mine, statuses: EC_STATUS, decisions: EC_DECISIONS, email: ethicsEmail_() };
+}
+function ec_get(p, u) { const c = ecCase_(p.id), a = ecAccess_(c, u); need_(a, 'You do not have access to this ethics case.'); return { ok: true, c: ecView_(c, a, u), decisions: EC_DECISIONS }; }
+function ec_forSub(p, u) { const s = sub_(p.id); need_(roleFor_(s, u), 'Not allowed.'); return { ok: true, items: where_('EthicsCases', c => c.subId === s.id).map(c => ecView_(c, ecAccess_(c, u) || 'editor', u)) }; }
+
+/** Summary for the manuscript page (editors and office). */
+function ethicsSummaryFor_(subId) {
+  const c = ecLatest_(subId); if (!c) return null;
+  return { id: c.id, ref: c.ref, status: c.status, statusLabel: EC_STATUS[c.status], created: c.created, reason: c.reason, raisedRole: c.raisedRole, decision: EC_DECIDED[c.decision] || '', letterRef: c.letterRef, hasLetter: !!c.letterFileId, blocking: !EC_CLEAR[c.status] };
+}
+/** What the author sees: only that the Ethics Committee is looking at the study, what it asks for, and its decision letter. */
+function ethicsAuthorView_(subId) {
+  const c = ecLatest_(subId); if (!c || c.status === 'withdrawn') return null;
+  const req = (Array.isArray(c.comments) ? c.comments : []).filter(x => x.toAuthor).map(x => ({ ts: x.ts, text: x.text }));
+  return { id: c.id, ref: c.ref, status: c.status, statusLabel: EC_STATUS[c.status], requests: req, authorNote: c.authorNote || '', hasLetter: !!c.letterFileId, letterRef: c.letterRef, files: ecFiles_(c).map(f => ({ id: f.id, name: f.name })) };
+}
+
+function ec_comment(p, u) {
+  const c = ecCase_(p.id); need_(ecAccess_(c, u) === 'committee', 'Only committee members can comment.');
+  const r = ethicsRoleOf_(u); need_(r.member || r.decide, 'Only committee members can comment or vote.');
+  need_(String(p.text || '').trim() || p.vote, 'Write a comment or choose a recommendation.');
+  if (p.vote) { need_(EC_DECISIONS[p.vote], 'Unknown recommendation.'); const v = Object.assign({}, c.votes || {}); v[u.id] = { rec: p.vote, name: nameOf_(u), ts: now_() }; update_('EthicsCases', 'id', c.id, { votes: v, updated: now_() }); c.votes = v; }
+  if (String(p.text || '').trim()) ecAddComment_(c, { by: u.id, name: nameOf_(u), text: String(p.text).trim().slice(0, 6000), vote: p.vote || '' });
+  return { ok: true };
+}
+/** Ask the author (or applicant) for documents or changes. */
+function ec_requestDocs(p, u) {
+  const c = ecCase_(p.id), r = ethicsRoleOf_(u); need_(r && (r.decide || r.office), 'Only the Chair, the Member Secretary or the office can write to the author.');
+  need_(String(p.text || '').trim().length >= 20, 'Write what the author needs to send or change.');
+  ecAddComment_(c, { by: u.id, name: nameOf_(u), text: String(p.text).trim().slice(0, 6000), toAuthor: true });
+  update_('EthicsCases', 'id', c.id, { status: 'awaiting_author', updated: now_() });
+  ecMailAuthor_(c, 'ec_docs', { text: String(p.text).trim() });
+  if (c.subId) log_(c.subId, u.id, 'ethics_documents_requested', c.ref + ': ' + String(p.text).trim(), true);
+  return { ok: true, message: 'Sent to the author from ' + ethicsEmail_() + '.' };
+}
+function ecAuthorOf_(c) {
+  if (c.kind === 'proposal') { const a = find_('Users', 'id', c.applicant); return { to: a ? [a.email] : [], name: a ? a.given : '', link: portalUrl_('ethics/' + c.id) }; }
+  const s = sub_(c.subId), sm = submitter_(s); return { to: authorEmails_(s), name: sm ? sm.given : '', link: link_(s.id), sub: s };
+}
+function ecMailAuthor_(c, tpl, data, att) {
+  const a = ecAuthorOf_(c), j = c.journal ? safe_(() => journalRow_(c.journal)) : null;
+  mailTemplate_(tpl, a.to, Object.assign({ name: a.name, ref: c.ref, title: c.title, id: c.subId, link: a.link }, data), { journal: j && !j.error ? c.journal : '', attachments: att });
+}
+function ec_upload(p, u) {
+  const c = ecCase_(p.id), a = ecAccess_(c, u); need_(a === 'author' || (a === 'committee' && ethicsRoleOf_(u).office), 'Not allowed.');
+  need_(['approved', 'approved_conditions', 'not_required', 'not_approved', 'withdrawn'].indexOf(c.status) < 0, 'This case is closed.');
+  if (c.subId) { const s = sub_(c.subId); saveUpload_(s, s.version, 'ethics', p.name, p.mime, p.data, u.id); }
+  else update_('EthicsCases', 'id', c.id, { files: (Array.isArray(c.files) ? c.files : []).concat([ecStoreFile_({ name: p.name, mime: p.mime, data: p.data }, u.id)]), updated: now_() });
+  return { ok: true };
+}
+function ec_authorRespond(p, u) {
+  const c = ecCase_(p.id); need_(ecAccess_(c, u) === 'author', 'Not allowed.');
+  need_(c.status === 'awaiting_author', 'The committee has not asked you for anything at the moment.');
+  need_(String(p.note || '').trim().length >= 5, 'Write a short reply to the committee.');
+  update_('EthicsCases', 'id', c.id, { status: 'open', authorNote: String(p.note).trim().slice(0, 6000), updated: now_() });
+  ecAddComment_(c, { by: u.id, name: 'Author', text: 'Author replied: ' + String(p.note).trim().slice(0, 6000), fromAuthor: true });
+  mailTemplate_('ec_reply', ecRecipients_(c), { ref: c.ref, what: c.subId ? c.subId + ': ' + c.title : c.title, link: portalUrl_('ethics/' + c.id) });
+  if (c.subId) log_(c.subId, u.id, 'ethics_author_replied', c.ref, true);
+  return { ok: true, message: 'Sent to the Ethics Committee.' };
+}
+function ec_file(p, u) {
+  const c = ecCase_(p.id), a = ecAccess_(c, u); need_(a, 'Not allowed.');
+  const own = (Array.isArray(c.files) ? c.files : []).find(f => f.id === p.fileId);
+  let driveId = own ? own.driveId : '';
+  if (!driveId && c.subId) {
+    const f = find_('Files', 'id', p.fileId); need_(f && f.subId === c.subId, 'File not found.');
+    need_(f.kind === 'ethics' || (f.kind === 'manuscript' && (a === 'committee' || a === 'editor')), 'Not allowed.');
+    driveId = f.kind === 'manuscript' && /\.docx?$/i.test(f.name) ? toPdf_(f) : f.driveId;
+  }
+  need_(driveId, 'File not found.');
+  const file = DriveApp.getFileById(driveId), b = file.getBlob();
+  return { ok: true, name: file.getName(), mime: b.getContentType(), data: Utilities.base64Encode(b.getBytes()) };
+}
+function ec_letter(p, u) {
+  const c = ecCase_(p.id); need_(ecAccess_(c, u), 'Not allowed.'); need_(c.letterFileId, 'No decision letter yet.');
+  const f = DriveApp.getFileById(c.letterFileId);
+  return { ok: true, name: f.getName(), mime: 'application/pdf', data: Utilities.base64Encode(f.getBlob().getBytes()) };
+}
+function ec_withdraw(p, u) {
+  const c = ecCase_(p.id), r = ethicsRoleOf_(u); need_(r && (r.decide || isAdmin_(u)), 'Only the Chair, the Member Secretary or an admin can withdraw a case.');
+  need_(!EC_CLEAR[c.status] && c.status !== 'not_approved', 'This case is already closed.');
+  need_(String(p.reason || '').trim().length >= 10, 'Give the reason (for the record).');
+  update_('EthicsCases', 'id', c.id, { status: 'withdrawn', updated: now_() });
+  ecAddComment_(c, { by: u.id, name: nameOf_(u), text: 'Case withdrawn: ' + String(p.reason).trim() });
+  if (c.subId) log_(c.subId, u.id, 'ethics_withdrawn', c.ref + ': ' + String(p.reason).trim());
+  return { ok: true };
+}
+
+/** The decision: recorded by the Chair / Member Secretary (or the admin while neither is named), issued on letterhead. */
+function ec_decide(p, u) {
+  const c = ecCase_(p.id), r = ethicsRoleOf_(u);
+  need_(r && r.decide, 'Decisions are recorded by the Chair or the Member Secretary of the Ethics Committee' + (ethicsDeciders_().length ? '.' : ' (or by the admin until they are named).'));
+  need_(!ecConflicted_(c, u.id), 'You have a conflict of interest on this case. Another decider must record the decision.');
+  need_(EC_DECISIONS[p.decision], 'Choose a decision.');
+  need_(['open', 'awaiting_author'].indexOf(c.status) >= 0, 'This case is already decided.');
+  need_(String(p.note || '').trim().length >= 20, 'Write the committee\'s reasons (they are printed in the letter).');
+  if (p.decision === 'approved_conditions') need_(String(p.conditions || '').trim(), 'List the conditions.');
+  const proposal = c.kind === 'proposal';
+  let valid = '';
+  if (proposal && (p.decision === 'approved' || p.decision === 'approved_conditions')) { valid = String(p.validUntil || '').slice(0, 10) || addDays_(365); need_(valid > today_(), 'The approval must be valid until a future date.'); }
+  const status = p.decision === 'changes' ? 'awaiting_author' : p.decision;
+  const ref = nextRef_('EC');
+  const me = committeeMembers_('ethics').find(m => m.userId === u.id);
+  const decidedAs = me && me.role === 'chair' ? 'Chair' : me && me.role === 'secretary' ? 'Member Secretary' : 'Admin';
+  const html = ecLetterHtml_(c, { decision: p.decision, note: String(p.note).trim(), conditions: String(p.conditions || '').trim(), valid: valid, ref: ref, decider: u, decidedAs: decidedAs });
+  const subjectWord = proposal ? (status === 'approved' || status === 'approved_conditions' ? 'Ethics approval' : 'Ethics Committee decision') : (EC_CLEAR[status] ? 'Ethics clearance for publication' : 'Ethics Committee decision');
+  const pdf = htmlToPdf_(html, ref.replace(/\//g, '-') + ' ' + subjectWord + ' ' + (c.subId || '').replace(/[^\w-]/g, '') + '.pdf', subFolder_(ecFolder_(), 'Decision letters'));
+  registerDoc_({ ref: ref, type: 'ethics', journal: c.journal, to: (ecAuthorOf_(c).to || []).join(', '), subject: subjectWord + (c.subId ? ': ' + c.subId : ': ' + c.title) + ' (' + c.ref + ')', body: EC_DECIDED[p.decision], fileId: pdf.id, by: u.email });
+  update_('EthicsCases', 'id', c.id, { status: status, decision: p.decision, conditions: String(p.conditions || '').trim(), validUntil: valid, decidedBy: u.id, decidedAt: now_(), letterRef: ref, letterFileId: pdf.id, updated: now_() });
+  ecAddComment_(c, { by: u.id, name: nameOf_(u) + ' (' + decidedAs + ')', text: 'Decision: ' + EC_DECIDED[p.decision] + ' (' + ref + ').\n' + String(p.note).trim() });
+  const att = [{ name: pdf.name, b64: pdf.b64 }];
+  ecMailAuthor_(c, 'ec_decision', { decision: EC_DECIDED[p.decision], clear: !!EC_CLEAR[status], changes: status === 'awaiting_author', letterRef: ref, verify: verifyUrl_(ref) }, att);
+  if (c.subId) {
+    const s = sub_(c.subId), ed = s.editorId ? find_('Users', 'id', s.editorId) : null;
+    log_(s.id, u.id, 'ethics_decision', ref + ' · Ethics Committee: ' + EC_DECIDED[p.decision] + (EC_CLEAR[status] ? '. The editors may proceed.' : ''), true);
+    try { mailTemplate_('ec_editors_decision', (ed ? [ed.email] : []).concat(eicEmails_(s.journal)), { ref: ref, id: s.id, title: s.title, decision: EC_DECIDED[p.decision], clear: !!EC_CLEAR[status], link: link_(s.id) }, { journal: s.journal, attachments: att }); } catch (e) { console.error(e); }
+  }
+  return { ok: true, ref: ref, name: pdf.name, data: pdf.b64, message: 'Decision issued (' + ref + ') and emailed from ' + ethicsEmail_() + '.' };
+}
+function ecLetterHtml_(c, d) {
+  const proposal = c.kind === 'proposal', a = ecAuthorOf_(c), s = a.sub;
+  const clear = !!EC_CLEAR[d.decision === 'changes' ? 'awaiting_author' : d.decision];
+  const title = proposal ? (clear ? 'Ethics Approval' : 'Ethics Committee Decision') : (clear ? 'Ethics Clearance for Publication' : 'Ethics Committee Decision');
+  const who = proposal ? (() => { const x = find_('Users', 'id', c.applicant) || {}; return nameOf_(x) + (x.affiliation ? '\n' + x.affiliation : ''); })()
+    : (() => { const ca = corresponding_(s); return ((ca.given || '') + ' ' + (ca.family || '')).trim() + '\nCorresponding author, ' + s.id + '\n' + journalRow_(s.journal).name; })();
+  const row = (k, v) => v ? '<tr><td style="padding:5px 12px 5px 0;color:#5E6875;vertical-align:top;width:34%;font-family:Arial,sans-serif;font-size:11px">' + esc_(k) + '</td><td style="padding:5px 0;vertical-align:top">' + v + '</td></tr>' : '';
+  const facts = '<table cellspacing="0" cellpadding="0" style="width:100%;border-top:1px solid #E2E5E9;border-bottom:1px solid #E2E5E9;margin:6px 0 16px;font-size:12px">' +
+    row('Committee case', esc_(c.ref)) + row(proposal ? 'Study' : 'Manuscript', esc_(c.title) + (s ? ' (' + esc_(s.id) + ')' : '')) +
+    row('Decision', '<b>' + esc_(EC_DECIDED[d.decision]) + '</b>') + row('Date of decision', esc_(longDate_())) + (d.valid ? row('Valid until', '<b>' + esc_(longDate_(d.valid)) + '</b>') : '') +
+    row('Recorded by', esc_(nameOf_(d.decider)) + ', ' + esc_(d.decidedAs === 'Admin' ? 'for the Ethics Committee' : d.decidedAs + ', ACRI Research Ethics Committee')) + '</table>';
+  const intro = proposal
+    ? '<p>The ACRI Research Ethics Committee has considered your application for ethics review of the study named below.</p>'
+    : '<p>During peer review, the manuscript named below was referred to the ACRI Research Ethics Committee for an additional go-ahead on the ethics of the research. The Committee has considered the manuscript, its ethics statement and the documents provided.</p>';
+  const meaning = {
+    approved: proposal ? '<p>The Committee <b>approves</b> the study as described in the application. Any change to the participants, procedures, consent process or risks must be submitted to the Committee for approval before it is made. Report any adverse event or complaint to the Committee without delay.</p>' : '<p>The Committee is satisfied with the ethics of the research and gives its <b>go-ahead</b>. The editors may now complete their decision on the manuscript.</p>',
+    approved_conditions: '<p>The Committee <b>approves</b> ' + (proposal ? 'the study' : 'the manuscript for publication') + ', subject to the conditions below. ' + (proposal ? 'The approval applies only while these conditions are met.' : 'The editors will check that the conditions are met before publication.') + '</p>',
+    not_required: '<p>The Committee has determined that <b>ethics committee review is not required</b> for this ' + (proposal ? 'study' : 'research') + ', for the reasons below.</p>',
+    changes: '<p>Before the Committee can decide, it needs the <b>changes or documents</b> set out below. Please send them through the ACRI Journals portal. The ' + (proposal ? 'application' : 'manuscript') + ' remains with the Committee in the meantime.</p>',
+    not_approved: proposal ? '<p>The Committee is <b>not able to approve</b> the study, for the reasons below. The study must not begin on the basis of this application. You may submit a revised application.</p>' : '<p>The Committee is <b>not able to give its go-ahead</b>, for the reasons below. The editors have been informed.</p>',
+  }[d.decision];
+  const body = intro + facts + meaning + '<p style="margin:14px 0 4px"><b>Reasons of the Committee</b></p>' + letterBody_(d.note) +
+    (d.conditions ? '<p style="margin:14px 0 4px"><b>Conditions</b></p>' + letterBody_(d.conditions) : '') +
+    '<p style="margin-top:14px;font-size:11.5px;color:#2F3742">This decision concerns research ethics only. ' + (proposal ? 'It is not a decision to publish. ' : 'Decisions on publication remain with the editors. ') +
+    'The Committee reviews minimal-risk research in the social sciences, management and education. It does not review clinical trials or biomedical and health research involving human participants, which in India need an ethics committee registered under the New Drugs and Clinical Trials Rules, 2019. See the Ethics Committee Policy at ' + esc_(siteUrl_().replace(/^https?:\/\//, '')) + '/policies/ethics-committee/.</p>';
+  // Signatures: the Chair or Member Secretary who recorded it (with their own signature), and the Controller of Journals.
+  // When the admin records it (no Chair named yet), the Controller of Journals and the President of ACRI sign.
+  const me = d.decidedAs !== 'Admin' ? (() => { const x = find_('Users', 'id', d.decider.id) || {}; return { name: nameOf_(x) + (x.degrees ? ', ' + x.degrees : ''), designation: d.decidedAs + ', ACRI Research Ethics Committee', org: x.affiliation || '', fileId: x.signatureFileId || '' }; })() : null;
+  const sigs = me ? [me, officeSignatory_('controller')] : officeSigs_();
+  return letterheadHtml_({ committee: 'ethics', ref: d.ref, date: today_(), to: who, subject: (proposal ? 'Study: ' : 'Manuscript: ') + c.title, docTitle: title, bodyHtml: body, sigs: sigs.filter(Boolean), sigLead: 'For the ACRI Research Ethics Committee' });
+}
+
+// ------------------------------------------------------------ growth dashboard (Strategist and office)
+function growth_stats(p, u) {
+  need_(isGrowth_(u), 'Not allowed.');
+  const subs = all_('Submissions').filter(s => s.status !== 'draft'), months = [];
+  for (let i = 11; i >= 0; i--) { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - i); months.push(Utilities.formatDate(d, 'Asia/Kolkata', 'yyyy-MM')); }
+  const journals = all_('Journals').filter(r => String(r.active) !== 'false').map(r => {
+    const js = subs.filter(s => s.journal === r.slug), dec = js.filter(s => s.decision);
+    const acc = dec.filter(s => s.decision === 'accept').length;
+    const days = js.filter(s => s.submittedAt && s.decisionAt).map(s => (new Date(s.decisionAt) - new Date(s.submittedAt)) / 864e5).sort((a, b) => a - b);
+    const j = r.json || {};
+    return { slug: r.slug, code: r.code, name: r.name, hosted: !!j.partner, jsamStatus: j.jsamStatus || 'good', submissions: js.length, published: js.filter(s => s.status === 'published').length, decided: dec.length, acceptRate: dec.length ? Math.round(100 * acc / dec.length) : null,
+      medianDays: days.length ? Math.round(days[Math.floor(days.length / 2)]) : null, board: activeAppointments_(r.slug).filter(a => BOARD_ROLES.indexOf(a.role) >= 0).length, issn: j.issnOnline || '',
+      perMonth: months.map(m => js.filter(s => String(s.submittedAt || s.created).slice(0, 7) === m).length) };
+  });
+  const contacts = all_('Contacts');
+  return { ok: true, months: months, journals: journals, totals: { submissions: subs.length, published: subs.filter(s => s.status === 'published').length, authors: Object.keys(subs.reduce((m, s) => (m[s.submitterId] = 1, m), {})).length, reviewers: all_('Users').filter(x => String(x.reviewer) === 'true').length,
+    subscribers: contacts.filter(c => c.status === 'subscribed').length, partners: all_('Partners').filter(x => x.status === 'approved').length, hostApps: all_('HostApps').length, hostAppsOpen: all_('HostApps').filter(a => ['new', 'reviewing'].indexOf(a.status) >= 0).length } };
+}
+
+// ------------------------------------------------------------ Ethics Committee emails (from ethics@)
+Object.assign(TEMPLATES, {
+  ec_new: d => [`[Ethics Committee] New case ${d.ref}`, `<p>A new case is with the ACRI Research Ethics Committee.</p><p><b>${esc_(d.what)}</b><br><span style="color:#5E6875">${d.kind === 'proposal' ? 'Application for approval of a study' : 'Manuscript referred by ' + esc_(d.raised)}</span></p>${quote_(d.reason)}<p>Please read the case and give your comments and recommendation in the portal. If you have a conflict of interest (you know the authors, or you are involved in the work), do not take part and tell the committee.</p>${btn_(d.link, 'Open the case')}<p style="color:#5E6875;font-size:13px">You receive this because you are a member of the Ethics Committee, as a confirmed member of the editorial board of an ACRI journal. The admin can switch these emails off for you.</p>`],
+  ec_editors: d => [`[${d.ref}] ${d.id} referred to the Ethics Committee`, `<p>Manuscript <b>${d.id}</b> (${esc_(d.title)}) has been referred to the ACRI Research Ethics Committee for an additional go-ahead.</p><p>Peer review can continue, and you can still ask for revisions or reject. The manuscript <b>cannot be accepted</b> until the committee gives its go-ahead. You will be told when it decides.</p>${btn_(d.link, 'Open manuscript', d.accent)}`],
+  ec_docs: d => [`Ethics Committee: information needed for ${d.id || d.title}`, `<p>Dear ${esc_(d.name || 'Author')},</p><p>The ACRI Research Ethics Committee is reviewing the ethics of ${d.id ? 'the research in your manuscript <b>' + esc_(d.title) + '</b> (' + d.id + ')' : 'your study <b>' + esc_(d.title) + '</b>'}. It needs the following from you:</p>${quote_(d.text)}<p>Please upload the documents and reply in the portal. Peer review of your manuscript continues in the meantime.</p>${btn_(d.link, 'Open in the portal', d.accent)}<p style="color:#5E6875;font-size:13px">Committee case ${esc_(d.ref)}. Reply to this email if you have a question.</p>`],
+  ec_reply: d => [`[Ethics Committee] Author replied: ${d.ref}`, `<p>The author has replied in case <b>${esc_(d.ref)}</b> (${esc_(d.what)}).</p>${btn_(d.link, 'Open the case')}`],
+  ec_received: d => [`Ethics Committee application received: ${d.ref}`, `<p>Dear ${esc_(d.name)},</p><p>Thank you. The ACRI Research Ethics Committee has received your application for <b>${esc_(d.title)}</b> (reference ${esc_(d.ref)}). Please do not begin the study until you have the committee's written approval.</p>${btn_(d.link, 'Follow your application')}`],
+  ec_decision: d => [`Ethics Committee decision: ${d.id || d.title}`, `<p>Dear ${esc_(d.name || 'Author')},</p><p>The ACRI Research Ethics Committee has decided on ${d.id ? 'the manuscript <b>' + esc_(d.title) + '</b> (' + d.id + ')' : 'your study <b>' + esc_(d.title) + '</b>'}:</p><p style="font-size:17px"><b>${esc_(d.decision)}</b></p><p>The signed decision letter is attached (reference <b>${esc_(d.letterRef)}</b>). Anyone can check that it is genuine at <a href="${d.verify}">${esc_(d.verify.replace(/^https?:\/\//, ''))}</a>.</p>${d.changes ? '<p>Please send what the committee asks for through the portal.</p>' : ''}${btn_(d.link, 'Open in the portal', d.accent)}`],
+  ec_editors_decision: d => [`[${d.ref}] Ethics Committee decision on ${d.id}`, `<p>The ACRI Research Ethics Committee has decided on <b>${d.id}</b> (${esc_(d.title)}): <b>${esc_(d.decision)}</b>.</p><p>${d.clear ? 'You may now proceed with your editorial decision.' : 'The manuscript still cannot be accepted.'} The letter is attached.</p>${btn_(d.link, 'Open manuscript', d.accent)}`],
+});
+
+// ===== 22_Jsam.gs =====
+/** JSAM · Journal Standards, Admissions and Monitoring Committee.
+ *
+ *  - Its own portal at /jsam/ with its own sign-in. A JSAM session works only inside JSAM, and the normal portal
+ *    session cannot take JSAM actions. The admin opens JSAM from Admin → JSAM, which asks them to sign in again.
+ *  - Members are drawn automatically from the confirmed editorial boards of ACRI's own journals. They are private:
+ *    never shown on the website or to journals. They see cases (except cases about a journal they serve on),
+ *    comment and give recommendations. The JSAM Administrator chooses who gets new-case emails.
+ *  - Only ONE person takes JSAM actions: the JSAM Administrator (the main ACRI Journals admin, set in
+ *    Settings → Committees → JSAM_ADMIN_EMAIL; by default the first address in ADMIN_EMAILS).
+ *  - Admission: every new journal (hosted or ACRI's own) needs a JSAM admission decision before it can be created.
+ *  - Monitoring: Notice of Concern → Under review → Submissions paused → Suspended → Delisted, and Reinstated.
+ *    Published articles are never removed by any JSAM action.
+ *  - Every action gets a reference (ACRIJ/2026/JSAM/001), a PDF on the JSAM letterhead signed by the Controller of
+ *    Journals and the President of ACRI, an email from jsam@ to the journal, and a line in the JSAM log, which
+ *    AES never edits or deletes. */
+
+const JSAM_LEVELS = {
+  good: { label: 'In good standing', public: false },
+  notice: { label: 'Notice of concern issued', public: false },
+  under_review: { label: 'Under review by JSAM', public: true, banner: 'is under review by JSAM, the ACRI Journals standards committee. It continues to publish while the review takes place.' },
+  paused: { label: 'New submissions paused', public: true, banner: 'is not accepting new submissions at present, following a decision of JSAM, the ACRI Journals standards committee. Articles already published remain available.' },
+  suspended: { label: 'Suspended', public: true, banner: 'is suspended by JSAM, the ACRI Journals standards committee. It is not accepting submissions or publishing new articles. Articles already published remain available.' },
+  delisted: { label: 'Delisted', public: true, banner: 'is no longer part of ACRI Journals, following a decision of JSAM, the ACRI Journals standards committee. Articles already published remain available at their addresses, with their DOIs.' },
+};
+/** action → [label, letter title, new journal status (or null), case kinds it applies to] */
+const JSAM_ACTIONS = {
+  admit: ['Admit the journal', 'Admission Decision', null, 'admission'],
+  admit_conditions: ['Admit with conditions', 'Admission Decision', null, 'admission'],
+  decline: ['Decline admission', 'Admission Decision', null, 'admission'],
+  notice: ['Issue a Notice of Concern', 'Notice of Concern', 'notice', 'monitoring'],
+  under_review: ['Place under review', 'Notice of Review', 'under_review', 'monitoring'],
+  paused: ['Pause new submissions', 'Order to Pause Submissions', 'paused', 'monitoring'],
+  suspended: ['Suspend the journal', 'Suspension Order', 'suspended', 'monitoring'],
+  reinstate: ['Reinstate (good standing)', 'Reinstatement', 'good', 'monitoring'],
+  delisted: ['Delist from ACRI Journals', 'Delisting Decision', 'delisted', 'monitoring'],
+  close: ['Close the case, no further action', 'Closure of Case', null, 'any'],
+};
+const JSAM_REC = { no_action: 'No action', notice: 'Notice of concern', under_review: 'Review', paused: 'Pause submissions', suspended: 'Suspend', delisted: 'Delist', reinstate: 'Reinstate', admit: 'Admit', admit_conditions: 'Admit with conditions', decline: 'Decline' };
+
+function jsamAdminEmail_() {
+  const set = normEmail_(prop_('JSAM_ADMIN_EMAIL', ''));
+  if (set) return set;
+  return prop_('ADMIN_EMAILS', '').split(',').map(normEmail_).filter(Boolean)[0] || '';
+}
+function isJsamAdmin_(u) { return isAdmin_(u) && normEmail_(u.email) === jsamAdminEmail_(); }
+/** 'admin' (the JSAM Administrator), 'member', or null. */
+function jsamRoleOf_(u) {
+  if (isJsamAdmin_(u)) return 'admin';
+  return committeeMembers_('jsam').some(m => m.userId === u.id) ? 'member' : null;
+}
+function needJsam_(u, admin) {
+  need_(u._scope === 'jsam', 'Sign in on the JSAM page (' + siteUrl_().replace(/^https?:\/\//, '') + '/jsam/) to use JSAM.');
+  const r = jsamRoleOf_(u); need_(r, 'You are not part of JSAM.');
+  if (admin) need_(r === 'admin', 'Only the JSAM Administrator can take JSAM actions.');
+  return r;
+}
+function jsCase_(id) { const c = find_('JsamCases', 'id', id); need_(c, 'JSAM case not found.'); return c; }
+/** Members who serve on the journal concerned do not see that journal's case. */
+function jsamConflicted_(c, uid) { return !!(c.journal && activeAppointments_(c.journal).some(a => a.userId === uid)); }
+function jsamRecipients_(c) {
+  const out = committeeMembers_('jsam').filter(m => m.emailOn && !jsamConflicted_(c, m.userId)).map(m => m.email);
+  out.push(jsamEmail_(), jsamAdminEmail_());
+  return out.filter((e, i, a) => e && a.indexOf(e) === i);
+}
+function jsamStatusOf_(slug) { try { return journalRow_(slug).jsamStatus || 'good'; } catch (e) { return 'good'; } }
+/** Used by the workflow: is this journal taking new submissions / allowed to publish? */
+function jsamGate_(slug, what) {
+  const st = jsamStatusOf_(slug), j = journalRow_(slug);
+  if (what === 'submit' && ['paused', 'suspended', 'delisted'].indexOf(st) >= 0) throw new Error(j.name + ' is not accepting new submissions at present (JSAM: ' + JSAM_LEVELS[st].label + ').');
+  if (what === 'publish' && ['suspended', 'delisted'].indexOf(st) >= 0) throw new Error(j.name + ' cannot publish new articles while it is ' + JSAM_LEVELS[st].label.toLowerCase() + ' by JSAM.');
+}
+
+// ------------------------------------------------------------ opening cases
+function jsamNewCase_(o) {
+  const c = insert_('JsamCases', { id: uid_('JC'), ref: nextRef_('JSC'), kind: o.kind, journal: o.journal || '', appId: o.appId || '', title: String(o.title || '').slice(0, 300), status: 'open', summary: String(o.summary || '').slice(0, 6000), openedBy: o.by || 'system', created: now_(), updated: now_(), votes: {}, comments: [], responses: [], outcome: '', closedAt: '', usedFor: '' });
+  try { mailTemplate_('jsam_new', jsamRecipients_(c), { ref: c.ref, kind: c.kind === 'admission' ? 'Admission' : 'Monitoring', title: c.title, link: jsamUrl_('case/' + c.id) }); } catch (e) { console.error(e); }
+  return c;
+}
+/** Called when an institution applies on /start-a-journal/. */
+function jsamOpenAdmission_(app) {
+  if (where_('JsamCases', c => c.appId === app.id).length) return;
+  jsamNewCase_({ kind: 'admission', appId: app.id, title: app.journalName + (app.acronym ? ' (' + app.acronym + ')' : '') + ' · ' + app.institution, summary: 'Application to host a journal on ACRI Journals.\n\nInstitution: ' + app.institution + ' (' + app.instType + ')\nProposed journal: ' + app.journalName + '\nFrequency: ' + (app.frequency || '–') + '\n\nAims and scope:\n' + app.scope, by: 'system' });
+}
+function jsam_open(p, u) {
+  needJsam_(u, true);
+  need_(['admission', 'monitoring'].indexOf(p.kind) >= 0, 'Choose the kind of case.');
+  need_(String(p.title || '').trim().length >= 5, 'Give the case a title.');
+  need_(String(p.summary || '').trim().length >= 20, 'Describe the case (what is proposed, or what the concern is).');
+  if (p.kind === 'monitoring') { need_(p.journal && find_('Journals', 'slug', p.journal), 'Choose the journal.'); }
+  if (p.appId) need_(find_('HostApps', 'id', p.appId), 'Application not found.');
+  const c = jsamNewCase_({ kind: p.kind, journal: p.kind === 'monitoring' ? p.journal : '', appId: p.appId || '', title: String(p.title).trim(), summary: String(p.summary).trim(), by: u.email });
+  jsamLog_(c, 'opened', 'Case opened: ' + c.title, u, '', '');
+  return { ok: true, id: c.id, ref: c.ref };
+}
+
+// ------------------------------------------------------------ the log (append-only)
+function jsamLog_(c, action, reason, u, prev, next, fileId, notified) {
+  const ref = c.ref;
+  insert_('JsamLog', { ref: ref, ts: now_(), caseId: c.id, journal: c.journal || '', action: action, reason: String(reason || '').slice(0, 6000), by: u ? u.id : 'system', byEmail: u ? u.email : 'system', prevStatus: prev || '', newStatus: next || '', letterFileId: fileId || '', notified: notified || '' });
+  return ref;
+}
+
+// ------------------------------------------------------------ reading
+function jsamCaseView_(c, role, u) {
+  const users = {}; all_('Users').forEach(x => users[x.id] = x);
+  const j = c.journal ? safe_(() => journalRow_(c.journal)) : null, app = c.appId ? find_('HostApps', 'id', c.appId) : null;
+  if (app) delete app._row;
+  return { id: c.id, ref: c.ref, kind: c.kind, journal: c.journal, journalName: j && !j.error ? j.name : '', journalCode: j && !j.error ? j.code : '', journalStatus: c.journal ? jsamStatusOf_(c.journal) : '', title: c.title, status: c.status, summary: c.summary, created: c.created, updated: c.updated, outcome: c.outcome, closedAt: c.closedAt, usedFor: c.usedFor,
+    comments: (Array.isArray(c.comments) ? c.comments : []), votes: c.votes || {}, myVote: (c.votes || {})[u.id] || null, responses: (Array.isArray(c.responses) ? c.responses : []), app: app,
+    log: where_('JsamLog', l => l.caseId === c.id).map(l => ({ ref: l.ref, ts: l.ts, action: l.action, reason: l.reason, by: users[l.by] ? nameOf_(users[l.by]) : l.byEmail, prev: l.prevStatus, next: l.newStatus, hasLetter: !!l.letterFileId })),
+    canAct: role === 'admin', actions: Object.keys(JSAM_ACTIONS).filter(k => JSAM_ACTIONS[k][3] === 'any' || JSAM_ACTIONS[k][3] === c.kind).map(k => ({ k: k, label: JSAM_ACTIONS[k][0] })) };
+}
+function jsam_dash(p, u) {
+  const role = needJsam_(u);
+  const cases = all_('JsamCases').filter(c => role === 'admin' || !jsamConflicted_(c, u.id)).map(c => { const j = c.journal ? safe_(() => journalRow_(c.journal)) : null; return { id: c.id, ref: c.ref, kind: c.kind, journal: c.journal, code: j && !j.error ? j.code : '', title: c.title, status: c.status, created: c.created, updated: c.updated, votes: Object.keys(c.votes || {}).length, myVote: !!(c.votes || {})[u.id] }; }).reverse();
+  const journals = all_('Journals').map(r => { const j = r.json || {}; return { slug: r.slug, code: r.code, name: r.name, hosted: !!j.partner, active: String(r.active) !== 'false', status: j.jsamStatus || 'good', since: j.jsamSince || '', partnerStatus: j.partnerStatus || '' }; });
+  const out = { ok: true, role: role, me: { name: nameOf_(u), email: u.email }, cases: cases, journals: role === 'admin' ? journals : journals.filter(j => !activeAppointments_(j.slug).some(a => a.userId === u.id)), levels: JSAM_LEVELS, actions: JSAM_ACTIONS, recs: JSAM_REC, admin: jsamAdminEmail_(), email: jsamEmail_() };
+  if (role === 'admin') out.apps = all_('HostApps').filter(a => !where_('JsamCases', c => c.appId === a.id).length && ['new', 'reviewing'].indexOf(a.status) >= 0).map(a => ({ id: a.id, journalName: a.journalName, institution: a.institution, created: a.created }));
+  return out;
+}
+function jsam_get(p, u) {
+  const role = needJsam_(u), c = jsCase_(p.id);
+  need_(role === 'admin' || !jsamConflicted_(c, u.id), 'You serve on this journal, so this case is not shown to you.');
+  return { ok: true, c: jsamCaseView_(c, role, u), recs: JSAM_REC, levels: JSAM_LEVELS };
+}
+function jsam_comment(p, u) {
+  const role = needJsam_(u), c = jsCase_(p.id);
+  need_(role === 'admin' || !jsamConflicted_(c, u.id), 'Not allowed.');
+  need_(c.status === 'open', 'This case is closed.');
+  need_(String(p.text || '').trim() || p.vote, 'Write a comment or choose a recommendation.');
+  if (p.vote) { need_(JSAM_REC[p.vote], 'Unknown recommendation.'); const v = Object.assign({}, c.votes || {}); v[u.id] = { rec: p.vote, name: nameOf_(u), ts: now_() }; update_('JsamCases', 'id', c.id, { votes: v, updated: now_() }); }
+  if (String(p.text || '').trim()) update_('JsamCases', 'id', c.id, { comments: (Array.isArray(c.comments) ? c.comments : []).concat([{ ts: now_(), by: u.id, name: nameOf_(u), text: String(p.text).trim().slice(0, 6000), vote: p.vote || '' }]), updated: now_() });
+  return { ok: true };
+}
+function jsam_file(p, u) {
+  const role = needJsam_(u), l = all_('JsamLog').find(x => x.ref === p.ref); need_(l && l.letterFileId, 'No letter for this entry.');
+  need_(role === 'admin' || !(l.journal && activeAppointments_(l.journal).some(a => a.userId === u.id)), 'Not allowed.');
+  const f = DriveApp.getFileById(l.letterFileId);
+  return { ok: true, name: f.getName(), mime: 'application/pdf', data: Utilities.base64Encode(f.getBlob().getBytes()) };
+}
+function jsam_members(p, u) { needJsam_(u, true); return { ok: true, items: committeeList_('jsam', true) }; }
+function jsam_setMember(p, u) { needJsam_(u, true); if (p.role) p.role = 'member'; return setCommitteeMember_('jsam', p); }
+
+// ------------------------------------------------------------ actions (JSAM Administrator only)
+function jsam_act(p, u) {
+  needJsam_(u, true);
+  const c = jsCase_(p.id), A = JSAM_ACTIONS[p.decision];
+  need_(A, 'Choose an action.'); need_(A[3] === 'any' || A[3] === c.kind, 'This action does not apply to this kind of case.');
+  need_(c.status === 'open', 'This case is closed. Open a new case to take further action.');
+  const reason = String(p.reason || '').trim(); need_(reason.length >= 20, 'Write the reasons for this decision. They are printed in the letter to the journal.');
+  if (p.decision === 'admit_conditions') need_(String(p.conditions || '').trim(), 'List the conditions of admission.');
+  const days = Math.min(Math.max(Number(p.days) || 30, 7), 90);
+  const prev = c.journal ? jsamStatusOf_(c.journal) : '';
+  // A Notice of Concern never lowers a stricter status (for example, a suspended journal stays suspended).
+  const next = p.decision === 'notice' ? (prev === 'good' ? 'notice' : null) : A[2];
+  if (next && c.journal && p.decision !== 'notice') need_(next !== prev, 'The journal already has this status.');
+  // Recipients and letter
+  const to = jsamAddressees_(c);
+  const ref = nextRef_('JSAM');
+  const html = jsamLetterHtml_(c, p.decision, { reason: reason, conditions: String(p.conditions || '').trim(), days: days, ref: ref, to: to.letterTo, prev: prev });
+  const pdf = htmlToPdf_(html, ref.replace(/\//g, '-') + ' ' + A[1] + ' ' + (c.journal || c.ref.replace(/\//g, '-')) + '.pdf', subFolder_(subFolder_(rootFolder_(), 'JSAM'), 'Decisions'));
+  registerDoc_({ ref: ref, type: 'jsam', journal: c.journal, to: to.emails.join(', '), subject: A[1] + ': ' + (to.journalName || c.title), body: A[0], fileId: pdf.id, by: u.email });
+  // Effects
+  if (next && c.journal) jsamSetStatus_(c.journal, next, ref);
+  const closes = ['admit', 'admit_conditions', 'decline', 'reinstate', 'delisted', 'close'].indexOf(p.decision) >= 0;
+  const patch = { updated: now_() };
+  if (p.decision === 'admit' || p.decision === 'admit_conditions') { patch.status = 'admitted'; patch.outcome = A[0] + (p.conditions ? ': ' + String(p.conditions).trim() : ''); patch.closedAt = now_(); }
+  else if (p.decision === 'decline') { patch.status = 'declined'; patch.outcome = A[0]; patch.closedAt = now_(); }
+  else if (closes) { patch.status = 'closed'; patch.outcome = A[0]; patch.closedAt = now_(); }
+  else patch.outcome = A[0];
+  update_('JsamCases', 'id', c.id, patch);
+  if (c.appId && (p.decision === 'admit' || p.decision === 'admit_conditions')) update_('HostApps', 'id', c.appId, { status: 'reviewing', decidedBy: u.email, decidedAt: now_(), decisionNote: 'Admitted by JSAM (' + ref + ')' });
+  if (c.appId && p.decision === 'decline') update_('HostApps', 'id', c.appId, { status: 'declined', decidedBy: u.email, decidedAt: now_(), decisionNote: 'Declined by JSAM (' + ref + ')' });
+  jsamLog_Insert_(ref, c, p.decision, reason, u, prev, next || '', pdf.id, to.emails.join(', '));
+  // Email from jsam@ with the letter attached.
+  if (to.emails.length && p.notify !== false) mailTemplate_('jsam_action', to.emails, { name: to.name, ref: ref, title: A[1], journal: to.journalName || c.title, action: A[0], respond: !closes || p.decision === 'decline', link: c.journal ? portalUrl_('jsam-notice') : '', verify: verifyUrl_(ref), days: days, kind: c.kind }, { attachments: [{ name: pdf.name, b64: pdf.b64 }], cc: c.journal ? officeEmails_(c.journal) : [] });
+  return { ok: true, ref: ref, name: pdf.name, data: pdf.b64, message: A[0] + ' recorded (' + ref + ')' + (to.emails.length ? ' and sent to ' + to.emails.join(', ') : '') + '.' };
+}
+function jsamLog_Insert_(ref, c, action, reason, u, prev, next, fileId, notified) {
+  insert_('JsamLog', { ref: ref, ts: now_(), caseId: c.id, journal: c.journal || '', action: action, reason: String(reason || '').slice(0, 6000), by: u.id, byEmail: u.email, prevStatus: prev || '', newStatus: next || '', letterFileId: fileId || '', notified: notified || '' });
+}
+/** Who receives JSAM decisions: for an admission, the applicant; for a journal, its EICs and Journal Admins. */
+function jsamAddressees_(c) {
+  if (c.kind === 'admission') {
+    const a = c.appId ? find_('HostApps', 'id', c.appId) : null;
+    if (!a) return { emails: [], name: '', journalName: c.title, letterTo: 'The proposers\n' + c.title };
+    return { emails: [a.contactEmail, a.eicEmail, a.adminEmail].filter(Boolean).filter((e, i, l) => l.indexOf(e) === i), name: a.contactName, journalName: a.journalName, letterTo: a.contactName + (a.contactRole ? ', ' + a.contactRole : '') + '\n' + a.institution + (a.city ? ', ' + a.city : '') };
+  }
+  const j = journalRow_(c.journal), leads = activeAppointments_(c.journal).filter(a => a.role === 'eic' || a.role === 'jadmin'), users = {}; all_('Users').forEach(x => users[x.id] = x);
+  const emails = leads.map(a => (users[a.userId] || {}).email).filter(Boolean);
+  if (!emails.length && j.eicEmail) emails.push(j.eicEmail);
+  if (!emails.length) officeEmails_(c.journal).forEach(e => emails.push(e)); // no EIC or Journal Admin yet: the journal office
+  const names = leads.filter(a => a.role === 'eic').map(a => nameOf_(users[a.userId] || {})).filter(String);
+  return { emails: emails.filter((e, i, l) => l.indexOf(e) === i), name: names[0] || 'Editor', journalName: j.name, letterTo: (names.length ? names.join(', ') + '\nEditor' + (names.length > 1 ? 's' : '') + '-in-Chief' : 'The Editor-in-Chief') + '\n' + j.name + (j.partner && j.publisher ? '\n' + j.publisher.name : '') };
+}
+/** Write the journal's JSAM status into the sheet and journal.json, so the website shows the notice. */
+function jsamSetStatus_(slug, status, ref) {
+  const r = find_('Journals', 'slug', slug); need_(r, 'Journal not found.');
+  const json = Object.assign({}, r.json || {}, { jsamStatus: status, jsamSince: today_(), jsamRef: ref });
+  if (status === 'good') { delete json.jsamSince; delete json.jsamRef; }
+  update_('Journals', 'slug', slug, { json: json, updated: now_() });
+  CacheService.getScriptCache().remove('J:' + slug);
+  if (prop_('GITHUB_TOKEN')) ghCommit_([{ path: 'content/journals/' + slug + '/journal.json', text: JSON.stringify(Object.assign(json, { board: boardFor_(slug, json.boardExtra) }), null, 2) }], 'JSAM ' + ref + ': ' + r.code + ' → ' + status);
+}
+/** A new journal can be created only with an admitted JSAM admission case (by application, or by case id). */
+function jsamAdmissionCheck_(p, j, u) {
+  const c = p.jsamCase ? find_('JsamCases', 'id', p.jsamCase) : p.appId ? where_('JsamCases', x => x.appId === p.appId && x.kind === 'admission').pop() : null;
+  need_(c && c.kind === 'admission' && c.status === 'admitted', 'A new journal needs JSAM admission first. Ask the JSAM Administrator to open an admission case in JSAM (/jsam/) and admit the journal, then choose that case here.');
+  need_(!c.usedFor || c.usedFor === j.slug, 'This JSAM admission (' + c.ref + ') was already used for /journals/' + c.usedFor + '/.');
+  update_('JsamCases', 'id', c.id, { usedFor: j.slug, updated: now_() });
+}
+/** Admitted cases not yet used, for the "Add a new journal" forms (office). */
+function jsamAdmittedFree_() { return where_('JsamCases', c => c.kind === 'admission' && c.status === 'admitted' && !c.usedFor).map(c => ({ id: c.id, ref: c.ref, title: c.title, appId: c.appId })); }
+
+function jsamLetterHtml_(c, action, d) {
+  const A = JSAM_ACTIONS[action], j = c.journal ? journalRow_(c.journal) : null, name = j ? j.name : c.title;
+  const P = (t) => '<p>' + t + '</p>';
+  const intro = c.kind === 'admission'
+    ? P('JSAM, the Journal Standards, Admissions and Monitoring Committee of ACRI Journals, has considered the proposal named below to start a journal on ACRI Journals.')
+    : P('JSAM, the Journal Standards, Admissions and Monitoring Committee of ACRI Journals, keeps every journal in the network under review against the ACRI Journals policies, the COPE Core Practices and the Principles of Transparency and Best Practice in Scholarly Publishing. This letter records a decision about <b>' + esc_(name) + '</b>.');
+  const what = {
+    admit: P('JSAM <b>admits</b> the journal to ACRI Journals. The ACRI Journals office will now create the journal and invite its Journal Admin and Editor-in-Chief to set it up. The journal must meet the Journal Hosting Policy at all times.'),
+    admit_conditions: P('JSAM <b>admits</b> the journal to ACRI Journals, subject to the conditions below. The journal will be created now; it may go live only when the conditions are met.'),
+    decline: P('JSAM is <b>not able to admit</b> the journal at this time, for the reasons below. You are welcome to apply again once these points are addressed.'),
+    notice: P('JSAM issues this <b>Notice of Concern</b>. It is not public. Please reply within <b>' + d.days + ' days</b> through the ACRI Journals portal (Journal admin → JSAM notices), explaining how the concerns below will be addressed. If they are not addressed, JSAM may take further action.'),
+    under_review: P('JSAM has placed the journal <b>under review</b>. A notice to this effect is shown on the journal\'s website. The journal continues to accept submissions and publish while the review takes place. Please reply within <b>' + d.days + ' days</b> through the portal.'),
+    paused: P('JSAM has <b>paused new submissions</b> to the journal, with effect from today. Manuscripts already under review may continue. A notice is shown on the journal\'s website. The pause will be lifted when JSAM is satisfied that the concerns below are resolved.'),
+    suspended: P('JSAM has <b>suspended</b> the journal, with effect from today. While it is suspended, the journal accepts no submissions and publishes no new articles. A notice is shown on the journal\'s website. <b>Articles already published remain online at their addresses, with their DOIs.</b> You may reply or appeal through the portal.'),
+    reinstate: P('JSAM <b>reinstates</b> the journal to good standing, with effect from today' + (d.prev && d.prev !== 'good' ? ' (previous status: ' + esc_(JSAM_LEVELS[d.prev].label.toLowerCase()) + ')' : '') + '. Any notice on the journal\'s website is removed.'),
+    delisted: P('JSAM has decided to <b>delist</b> the journal from ACRI Journals. It no longer appears in the network\'s listings and accepts no submissions. <b>Articles already published remain online permanently at their addresses, with their DOIs</b>, as part of the scholarly record. Under the Hosted Journal Terms, the publishing institution keeps its journal title and ISSN and will receive an export of its records.'),
+    close: P('JSAM has <b>closed</b> this case with no further action.'),
+  }[action];
+  const facts = '<table cellspacing="0" cellpadding="0" style="width:100%;border-top:1px solid #E2E5E9;border-bottom:1px solid #E2E5E9;margin:6px 0 16px;font-size:12px">' +
+    [['JSAM case', c.ref], ['Journal', name + (j ? ' (' + j.code + ')' : '')], ['Decision', A[0]], ['Effective', longDate_()]].map(([k, v]) => '<tr><td style="padding:5px 12px 5px 0;color:#5E6875;width:30%;font-family:Arial,sans-serif;font-size:11px">' + esc_(k) + '</td><td style="padding:5px 0"><b>' + esc_(v) + '</b></td></tr>').join('') + '</table>';
+  const body = intro + facts + what + '<p style="margin:14px 0 4px"><b>Reasons</b></p>' + letterBody_(d.reason) + (d.conditions ? '<p style="margin:14px 0 4px"><b>Conditions</b></p>' + letterBody_(d.conditions) : '') +
+    '<p style="margin-top:14px;font-size:11.5px;color:#2F3742">This decision is made under the JSAM Policy (' + esc_(siteUrl_().replace(/^https?:\/\//, '')) + '/policies/jsam/). ' + (action === 'close' || action === 'admit' ? '' : 'You may reply to it, or appeal it, within 30 days by writing to ' + esc_(jsamEmail_()) + ' or through the ACRI Journals portal. ') + 'Decisions of JSAM never affect editorial decisions on individual manuscripts.</p>';
+  return letterheadHtml_({ committee: 'jsam', ref: d.ref, date: today_(), to: d.to, subject: A[1] + ': ' + name, docTitle: A[1], bodyHtml: body, sigs: officeSigs_(), sigLead: 'For JSAM, ACRI Journals' });
+}
+
+// ------------------------------------------------------------ the journal's side (portal session)
+/** The EIC or Journal Admin sees the JSAM notices about their journal and can reply or appeal. */
+function jsam_notices(p, u) {
+  const mine = all_('Journals').map(r => r.slug).filter(s => isLead_(u, s));
+  need_(mine.length, 'Not allowed.');
+  const items = all_('JsamCases').filter(c => c.kind === 'monitoring' && mine.indexOf(c.journal) >= 0).map(c => {
+    const entries = where_('JsamLog', l => l.caseId === c.id && l.letterFileId).map(l => ({ ref: l.ref, ts: l.ts, action: (JSAM_ACTIONS[l.action] || [l.action])[1] || l.action }));
+    return { id: c.id, ref: c.ref, journal: c.journal, code: journalRow_(c.journal).code, status: c.status, journalStatus: (JSAM_LEVELS[jsamStatusOf_(c.journal)] || {}).label, letters: entries, responses: (Array.isArray(c.responses) ? c.responses : []).filter(r => r.by === u.id || isLead_(u, c.journal)) };
+  }).filter(x => x.letters.length);
+  return { ok: true, items: items, email: jsamEmail_() };
+}
+function jsam_journalRespond(p, u) {
+  const c = jsCase_(p.id); need_(c.kind === 'monitoring' && isLead_(u, c.journal), 'Only the Editor-in-Chief or Journal Admin of this journal can reply.');
+  need_(String(p.text || '').trim().length >= 20, 'Write your reply to JSAM.');
+  const kind = p.appeal ? 'appeal' : 'reply';
+  const list = (Array.isArray(c.responses) ? c.responses : []).concat([{ ts: now_(), by: u.id, name: nameOf_(u), kind: kind, text: String(p.text).trim().slice(0, 8000) }]);
+  update_('JsamCases', 'id', c.id, { responses: list, status: c.status === 'closed' && kind === 'appeal' ? 'open' : c.status, updated: now_() });
+  insert_('JsamLog', { ref: c.ref, ts: now_(), caseId: c.id, journal: c.journal, action: kind === 'appeal' ? 'appeal_received' : 'reply_received', reason: String(p.text).trim().slice(0, 6000), by: u.id, byEmail: u.email, prevStatus: '', newStatus: '', letterFileId: '', notified: '' });
+  mailTemplate_('jsam_reply', [jsamEmail_(), jsamAdminEmail_()].filter(Boolean), { ref: c.ref, kind: kind, journal: journalRow_(c.journal).name, who: nameOf_(u), text: String(p.text).trim(), link: jsamUrl_('case/' + c.id) });
+  return { ok: true, message: (kind === 'appeal' ? 'Appeal' : 'Reply') + ' sent to JSAM.' };
+}
+
+// ------------------------------------------------------------ JSAM emails (from jsam@)
+Object.assign(TEMPLATES, {
+  jsam_new: d => [`[JSAM] New ${d.kind.toLowerCase()} case ${d.ref}`, `<p>A new ${d.kind.toLowerCase()} case is open in JSAM:</p><p><b>${esc_(d.title)}</b></p><p>Please read it and give your comments and recommendation in JSAM. JSAM membership and discussions are confidential.</p>${btn_(d.link, 'Open in JSAM')}<p style="color:#5E6875;font-size:13px">You receive this as a member of JSAM. The JSAM Administrator can switch these emails off for you.</p>`],
+  jsam_action: d => [`JSAM: ${d.title} · ${d.journal}`, `<p>Dear ${esc_(d.name || 'Colleague')},</p><p>JSAM, the Journal Standards, Admissions and Monitoring Committee of ACRI Journals, has made a decision about <b>${esc_(d.journal)}</b>:</p><p style="font-size:17px"><b>${esc_(d.action)}</b></p><p>The signed letter is attached (reference <b>${esc_(d.ref)}</b>; check it at <a href="${d.verify}">${esc_(d.verify.replace(/^https?:\/\//, ''))}</a>).</p>${d.respond && d.link ? `<p>You can reply, or appeal, in the portal under <b>Journal admin → JSAM notices</b>, or by replying to this email.</p>${btn_(d.link, 'Reply to JSAM')}` : d.respond ? '<p>You can reply to this email.</p>' : ''}`],
+  jsam_reply: d => [`[JSAM] ${d.kind === 'appeal' ? 'Appeal' : 'Reply'} received: ${d.ref}`, `<p>${esc_(d.who)} has sent ${d.kind === 'appeal' ? 'an <b>appeal</b>' : 'a reply'} for <b>${esc_(d.journal)}</b> (case ${esc_(d.ref)}).</p>${quote_(d.text)}${btn_(d.link, 'Open in JSAM')}`],
+});
+
