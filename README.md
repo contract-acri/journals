@@ -38,10 +38,10 @@
 | `content/incoming/<ID>/` | Manuscripts sent to production (converted automatically, then removed) |
 | `content/pages/` | Network pages: About, For Authors, For Reviewers, Policies, Search |
 | `site/assets/` | Design system: CSS, fonts (Lora + Inter, OFL), JS, logo |
-| `portal/` | Editorial portal: author, reviewer, editors, EIC and admin, plus editorial team and agreements, email campaigns, back issues and partners |
+| `portal/` | Editorial portal: author, reviewer, editors, EIC and admin, plus editorial team and agreements, email campaigns, back issues and partners, the Ethics Committee, and JSAM (served again at `/jsam/` in JSAM mode, with its own sign-in) |
 | `build/policies.mjs` | The policy suite (23 pages) |
 | `content/partners.json` | Approved partners (written by Admin → Partners) |
-| `apps-script/` | Backend. Paste into the Apps Script project bound to the EMS Google Sheet. |
+| `apps-script/` | Backend. Paste into the Apps Script project bound to the EMS Google Sheet. `21_Committees.gs` is the Ethics Committee, `22_Jsam.gs` is JSAM. Run `npm run gs:single` to rebuild `apps-script-single/Code.gs`. |
 | `build/` | `ingest.mjs` (Word → article), `build.mjs` (site), `pdf.mjs` (PDFs), `import-legacy.mjs` (back issues) |
 | `templates/` | Author templates (.docx) served at `/downloads/` |
 | `samples/` | A test manuscript for checking the pipeline |

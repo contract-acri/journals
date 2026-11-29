@@ -631,3 +631,9 @@ svg.orcid{display:inline-block;width:16px;height:16px;flex:none;vertical-align:-
 .sj-h{font:700 12px var(--sans);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:22px 0 8px}
 .cform .chk{display:flex;gap:8px;align-items:flex-start;font-size:14.5px;margin:14px 0}
 .hentry{text-align:center;padding:60px 20px;border-top:4px solid var(--c)}.hentry-logos{display:flex;justify-content:center;gap:18px;align-items:center;margin-bottom:16px}.hentry-logos img{height:64px;width:auto}.hentry h1{font:600 30px var(--serif);margin:0 0 6px}
+
+/* JSAM standing notice on a journal's pages (written by AES from journal.json → jsamStatus) */
+.jsamnote{background:#FFF7E6;border-bottom:1px solid #F1D49B;color:#5B3B00;font:14px/1.55 var(--sans)}
+.jsamnote .wrap{padding:10px 24px}
+.jsamnote span{color:#7A5A1E}
+.jsamnote a{color:#5B3B00;text-decoration:underline}

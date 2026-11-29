@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "ACRI Journals — static journal network site, PDF pipeline and editorial portal",
+  "description": "ACRI Journals \u2014 static journal network site, PDF pipeline and editorial portal",
   "scripts": {
     "ingest": "node build/ingest.mjs",
     "build": "node build/build.mjs",
@@ -12,7 +12,8 @@
     "templates": "node templates/src/make-templates.mjs",
     "import-legacy": "node build/import-legacy.mjs",
     "serve": "npx --yes serve dist -l 8080",
-    "test:sample": "cp -r samples/IJBMRS-2026-901 content/incoming/ && node build/ingest.mjs --keep"
+    "test:sample": "cp -r samples/IJBMRS-2026-901 content/incoming/ && node build/ingest.mjs --keep",
+    "gs:single": "node build/single-gs.mjs"
   },
   "dependencies": {
     "pdf-lib": "^1.17.1",
@@ -22,5 +23,7 @@
   "devDependencies": {
     "docx": "^9.0.0"
   },
-  "engines": { "node": ">=20" }
+  "engines": {
+    "node": ">=20"
+  }
 }
