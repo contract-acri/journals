@@ -1,0 +1,57 @@
+{
+  "id": "CF18c0da06f773486a",
+  "slug": "airc2027",
+  "name": "ACRI International Research Conference 2027",
+  "short": "airc2027",
+  "theme": "Ideas into Institutions: Research for a Changing World",
+  "description": "The ACRI International Research Conference 2027 (AIRC 2027) brings together researchers, educators, students and practitioners from across disciplines for one day of papers, panels and conversation.\n\nThe conference is deliberately interdisciplinary. Business sits beside education, technology beside public policy, and media beside sustainability, because the hardest questions rarely stay inside one field.\n\nAIRC 2027 is held in person and online, so participants can join from anywhere.\n\n**Who should attend**\n- Researchers and faculty presenting original work\n- Undergraduate and postgraduate students presenting early research\n- School teachers and education leaders\n- Practitioners, policymakers and anyone interested in research that becomes real-world impact\n\n**Why present at AIRC**\n- Every paper gets peer review through the ACRI Editorial System (AES)\n- Selected papers are invited for publication in an ACRI journal\n- Every presenter and participant receives a certificate\n\nOrganised by Ahmedabad Centre for Research and Innovation, publisher of ACRI Journals.",
+  "start": "2027-02-06",
+  "end": "2027-02-06",
+  "venue": "",
+  "city": "",
+  "mode": "online",
+  "regOpen": "2026-12-05",
+  "regClose": "2027-01-22",
+  "capacity": 0,
+  "fee": "Free",
+  "papers": true,
+  "paperDeadline": "2027-01-10",
+  "journal": "ijbmrs",
+  "contactEmail": "controller@journals.acriindia.org",
+  "tracks": [
+    "Business",
+    "Management & Commerce",
+    "Education & Learning Futures",
+    "Technology",
+    "Sustainability & Public Policy",
+    "Media",
+    "Society & Civic Studies",
+    "Student Research (School)",
+    "Open / Interdisciplinary"
+  ],
+  "schedule": "09:00 – 09:45  Registration & welcome tea\n09:45 – 10:15  Inaugural session & Message from the President\n10:15 – 11:00  Keynote address\n11:00 – 11:15  Break\n11:15 – 13:00  Parallel paper sessions I (tracks 1–3, hybrid)\n13:00 – 14:00  Lunch\n14:00 – 15:30  Parallel paper sessions II (tracks 4–6, hybrid)\n15:30 – 16:15  Panel: Ideas into Institutions\n16:15 – 16:45  Best Paper awards & valedictory\n16:45          Close",
+  "speakers": [
+    {
+      "name": "Dr. Aalap Patel",
+      "role": "Assistant Professor, Unitedworld Institute of Management, Karnavati University · Senior Editor, IJBMRS"
+    },
+    {
+      "name": "Dr. Prashant Pareek",
+      "role": "Vice President, Ahmedabad Centre for Research and Innovation"
+    },
+    {
+      "name": "Fenil Shah",
+      "role": "President, Ahmedabad Centre for Research and Innovation"
+    }
+  ],
+  "categories": [
+    "Student (School)",
+    "Student (UG/PG)",
+    "Academic / Faculty",
+    "Professional",
+    "Paper Presenter",
+    "Online Attendee"
+  ],
+  "status": "published",
+  "updated": "2026-11-29T19:23:00.355Z"
+}
