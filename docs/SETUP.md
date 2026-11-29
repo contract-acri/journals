@@ -24,6 +24,8 @@ Allow about 90 minutes for the first setup. Do the steps in order.
 | `no.reply@journals.acriindia.org` | Account emails (verification, password reset) |
 | `<journal>-no-reply@journals.acriindia.org` | Journal notifications (submission received, proofs, published). Replies go to controller@. |
 | `privacy@`, `grievance@` | Named in the privacy policy |
+| `ethics@journals.acriindia.org` | **ACRI Research Ethics Committee.** Case notices, requests to authors and signed decision letters come from it; replies come back to it. |
+| `jsam@journals.acriindia.org` | **JSAM.** Signed admission and monitoring decisions come from it; journals reply to it. |
 
 ## 1. GitHub repository
 
@@ -280,3 +282,45 @@ For now ACRI One lives at https://acriindia.org.in/one/ (no separate subdomain).
 
 ## Explainer pages
 /how-it-works/ (the life of a paper), /aes/ (what AES is, what it does for each role, privacy and security, release notes) and /one/ (ACRI One) are built by build/build.mjs and linked from the footer. Add a row to the "Versions" table in aesPage() with each new AES release.
+
+
+## AES 2.1: Ethics Committee, JSAM, Strategist, Controller of Journals and signatures
+
+### Installing the update
+1. Paste the two new files `apps-script/21_Committees.gs` and `apps-script/22_Jsam.gs` into the Apps Script project, and replace every other file (or paste `apps-script-single/Code.gs` into the single `Code.gs`).
+2. Run **`setup()`** once. It adds four sheets (CommitteeMembers, EthicsCases, JsamCases, JsamLog), new columns (Sessions → `scope`, Signatories → `office`, `userId`) and the defaults `ETHICS_EMAIL`, `JSAM_EMAIL` and `COMMITTEE_EMAIL_DEFAULT`. It also re-creates the triggers; the daily one now adds newly confirmed board members to both committees.
+3. **Deploy → Manage deployments → Edit → New version** (same URL).
+4. Push the repository to GitHub. The website gets `/jsam/`, `/verify/`, the Ethics Committee and JSAM policies, and the JSAM notice on journal pages.
+5. In Zoho Mail, create the mailboxes (or aliases) **ethics@** and **jsam@** on `journals.acriindia.org`, so replies reach someone. ZeptoMail can send from them already, because the whole domain is verified.
+6. After changing any file in `apps-script/`, run `npm run gs:single` to rebuild `apps-script-single/Code.gs`.
+
+### Roles
+| Role | Where it is given | What it can do |
+|---|---|---|
+| **Controller of Journals, ACRI** | Admin → Editorial team → *ACRI Journals: Management team* → role "Controller of Journals" | The administrative office: technical checks, production, publication and DOIs, issues, back issues, editorial teams (not EICs), journal settings, indexing, email, messages, letters and certificates, partners, the Ethics Committee's paperwork. Signs letters and certificates. **Cannot:** change Settings or People, appoint EICs or management, decide on manuscripts, add journals, or take JSAM actions. |
+| **Strategist** | Same place, role "Strategist" | Growth: network statistics, ISSN & indexing, the hosting pipeline (view), email campaigns, partners. **No access** to manuscripts, reviews or reviewer identities. |
+| **Admin** | ADMIN_EMAILS | Everything, as before. |
+
+Both appear on the public Management page once they accept their appointment.
+
+### Signatures (President of ACRI and Controller of Journals)
+Admin → Letters & email → **Signatories**: add the **President of ACRI** and the **Controller of Journals** with the office selected and their ACRI One email. Each can then upload their own signature PNG in **Profile → My signature**; an admin can also upload it for them in Signatories (the person's own upload is used first).
+- Letters and certificates of publication are signed by the **Controller of Journals** by default (the President can be chosen instead).
+- **Ethics Committee decisions** are signed by the Chair or Member Secretary and the Controller of Journals (by the Controller and the President while no Chair is named).
+- **JSAM decisions** are signed by the Controller of Journals and the President of ACRI.
+- Every document carries a reference (ACRIJ/2026/EC/001, ACRIJ/2026/JSAM/001…) that anyone can check at **/verify/**.
+
+### ACRI Research Ethics Committee
+- **Members:** automatic. Every confirmed (signed, in-term) EIC, Senior Editor, Editor and Board Member of ACRI's own journals. Admin → **Ethics Committee** → *Members*: name a **Chair** and a **Member Secretary**, and switch each member's new-case emails on or off. **Until a Chair or Member Secretary is named, the admin records the committee's decisions.**
+- **Cases come from:** a reviewer ticking *"needs an additional go-ahead from the Ethics Committee"* in their report; an editor or the office using *Refer to the Ethics Committee* on the manuscript page; or a researcher applying at **Ethics → Apply for approval of a study** (for minimal-risk studies, before data collection).
+- While a manuscript's case is open, it **cannot be accepted, sent to production or published**. Review, revisions and rejection carry on.
+- The committee can ask the author for documents (sent from ethics@); the author uploads them and replies in the portal; members comment and recommend; the Chair or Member Secretary issues the decision: Approved, Approved with conditions, Ethics review not required, Changes or documents required, Not approved. The signed PDF goes to the author (and the editors) from ethics@.
+- The committee does **not** review clinical trials or biomedical/health research, which need an ethics committee registered under the New Drugs and Clinical Trials Rules, 2019.
+
+### JSAM (Journal Standards, Admissions and Monitoring Committee)
+- **Its own portal:** `https://acriindia.org.in/jsam/`, with its **own sign-in**. A JSAM session works only in JSAM, and the normal portal session cannot take JSAM actions. Admins open it from Admin → JSAM.
+- **The JSAM Administrator** is the only person who takes JSAM actions. Set the account in Admin → Settings → Committees → `JSAM_ADMIN_EMAIL` (blank = the first address in Admin emails).
+- **Members:** automatic, from the confirmed boards of ACRI's own journals; **private** (never shown on the website or to journals). Members do not see cases about a journal they serve on. The JSAM Administrator can switch their new-case emails on or off, or take someone out (JSAM → Members).
+- **Admission:** every new journal needs a JSAM admission first. Hosting applications open an admission case automatically; for a new ACRI journal, open an admission case in JSAM. Admin → Hosted journals / Journals then lets you create the journal only against an admitted case.
+- **Monitoring actions:** Notice of Concern (private), Under review, Submissions paused, Suspended, Delisted, Reinstate, Close. The journal's EIC and Journal Admin (or the journal office if there are none) get the signed letter from jsam@ and can reply or appeal in the portal (Journal admin → JSAM notices). The journal's pages show a notice for Under review, Paused, Suspended and Delisted; **published articles are never removed**. Every step is kept in the JSAM log.
+- The old *Suspend* button in Hosted journals is gone: suspension is a JSAM action now. (The old suspension hid the journal *and its articles* from the website; JSAM suspension keeps the articles online.)
