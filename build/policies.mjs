@@ -1,6 +1,7 @@
+import { extraPolicies } from './policies-extra.mjs';
 // ACRI Journals — policy suite. Each policy becomes /policies/<slug>/.
 // Edit wording here; bump site.policyVersion / policyEffective in config/site.json when you change a policy.
-export const POLICY_GROUPS = ['Legal & privacy', 'Publishing', 'Research integrity', 'Governance & operations', 'Committees', 'Journal hosting'];
+export const POLICY_GROUPS = ['Legal & privacy', 'Publishing', 'Research integrity', 'People & conduct', 'Governance & operations', 'Committees', 'Journal hosting'];
 
 export function policies(site) {
   const E = site.email, P = site.privacyEmail || E, G = site.grievanceEmail || E, ENT = site.legalEntity || 'ACRI Journals';
@@ -111,7 +112,7 @@ export function policies(site) {
 <li>The handling Editor recommends a decision, and the <b>Editor-in-Chief decides</b>: accept, minor revision, major revision or reject.</li>
 <li>Revised manuscripts are usually returned to the original reviewers.</li></ol>
 <h2>Reviewer selection</h2><p>Reviewers must have relevant expertise and no conflict of interest. They must not come from the authors' own institution or have collaborated with the authors in the past three years. Authors may suggest or oppose reviewers. Editors are not bound by these suggestions.</p>
-<h2>Editors' own papers</h2><p>Manuscripts by an editor of the journal are handled entirely by another editor, and the authoring editor has no access to the review. The article records this.</p>
+<h2>Editors' own papers</h2><p>Manuscripts by an editor of the journal are handled entirely by another editor, and the authoring editor has no access to the review. The article records this. The full rules, which also cover staff, management and the publisher's leadership, are in <a href="/policies/insider-submissions/">Submissions by Editors, Staff and the Publisher's Leadership</a>.</p>
 <h2>Reviewer conduct</h2><ul><li><b>Who reviews:</b> independent external experts in the subject or methods, never members of the editorial office. Editorial board members may review only when they are not handling the manuscript.</li>
 <li><b>Number of reviews:</b> at least two per research manuscript.</li>
 <li><b>Anonymity:</b> reviewers do not see author identities, and authors do not see reviewer identities. Reviews are not signed and are not published with articles. Editors' decision letters and authors' responses are not published.</li>
@@ -373,7 +374,7 @@ ${site.fees && site.fees.confirmed && !(Number(site.fees.apc) > 0)
 <li><b>Contact:</b> editors and reviewers contact students only through AES, with the supervising teacher copied, and never through personal channels.</li>
 <li><b>Research with people:</b> research involving other children needs consent from their parents or guardians and approval from the school.</li>
 <li><b>Concerns:</b> any safeguarding concern is reported at once to the school's designated safeguarding lead and to ACRI Journals.</li></ul>` },
-  ];
+  ].concat(extraPolicies(site));
 }
 
 export const AGREEMENT_SUMMARY = 'ACRI Journals Editorial Agreement';

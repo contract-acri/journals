@@ -20,7 +20,7 @@
   "grievanceOfficer": "Grievance Officer, ACRI Journals",
   "grievanceEmail": "grievance@journals.acriindia.org",
   "privacyEmail": "privacy@journals.acriindia.org",
-  "policyVersion": "1.1",
+  "policyVersion": "1.2",
   "policyEffective": "2026-11-29",
   "publisherName": "Ahmedabad Centre for Research and Innovation",
   "publisherAddress": "920 Shivalik Shilp II, Opposite ITC Narmada, Satellite, Ahmedabad, Gujarat 380015, India",
@@ -47,6 +47,5 @@
   "homeIntro": "ACRI Journals publishes peer-reviewed, open-access journals in business and management, education, and school research. Every article is free to read, carefully reviewed and built to be found, cited and preserved.",
   "issnApplicant": "",
   "ethicsEmail": "ethics@journals.acriindia.org",
-  "jsamEmail": "jsam@journals.acriindia.org",
-  "homeManifesto": ""
+  "jsamEmail": "jsam@journals.acriindia.org"
 }
