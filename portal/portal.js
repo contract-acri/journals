@@ -88,7 +88,7 @@
   function nav() {
     const u = S.user, h = location.hash;
     if (MODE === 'jsam') {
-      $('#pnav').innerHTML = u ? `<a href="#/" class="${h === '#/' || h === '' ? 'on' : ''}">Cases</a>${S.jsam?.role === 'admin' || u.jsam === 'admin' ? '<a href="#/open">New case</a><a href="#/members">Members</a>' : ''}<a href="/portal/" target="_blank" title="ACRI Journals portal">Portal ↗</a><span class="who">${esc(u.name)}</span><button id="logout">Sign out</button>` : `<a href="/policies/jsam/" target="_blank">About JSAM</a>`;
+      $('#pnav').innerHTML = u ? `<a href="#/" class="${h === '#/' || h === '' ? 'on' : ''}">Cases</a><a href="#/record" class="${h.startsWith('#/record') ? 'on' : ''}">Article record</a>${S.jsam?.role === 'admin' || u.jsam === 'admin' ? '<a href="#/open">New case</a><a href="#/members">Members</a>' : ''}<a href="/portal/" target="_blank" title="ACRI Journals portal">Portal ↗</a><span class="who">${esc(u.name)}</span><button id="logout">Sign out</button>` : `<a href="/policies/jsam/" target="_blank">About JSAM</a>`;
       $('#logout')?.addEventListener('click', async () => { try { await api('auth.logout'); } catch { } setSession(null); go('login'); });
       return;
     }
@@ -116,6 +116,7 @@
         if (p0 === 'case') return await vJsamCase(parts[1]);
         if (p0 === 'open') return await vJsamOpen();
         if (p0 === 'members') return await vJsamMembers();
+        if (p0 === 'record') return await vJsamRecord(q);
         return await vJsam();
       }
       if (open[p0]) return await open[p0](q);
@@ -1475,7 +1476,7 @@ board,,Asha,Mehta,asha.mehta@university.edu,PhD,Professor,Department of Manageme
     app.innerHTML = `<div class="crumbs"><a href="#/">JSAM</a> › ${esc(c.ref)}</div>
       <div class="page-h"><span class="kicker">${c.kind === 'admission' ? 'Admission case' : 'Monitoring case'} · ${esc(c.ref)}${c.journalCode ? ' · ' + esc(c.journalCode) : ''}</span><h1 style="font:600 28px/1.25 var(--serif);margin:8px 0 10px">${esc(c.title)}</h1>${st(c.status === 'open' ? 'under_review' : 'draft', c.status)} ${c.journal ? jlv(c.journalStatus) : ''}${c.usedFor ? ` <span class="meta">journal created: /journals/${esc(c.usedFor)}/</span>` : ''}</div>
       <div class="dgrid"><div>
-        <div class="panel"><h3>Summary</h3><div class="txt" style="white-space:pre-wrap">${esc(c.summary)}</div>${appHtml}</div>
+        <div class="panel"><h3>Summary</h3><div class="txt" style="white-space:pre-wrap">${esc(c.summary)}</div>${appHtml}${c.kind === 'monitoring' ? `<p style="margin-top:14px"><a class="btn btn-ghost" href="#/record?case=${esc(c.id)}">Check an article's editorial record</a></p>` : ''}</div>
         ${resp ? `<div class="panel"><h3>The journal's replies</h3>${resp}</div>` : ''}
         <div class="panel"><h3>Discussion</h3><ul class="tl">${thread || '<li>No comments yet.</li>'}</ul></div>
         <div class="panel"><h3>JSAM log</h3><p class="meta">Every action is recorded here and cannot be edited or deleted in AES.</p><ul class="tl">${log || '<li>Nothing yet.</li>'}</ul></div>
@@ -1492,6 +1493,46 @@ board,,Asha,Mehta,asha.mehta@university.edu,PhD,Professor,Department of Manageme
     $('#ja')?.addEventListener('change', (e) => { $('#jcf').hidden = e.target.value !== 'admit_conditions'; $('#jdf').hidden = !['notice', 'under_review'].includes(e.target.value); });
     $('#jgo')?.addEventListener('click', (e) => { const lbl = $('#ja').selectedOptions[0].textContent; if (!confirm(lbl + '?\n\nThe decision takes effect now and the signed letter is emailed.')) return; run(e.target, async () => { const r = await api('jsam.act', { id, decision: $('#ja').value, reason: $('#jr').value, conditions: $('#jcond').value, days: $('#jd').value }); download(r.name, 'application/pdf', r.data); toast(r.message); vJsamCase(id); }); });
     $$('[data-jl]').forEach(b => b.onclick = () => run(b, async () => { const f = await api('jsam.file', { ref: b.dataset.jl }); download(f.name, f.mime, f.data); }));
+  }
+  async function vJsamRecord(q) {
+    const d = S.jsam || await api('jsam.dash'); S.jsam = d;
+    const open = d.cases.filter(c => c.status === 'open' && c.kind === 'monitoring');
+    app.innerHTML = `<div class="crumbs"><a href="#/">JSAM</a> › Article record</div>
+      <div class="page-h"><span class="kicker">JSAM</span><h1 style="font:600 28px var(--serif);margin:6px 0 4px">Article record</h1><p class="meta" style="margin:0">See everything AES and the publishing repository hold about an article: the dates on its page, its submission, every review, decision, file, email and commit with its time, and what does not add up. No need to ask the journal for its records.</p></div>
+      <form id="rf" class="panel" style="display:grid;grid-template-columns:2fr 1fr 1.4fr auto;gap:12px;align-items:end">
+        <div class="f" style="margin:0"><label>Article ID, article number or DOI</label><input name="q" class="inp" placeholder="IJSRI-2026-001 · e2026001 · 10.5281/zenodo.24439653" value="${esc(q.q || '')}" required></div>
+        <div class="f" style="margin:0"><label>Journal <small>(for article numbers)</small></label><select name="journal" class="inp"><option value="">Any</option>${d.journals.map(j => `<option value="${esc(j.slug)}" ${q.j === j.slug ? 'selected' : ''}>${esc(j.code)}</option>`).join('')}</select></div>
+        <div class="f" style="margin:0"><label>For case <small>(the check is logged there)</small></label><select name="caseId" class="inp"><option value="">No case</option>${open.map(c => `<option value="${esc(c.id)}" ${q.case === c.id ? 'selected' : ''}>${esc(c.ref)} · ${esc(c.code || '')}</option>`).join('')}</select></div>
+        <button class="btn btn-primary">Look up</button></form><div id="rout"></div>`;
+    const F = $('#rf').elements;
+    const show = async (pick) => {
+      const out = $('#rout'); out.innerHTML = '<div class="loading">Reading AES and the repository…</div>';
+      let r;
+      try { r = await api('jsam.record', { q: F.q.value, journal: F.journal.value, caseId: F.caseId.value, pick }); } catch (e) { out.innerHTML = `<div class="msg err">${esc(e.message)}</div>`; return; }
+      if (r.choose) { out.innerHTML = `<div class="panel"><h3>Which article?</h3>${r.choose.map(c => `<button class="btn btn-ghost" data-pick="${esc(c.id)}" style="margin:0 8px 8px 0">${esc(c.id)}</button>`).join('')}</div>`; $$('[data-pick]', out).forEach(b => b.onclick = () => show(b.dataset.pick)); return; }
+      const P = r.published, A = r.ms, D = (x) => x ? fmt(x) : '—', DT = (x) => x ? fmtT(x) : '—';
+      const col = { red: '#B42318', amber: '#B7791F', ok: '#1F7A4D' }, icon = { red: '✗', amber: '!', ok: '✓' };
+      const dates = `<table class="list"><thead><tr><th></th><th>On the article page</th><th>In AES</th></tr></thead><tbody>
+        <tr><td><b>Received / submitted</b></td><td>${D(P?.received)}</td><td>${DT(A?.submittedAt)}</td></tr>
+        <tr><td><b>Accepted</b></td><td>${D(P?.accepted)}</td><td>${DT(A?.acceptedAt || (A?.decision === 'accept' ? A.decisionAt : ''))}</td></tr>
+        <tr><td><b>Published</b></td><td>${D(P?.published)}</td><td>${DT(A?.published)}</td></tr>
+        <tr><td><b>Peer review</b></td><td>${esc(P?.peerReview || '—')}</td><td>${r.reviews ? r.reviews.filter(x => x.status === 'submitted').length + ' report(s) submitted, ' + r.reviews.length + ' invited' : 'no record'}</td></tr>
+        <tr><td><b>Handling editor</b></td><td>—</td><td>${esc(A?.handlingEditor || (A ? 'none assigned' : 'no record'))}</td></tr></tbody></table>`;
+      out.innerHTML = `<div class="panel" style="border-top:3px solid ${r.findings.some(f => f.level === 'red') ? col.red : r.findings.some(f => f.level === 'amber') ? col.amber : col.ok}">
+        <span class="kicker">${esc(r.code)} · ${esc(r.id)}${P ? ' · ' + esc(P.articleNumber) : ''}</span><h2 style="font:600 22px/1.3 var(--serif);margin:6px 0 4px">${esc(P?.title || 'Not published')}</h2>
+        <p class="meta" style="margin:0 0 12px">${P ? `${esc(P.type || '')} · ${esc(P.authors.join(', '))}${P.doi ? ' · doi:' + esc(P.doi) : ''} · <a href="${esc(P.url)}" target="_blank">article page ↗</a>` : 'Not on the website.'}${A ? ` · AES status: <b>${esc(A.status)}</b> · submitted by ${esc(A.submitter)}` : ''}</p>
+        <h3>What AES found</h3><ul style="list-style:none;padding:0;margin:0 0 14px">${r.findings.map(f => `<li style="padding:8px 10px;margin:0 0 6px;border-left:3px solid ${col[f.level]};background:#F8F9FA"><b style="color:${col[f.level]}">${icon[f.level]}</b> ${esc(f.text)}</li>`).join('')}</ul>
+        ${r.addedToCase ? `<div class="msg ok">These findings were added to the discussion of ${esc(r.addedToCase)}.</div>` : ''}
+        <h3>Dates</h3>${dates}${P?.conflicts ? `<p class="meta" style="margin-top:10px"><b>Conflict of interest statement:</b> ${esc(P.conflicts)}</p>` : ''}
+        <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap">${d.role === 'admin' && F.caseId.value && !r.addedToCase ? '<button class="btn btn-ghost" id="addcase">Add these findings to the case</button>' : ''}<button class="btn btn-ghost" onclick="window.print()">Print / save as PDF</button></div></div>
+        <div class="panel"><h3>Full timeline</h3><p class="meta">Every time-stamped event AES and the repository hold, oldest first. Checked ${esc(fmtT(r.checkedAt))}.</p>${r.timeline.length ? `<table class="list"><thead><tr><th>When</th><th>Source</th><th>Event</th><th>By</th></tr></thead><tbody>${r.timeline.map(t => `<tr><td class="meta" style="white-space:nowrap">${esc(fmtT(t.ts))}</td><td class="meta">${esc(t.src)}</td><td><b>${esc(t.what)}</b>${t.detail ? `<div class="meta">${esc(t.detail)}</div>` : ''}</td><td class="meta">${esc(t.by || '')}</td></tr>`).join('')}</tbody></table>` : '<div class="empty">No time-stamped events.</div>'}</div>
+        ${r.reviews && r.reviews.length ? `<div class="panel"><h3>Reviews</h3><table class="list"><thead><tr><th>Reviewer</th><th>Status</th><th>Invited</th><th>Responded</th><th>Report</th><th>Recommendation</th></tr></thead><tbody>${r.reviews.map(x => `<tr><td>${esc(x.reviewer)}${x.isAuthor ? ' <span class="pill" style="background:#FDECEA;color:#B42318">author</span>' : ''}<div class="meta">v${esc(x.version)} · invited by ${esc(x.invitedBy)}</div></td><td>${esc(x.status)}</td><td class="meta">${DT(x.invitedAt)}</td><td class="meta">${DT(x.respondedAt)}</td><td class="meta">${DT(x.submittedAt)}</td><td>${esc(x.recommendation || '—')}</td></tr>`).join('')}</tbody></table></div>` : ''}
+        ${r.files && r.files.length ? `<div class="panel"><h3>Files</h3><table class="list"><tbody>${r.files.map(f => `<tr><td>${esc(f.kind)} v${esc(f.version)}<div class="meta">${esc(f.name)}</div></td><td class="meta">${DT(f.created)}</td><td class="meta">${esc(f.by)}</td></tr>`).join('')}</tbody></table></div>` : ''}
+        ${r.ethics && r.ethics.length ? `<div class="panel"><h3>Ethics Committee</h3>${r.ethics.map(e => `<p>${esc(e.ref)} · ${esc(e.status)} · opened ${DT(e.created)}</p>`).join('')}</div>` : ''}`;
+      $('#addcase')?.addEventListener('click', (e) => run(e.target, async () => { await api('jsam.record', { q: r.id, journal: r.journal, caseId: F.caseId.value, pick: r.id, addToCase: true }); toast('Added to the case.'); go('case/' + F.caseId.value); }));
+    };
+    $('#rf').onsubmit = (e) => { e.preventDefault(); show(); };
+    if (q.q) show();
   }
   async function vJsamMembers() {
     app.innerHTML = '<div class="loading">Loading…</div>';

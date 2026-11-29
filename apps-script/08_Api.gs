@@ -37,7 +37,7 @@ const PRIVATE = {
   'ec.comment': ec_comment, 'ec.request': ec_requestDocs, 'ec.decide': ec_decide, 'ec.withdraw': ec_withdraw, 'ec.letter': ec_letter, 'ec.forSub': ec_forSub,
   'com.members': com_members, 'com.setMember': com_setMember, 'growth.stats': growth_stats, 'office.sig': office_sigs,
   // JSAM (JSAM session only, signed in on /jsam/), plus the journal's reply to a JSAM notice (portal session)
-  'jsam.dash': jsam_dash, 'jsam.get': jsam_get, 'jsam.open': jsam_open, 'jsam.comment': jsam_comment, 'jsam.act': jsam_act, 'jsam.file': jsam_file, 'jsam.members': jsam_members, 'jsam.setMember': jsam_setMember,
+  'jsam.dash': jsam_dash, 'jsam.get': jsam_get, 'jsam.open': jsam_open, 'jsam.comment': jsam_comment, 'jsam.act': jsam_act, 'jsam.file': jsam_file, 'jsam.record': jsam_record, 'jsam.members': jsam_members, 'jsam.setMember': jsam_setMember,
   'jnotice.list': jsam_notices, 'jnotice.respond': jsam_journalRespond,
 };
 
@@ -78,7 +78,7 @@ function aesCode_(m) {
     [/Missing sheet/i, 'AES-SHEET-404'], [/No item with the given ID|DriveApp|Access denied: Drive/i, 'AES-DRIVE-404'],
     [/too many times|timed out|Exceeded maximum execution|Lock|Service (Spreadsheets|unavailable)|try again later/i, 'AES-SRV-429'],
     [/permission|not allowed|admins only|only (an |the )?(admin|editor|editorial)|editorial office only|not your/i, 'AES-AUTH-403'],
-    [/needs JSAM admission|with the Ethics Committee|not accepting new submissions|cannot publish new articles|already has this status|case is closed|already decided|already closed|already used for|a JSAM (action|decision)|has not asked you|does not apply to this kind/i, 'AES-VAL-409'],
+    [/No article with the DOI|No article e\d|No journal has the code|needs JSAM admission|with the Ethics Committee|not accepting new submissions|cannot publish new articles|already has this status|case is closed|already decided|already closed|already used for|a JSAM (action|decision)|has not asked you|does not apply to this kind/i, 'AES-VAL-409'],
     [/JSAM Administrator|not part of JSAM|Sign in on the JSAM page|serve on this journal|conflict of interest|Chair or the Member Secretary|only committee members|only the (chair|editors|Editor-in-Chief|Strategist)|for members of the Ethics Committee|do not have access to this ethics|management team, the Strategist|Strategist does not/i, 'AES-AUTH-403'],
     [/can no longer|already (submitted|signed|invited|responded)|not awaiting|is not (sending|active|open)|only drafts|at this stage|cannot be (edited|withdrawn|changed)/i, 'AES-VAL-409'],
     [/^(please|enter|choose|add|write|upload|set|check|this |the |name|title|journal|slug|code|password|article id|repository|explain|describe|give|list|studies with|files must|file missing|unknown|no |.+ (is|are) (required|not valid|too large))/i, 'AES-VAL-422'],

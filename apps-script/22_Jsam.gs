@@ -265,3 +265,115 @@ Object.assign(TEMPLATES, {
   jsam_action: d => [`JSAM: ${d.title} · ${d.journal}`, `<p>Dear ${esc_(d.name || 'Colleague')},</p><p>JSAM, the Journal Standards, Admissions and Monitoring Committee of ACRI Journals, has made a decision about <b>${esc_(d.journal)}</b>:</p><p style="font-size:17px"><b>${esc_(d.action)}</b></p><p>The signed letter is attached (reference <b>${esc_(d.ref)}</b>; check it at <a href="${d.verify}">${esc_(d.verify.replace(/^https?:\/\//, ''))}</a>).</p>${d.respond && d.link ? `<p>You can reply, or appeal, in the portal under <b>Journal admin → JSAM notices</b>, or by replying to this email.</p>${btn_(d.link, 'Reply to JSAM')}` : d.respond ? '<p>You can reply to this email.</p>' : ''}`],
   jsam_reply: d => [`[JSAM] ${d.kind === 'appeal' ? 'Appeal' : 'Reply'} received: ${d.ref}`, `<p>${esc_(d.who)} has sent ${d.kind === 'appeal' ? 'an <b>appeal</b>' : 'a reply'} for <b>${esc_(d.journal)}</b> (case ${esc_(d.ref)}).</p>${quote_(d.text)}${btn_(d.link, 'Open in JSAM')}`],
 });
+
+// ------------------------------------------------------------ article record (evidence from AES, without asking the journal)
+/** JSAM can look up any article by its ID (IJSRI-2026-001), article number (e2026001) or DOI and see everything AES and
+ *  the publishing repository hold about it: the dates printed on the article page, the AES submission record, every
+ *  activity, review, file and email with its timestamp, and the repository commits. AES then flags what does not add up
+ *  (for example, same-day receipt, acceptance and publication, or a stated peer review with no review in AES).
+ *  JSAM members see reviewers as "Reviewer 1, 2…"; only the JSAM Administrator sees their names. Every lookup is logged. */
+const EDITOR_ONLY_TYPES = ['Editorial', 'Book Review', 'Correction', 'Retraction', 'Erratum'];
+function jsamResolveArticle_(q, journal) {
+  const s = String(q || '').trim(); need_(s, 'Enter an article ID, article number or DOI.');
+  const codes = {}; all_('Journals').forEach(r => codes[r.slug] = r.code);
+  const subs = all_('Submissions');
+  let doi = s.replace(/^https?:\/\/(dx\.)?doi\.org\//i, '').replace(/^doi:\s*/i, '');
+  if (/^10\.\d{4,}\//.test(doi)) {
+    const hit = subs.filter(x => String(x.doi).toLowerCase() === doi.toLowerCase());
+    if (hit.length) return hit.map(x => ({ id: x.id, journal: x.journal }));
+    const z = doi.match(/zenodo\.(\d+)$/i); // published articles keep their Zenodo id; find them in the repository
+    const out = [];
+    Object.keys(codes).forEach(j => { (gh_('get', '/contents/content/articles/' + j + '?ref=' + prop_('GITHUB_BRANCH', 'main')) || []).forEach(d => { if (d.type !== 'dir') return; const a = ghJson_('content/articles/' + j + '/' + d.name + '/article.json'); if (a && (String(a.doi).toLowerCase() === doi.toLowerCase() || (z && String(a.zenodo) === z[1]))) out.push({ id: d.name, journal: j }); }); });
+    need_(out.length, 'No article with the DOI ' + doi + ' was found in ACRI Journals.');
+    return out;
+  }
+  const m = s.toUpperCase().match(/^([A-Z]{2,10})-(\d{4})-(\d{1,4})$/);
+  if (m) { const j = Object.keys(codes).find(k => codes[k] === m[1]); need_(j, 'No journal has the code ' + m[1] + '.'); return [{ id: m[1] + '-' + m[2] + '-' + ('000' + m[3]).slice(-3), journal: j }]; }
+  const e = s.toLowerCase().match(/^e?(\d{4})(\d{3,4})$/);
+  need_(e, 'Enter an article ID (IJSRI-2026-001), an article number (e2026001) or a DOI (10.5281/zenodo.…).');
+  const js = journal ? [journal] : Object.keys(codes);
+  const out = js.map(j => ({ id: codes[j] + '-' + e[1] + '-' + e[2].slice(-3), journal: j })).filter(c => subs.some(x => x.id === c.id) || ghJson_('content/articles/' + c.journal + '/' + c.id + '/article.json'));
+  need_(out.length, 'No article e' + e[1] + e[2] + ' was found' + (journal ? ' in ' + codes[journal] : '') + '.');
+  return out;
+}
+function ghJson_(path) { try { const t = ghRead_(path); return t ? JSON.parse(t) : null; } catch (e) { return null; } }
+
+function jsam_record(p, u) {
+  const role = needJsam_(u);
+  const cands = jsamResolveArticle_(p.q, p.journal);
+  if (cands.length > 1 && !p.pick) return { ok: true, choose: cands.map(c => ({ id: c.id, journal: c.journal, code: journalRow_(c.journal).code })) };
+  const c = p.pick ? cands.find(x => x.id === p.pick) || cands[0] : cands[0];
+  need_(role === 'admin' || !activeAppointments_(c.journal).some(a => a.userId === u.id), 'You serve on this journal, so you cannot examine its records.');
+  const j = journalRow_(c.journal), users = {}; all_('Users').forEach(x => users[x.id] = x);
+  const who = (id) => id === 'system' ? 'AES (automatic)' : users[id] ? nameOf_(users[id]) : (id || '—');
+  const pub = ghJson_('content/articles/' + c.journal + '/' + c.id + '/article.json');
+  const s = all_('Submissions').find(x => x.id === c.id) || null;
+  const out = { ok: true, id: c.id, journal: c.journal, journalName: j.name, code: j.code, role: role, checkedAt: now_() };
+  // What the published article page says
+  if (pub) out.published = { title: pub.title + (pub.subtitle ? ': ' + pub.subtitle : ''), type: pub.type, received: pub.received || '', accepted: pub.accepted || '', published: pub.published || '', volume: pub.volume || '', issue: pub.issue || '', doi: pub.doi || '', articleNumber: pub.elocator || ('e' + c.id.split('-').slice(1).join('')),
+    peerReview: pub.peerReview || (EDITOR_ONLY_TYPES.indexOf(pub.type) >= 0 ? 'Not externally peer reviewed (editorial review only)' : 'Double-blind peer review'), authors: (pub.authors || []).map(a => ((a.given || '') + ' ' + (a.family || '')).trim()), conflicts: (pub.info || {}).conflicts || '', addedToSite: pub.ingestedAt || '', url: siteUrl_() + '/journals/' + c.journal + '/fullarticle/' + c.id.toLowerCase() + '/' };
+  // The AES record
+  const reviews = s ? where_('Reviews', r => r.subId === s.id) : [], acts = s ? where_('Activity', a => a.subId === s.id) : [], files = s ? where_('Files', f => f.subId === s.id) : [];
+  if (s) {
+    const authorEmails = (s.authors || []).map(a => normEmail_(a.email));
+    out.ms = { status: STATUS[s.status] || s.status, created: s.created, submittedAt: s.submittedAt, decision: s.decision, decisionAt: s.decisionAt, acceptedAt: s.acceptedAt, published: s.published, version: s.version, doi: s.doi,
+      submitter: who(s.submitterId), handlingEditor: s.editorId ? who(s.editorId) : '', editorIsAuthor: !!(s.editorId && users[s.editorId] && authorEmails.indexOf(normEmail_(users[s.editorId].email)) >= 0) };
+    out.reviews = reviews.map(r => ({ number: r.number, version: r.version, reviewer: role === 'admin' ? who(r.reviewerId) + (users[r.reviewerId] && users[r.reviewerId].affiliation ? ' (' + users[r.reviewerId].affiliation + ')' : '') : 'Reviewer ' + r.number, isAuthor: !!(users[r.reviewerId] && authorEmails.indexOf(normEmail_(users[r.reviewerId].email)) >= 0), status: r.status, invitedBy: who(r.invitedBy), invitedAt: r.invitedAt, respondedAt: r.respondedAt, submittedAt: r.submittedAt, recommendation: r.recommendation, due: r.due }));
+    out.files = files.map(f => ({ kind: FILE_KINDS[f.kind] || f.kind, version: f.version, name: f.name, created: f.created, by: who(f.uploadedBy), active: String(f.active) !== 'false' }));
+    out.ethics = where_('EthicsCases', e => e.subId === s.id).map(e => ({ ref: e.ref, status: EC_STATUS[e.status] || e.status, created: e.created, decidedAt: e.decidedAt }));
+  }
+  // Timeline: every timestamp AES and the repository hold for this article
+  const T = [];
+  acts.forEach(a => T.push({ ts: a.ts, src: 'AES activity', what: String(a.action).replace(/_/g, ' '), detail: a.detail || '', by: who(a.userId) }));
+  reviews.forEach(r => { const n = role === 'admin' ? who(r.reviewerId) : 'Reviewer ' + r.number; if (r.invitedAt) T.push({ ts: r.invitedAt, src: 'Review', what: 'reviewer invited', detail: n + ' (v' + r.version + ')', by: who(r.invitedBy) }); if (r.respondedAt) T.push({ ts: r.respondedAt, src: 'Review', what: 'reviewer ' + (r.status === 'declined' ? 'declined' : 'responded'), detail: n, by: n }); if (r.submittedAt) T.push({ ts: r.submittedAt, src: 'Review', what: 'review report submitted', detail: n + (r.recommendation ? ' · recommends ' + r.recommendation : ''), by: n }); });
+  files.forEach(f => T.push({ ts: f.created, src: 'File', what: 'file uploaded', detail: (FILE_KINDS[f.kind] || f.kind) + ' v' + f.version + ': ' + f.name, by: who(f.uploadedBy) }));
+  all_('EmailLog').filter(m => String(m.subject).indexOf(c.id) >= 0).forEach(m => T.push({ ts: m.ts, src: 'Email', what: 'email ' + (m.status || 'sent'), detail: m.subject + (role === 'admin' ? ' → ' + m.to : ''), by: 'AES' }));
+  let commits = [];
+  try { commits = (gh_('get', '/commits?path=' + encodeURIComponent('content/articles/' + c.journal + '/' + c.id) + '&per_page=50&sha=' + prop_('GITHUB_BRANCH', 'main')) || []).map(k => ({ ts: k.commit.author.date, message: String(k.commit.message).split('\n')[0], by: k.commit.author.name, sha: String(k.sha).slice(0, 7) })); } catch (e) { }
+  commits.forEach(k => T.push({ ts: k.ts, src: 'Repository', what: 'commit ' + k.sha, detail: k.message, by: k.by }));
+  if (out.published && out.published.addedToSite) T.push({ ts: out.published.addedToSite, src: 'Repository', what: 'article files added to the website', detail: 'ingested', by: '' });
+  out.timeline = T.filter(x => x.ts).sort((a, b) => String(a.ts).localeCompare(String(b.ts)));
+  out.commits = commits;
+  out.findings = jsamFindings_(out, s, reviews);
+  // Log the examination (in the case, if one is chosen)
+  const cs = p.caseId ? find_('JsamCases', 'id', p.caseId) : null;
+  insert_('JsamLog', { ref: cs ? cs.ref : 'RECORD', ts: now_(), caseId: cs ? cs.id : '', journal: c.journal, action: 'record_examined', reason: 'Editorial record of ' + c.id + ' examined. Findings: ' + out.findings.filter(f => f.level !== 'ok').map(f => f.text).join(' | ').slice(0, 4000), by: u.id, byEmail: u.email, prevStatus: '', newStatus: '', letterFileId: '', notified: '' });
+  if (cs && p.addToCase && role === 'admin') {
+    const txt = 'Editorial record of ' + c.id + ' (checked in AES, ' + fmtD_(today_()) + '):\n' + out.findings.map(f => (f.level === 'red' ? '✗ ' : f.level === 'amber' ? '! ' : '✓ ') + f.text).join('\n');
+    update_('JsamCases', 'id', cs.id, { comments: (Array.isArray(cs.comments) ? cs.comments : []).concat([{ ts: now_(), by: u.id, name: nameOf_(u) + ' (article record)', text: txt }]), updated: now_() });
+    out.addedToCase = cs.ref;
+  }
+  return out;
+}
+/** Automatic checks. red = contradicts the published record; amber = needs explaining; ok = consistent. */
+function jsamFindings_(o, s, reviews) {
+  const F = [], P = o.published, d10 = (x) => String(x || '').slice(0, 10);
+  const add = (level, text) => F.push({ level: level, text: text });
+  const reviewed = P ? !/not externally peer reviewed/i.test(P.peerReview) : true;
+  if (!s) add('red', 'There is no submission record in AES for ' + o.id + '. The article did not go through the AES submission and peer review workflow; it was added to the website directly' + (P && P.addedToSite ? ' on ' + fmtD_(P.addedToSite) : '') + (o.commits.length ? ' (repository commit by ' + o.commits[o.commits.length - 1].by + ')' : '') + '. AES therefore holds no reviewer invitations, reports or editorial decision for it.');
+  if (P) {
+    if (P.received && P.received === P.accepted && P.accepted === P.published) add('red', 'The article page gives the same date (' + fmtD_(P.received) + ') for receipt, acceptance and publication.');
+    else if (P.received && P.accepted && P.received === P.accepted) add('amber', 'The article page gives the same date for receipt and acceptance (' + fmtD_(P.received) + ').');
+    if (!P.volume) add('amber', 'The article has no volume or issue in its published metadata.');
+  }
+  const done = reviews.filter(r => r.status === 'submitted');
+  if (reviewed && P) {
+    if (s && !done.length) add('red', 'The article page says "' + P.peerReview + '", but AES has no submitted review report for this manuscript.');
+    else if (s && done.length < 2 && !/review/i.test(P.type || '') ) add('amber', 'Only ' + done.length + ' review report' + (done.length === 1 ? '' : 's') + ' in AES; the policy asks for at least two for research articles.');
+    else if (s && done.length < 2) add('amber', 'Only ' + done.length + ' review report' + (done.length === 1 ? '' : 's') + ' in AES.');
+    else if (!s) add('red', 'The article page says "' + P.peerReview + '", but there is no AES record of any review.');
+  }
+  if (s) {
+    const acc = s.acceptedAt || (s.decision === 'accept' ? s.decisionAt : '');
+    if (acc && done.some(r => String(r.submittedAt) > String(acc))) add('red', 'A review report was submitted after the manuscript was accepted.');
+    if (acc && s.submittedAt && (new Date(acc) - new Date(s.submittedAt)) < 7 * 864e5 && reviewed) add('amber', 'Accepted ' + Math.max(0, Math.round((new Date(acc) - new Date(s.submittedAt)) / 864e5)) + ' day(s) after submission.');
+    if (P && P.received && s.submittedAt && P.received !== d10(s.submittedAt)) add('amber', 'The received date on the article page (' + fmtD_(P.received) + ') differs from the AES submission date (' + fmtD_(s.submittedAt) + ').');
+    if (P && P.accepted && acc && P.accepted !== d10(acc)) add('amber', 'The accepted date on the article page (' + fmtD_(P.accepted) + ') differs from the AES acceptance date (' + fmtD_(acc) + ').');
+    if (o.ms.editorIsAuthor) add('red', 'The handling editor is one of the authors.');
+    if ((o.reviews || []).some(r => r.isAuthor)) add('red', 'An author of the manuscript was invited as a reviewer.');
+    if (!s.editorId && reviewed) add('amber', 'No handling editor was assigned in AES.');
+    if (done.length >= 2 && !F.some(f => f.level === 'red')) add('ok', done.length + ' review reports are on record in AES, before acceptance.');
+  }
+  if (!F.length) add('ok', 'No inconsistencies found between the article page and the AES record.');
+  return F;
+}
