@@ -1,6 +1,25 @@
 {
-  "updated": "2026-11-29T07:27:30.320Z",
-  "members": [],
-  "adminDecides": true,
+  "updated": "2026-11-29T07:27:37.465Z",
+  "members": [
+    {
+      "role": "Chair",
+      "name": "Aalap Patel, PhD",
+      "plainName": "Aalap Patel",
+      "designation": "Assistant Professor",
+      "department": "Management",
+      "affiliation": "Karnavati University",
+      "country": "India",
+      "photo": "/assets/people/u82b172d8fa724ca4.jpg?v=mwui9wf6",
+      "orcid": "",
+      "boards": [
+        {
+          "journal": "ijbmrs",
+          "code": "IJBMRS",
+          "role": "Senior Editor"
+        }
+      ]
+    }
+  ],
+  "adminDecides": false,
   "email": "ethics@journals.acriindia.org"
 }
