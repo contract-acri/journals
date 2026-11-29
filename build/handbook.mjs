@@ -52,7 +52,8 @@ export function seoAudit(DIST, BASE, sitemapUrls) {
   return out.map(f => {
     const h = fs.readFileSync(f, 'utf8'), url = '/' + path.relative(DIST, path.dirname(f)).split(path.sep).join('/') + '/';
     const u = url === '//' ? '/' : url;
-    const pick = (re) => ((h.match(re) || [])[1] || '').trim();
+    const dec = (t) => t.replace(/&amp;/g, '&').replace(/&#39;|&apos;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>');
+    const pick = (re) => dec(((h.match(re) || [])[1] || '').trim());
     const title = pick(/<title>([^<]*)<\/title>/), desc = pick(/<meta name="description" content="([^"]*)"/);
     const redirect = /http-equiv="refresh"/.test(h);
     const noindex = redirect || /<meta name="robots" content="[^"]*noindex/.test(h);

@@ -83,8 +83,8 @@ button{font:inherit}
 .feature{display:block;color:inherit;text-decoration:none!important}
 .feature .art{aspect-ratio:16/8.2;border-radius:10px;overflow:hidden;background:var(--navy);margin-bottom:22px;position:relative}
 .feature .art svg,.feature .art img{width:100%;height:100%;object-fit:cover;display:block}
-.feature h1{font:600 36px/1.16 var(--serif);margin:10px 0 12px;color:var(--ink);letter-spacing:-.01em}
-.feature:hover h1{color:var(--accent)}
+.feature h1,.feature h2{font:600 36px/1.16 var(--serif);margin:10px 0 12px;color:var(--ink);letter-spacing:-.01em}
+.feature:hover h1,.feature:hover h2{color:var(--accent)}
 .feature p{font:17px/1.6 var(--serif);color:var(--ink-2);margin:0 0 12px}
 .stack{display:flex;flex-direction:column}
 .stack h2{font:700 13px/1 var(--sans);letter-spacing:.09em;text-transform:uppercase;margin:0 0 6px;color:var(--ink);padding-bottom:12px;border-bottom:2px solid var(--ink)}
@@ -129,8 +129,8 @@ button{font:inherit}
 .jmast{background:#fff;border-bottom:1px solid var(--line)}
 .jmast .top{display:flex;align-items:center;gap:20px;padding:26px 0 18px}
 .jmast .mono{width:64px;height:64px;border-radius:12px;background:var(--accent);color:#fff;display:grid;place-items:center;font:700 13px/1 var(--sans);letter-spacing:.06em;flex-shrink:0}
-.jmast h1{font:600 30px/1.15 var(--serif);margin:0;letter-spacing:-.01em}
-.jmast h1 a{color:var(--ink);text-decoration:none}
+.jmast h1,.jmast .jmh{font:600 30px/1.15 var(--serif);margin:0;letter-spacing:-.01em}
+.jmast h1 a,.jmast .jmh a{color:var(--ink);text-decoration:none}
 .jmast .sub{color:var(--muted);font-size:13.5px;margin-top:6px}
 .jmast .cta{margin-left:auto;display:flex;gap:10px}
 .jtabs{display:flex;gap:2px;overflow-x:auto;border-top:1px solid var(--line-2);scrollbar-width:none}
@@ -325,7 +325,7 @@ button{font:inherit}
 }
 @media (max-width:600px){
   .grid3,.grid4{grid-template-columns:1fr}
-  .feature h1{font-size:28px}
+  .feature h1,.feature h2{font-size:28px}
   .art-head h1{font-size:29px}
   .article-body{font-size:17px}
   .util nav.l{display:none}

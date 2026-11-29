@@ -86,16 +86,37 @@ const byJournal = (slug) => pub.filter(a => a.journal === slug);
 // ---------------------------------------------------------------- layout
 const journalsMenu = () => OWN.map(j => `<a href="/journals/${j.slug}/">${jimg(j, 'mark', 'mm', '')}<span><b>${esc(j.name)}</b><small>${esc(j.code)}${j.issn ? ' · ISSN ' + esc(j.issn) : ''}</small></span></a>`).join('') + (HOSTED.length ? `<a href="/journals/#hosted" class="mm-more"><span><b>Hosted journals</b><small>${HOSTED.length} journal${HOSTED.length === 1 ? '' : 's'} from schools and universities</small></span></a>` : '');
 
-function layout({ title, desc = site.description, canonical, head = '', body, j = null, noindex = false, bodyClass = '' }) {
+// SEO: page titles of at most 65 characters and descriptions of 50–160, worked out automatically for every page.
+const clip = (t, n) => { t = String(t).trim(); if (t.length <= n) return t; const c = t.slice(0, n - 1); const k = c.lastIndexOf(' '); return (k > n * 0.6 ? c.slice(0, k) : c).replace(/[\s,;:.\-–—|·]+$/, '') + '…'; };
+function seoTitle(title, j) {
+  if (!title) return `${site.name} — ${site.tagline}`;
+  const t = strip(title), full = `${t} | ${j ? j.code + ' | ' : ''}${site.name}`;
+  if (full.length <= 65) return full;
+  if (j && `${t} | ${j.code}`.length <= 65) return `${t} | ${j.code}`;
+  if (`${t} | ${site.name}`.length <= 65 && !j) return `${t} | ${site.name}`;
+  return j ? `${clip(t, 65 - j.code.length - 3)} | ${j.code}` : clip(t, 65);
+}
+function seoDesc(desc, title, j) {
+  let d = strip(desc || '');
+  const ctx = j ? `${j.name} (${j.code}), an open-access, peer-reviewed journal of ACRI Journals.` : 'ACRI Journals: open-access, peer-reviewed journals published by ACRI, Ahmedabad.';
+  if (!d && j && strip(title || '') === j.name) d = `${j.name} (${j.code}) is an open-access, peer-reviewed journal${j.school ? ' of the ' + j.school : ''}, published on ACRI Journals: free to read, with DOIs and permanent archiving.`;
+  if (!d) d = title ? `${strip(title)}. ${ctx}` : site.description;
+  if (d.length < 50) d = `${d.replace(/\.?$/, '.')} ${ctx}`;
+  return clip(d, 160);
+}
+
+function layout({ title, desc = null, canonical, head = '', body, j = null, noindex = false, bodyClass = '' }) {
   const accent = j ? `<style>:root{--accent:${j.accent};--accent-tint:${j.accentTint || '#F3F5F8'}}</style>` : '';
-  const fullTitle = title ? `${title} | ${j ? j.code + ' | ' : ''}${site.name}` : `${site.name} — ${site.tagline}`;
+  const fullTitle = seoTitle(title, j);
+  if (desc == null) desc = j ? `${title ? strip(title) + ' — ' : ''}${j.name}. ${j.scope || ''}` : site.description;
+  const metaDesc = seoDesc(desc, title, j);
   return `<!doctype html>
 <html lang="${site.language}" data-api="${esc(site.apiUrl)}"${j && j.partner ? ` data-hosted="${j.slug}"` : ''}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(fullTitle)}</title>
-<meta name="description" content="${esc(strip(desc).slice(0, 300))}">
+<meta name="description" content="${esc(metaDesc)}">
 ${canonical ? `<link rel="canonical" href="${esc(canonical)}">` : ''}
 ${noindex ? '<meta name="robots" content="noindex,nofollow">' : ''}${site.googleSiteVerification ? `<meta name="google-site-verification" content="${esc(site.googleSiteVerification)}">` : ''}${site.bingSiteVerification ? `<meta name="msvalidate.01" content="${esc(site.bingSiteVerification)}">` : ''}
 <link rel="icon" href="/assets/img/favicon.svg" type="image/svg+xml"><link rel="icon" href="/assets/img/favicon-32.png" sizes="32x32"><link rel="apple-touch-icon" href="/assets/img/apple-touch-icon.png">
@@ -105,7 +126,7 @@ ${noindex ? '<meta name="robots" content="noindex,nofollow">' : ''}${site.google
 <link rel="alternate" type="application/rss+xml" title="${esc(j ? j.name : site.name)}" href="${j ? `/journals/${j.slug}/rss.xml` : '/rss.xml'}">
 <meta property="og:site_name" content="${esc(site.name)}">
 <meta property="og:title" content="${esc(title || site.name)}">
-<meta property="og:description" content="${esc(strip(desc).slice(0, 300))}">
+<meta property="og:description" content="${esc(metaDesc)}">
 ${canonical ? `<meta property="og:url" content="${esc(canonical)}">` : ''}
 <meta property="og:image" content="${BASE}/assets/img/og.png">
 <meta name="twitter:card" content="summary_large_image">
@@ -146,7 +167,7 @@ function journalMast(j) {
   return `<div class="jmast"><div class="wrap">
   <div class="top">
     <a class="jmark" href="/journals/${j.slug}/">${jimg(j, 'mark')}</a>
-    <div><div class="cob">${pubLine(j)}</div><h1><a href="/journals/${j.slug}/">${esc(j.name)}</a></h1>
+    <div><div class="cob">${pubLine(j)}</div><${currentTab === 'home' ? 'h1' : 'p'} class="jmh"><a href="/journals/${j.slug}/">${esc(j.name)}</a></${currentTab === 'home' ? 'h1' : 'p'}>
     <div class="sub">${j.issnOnline ? `e-ISSN ${esc(j.issnOnline)} · ` : ''}${j.issnPrint ? `p-ISSN ${esc(j.issnPrint)} · ` : ''}${esc(j.frequency || '')} · Open access · Since ${esc(j.startYear || j.since || '')}</div></div>
     <div class="cta"><a class="btn btn-ghost" href="/journals/${j.slug}/for-authors/">Author guidelines</a>${j.partner ? `<a class="btn btn-ghost" href="/journals/${j.slug}/login/">Sign in</a>` : ''}${jsamClosed(j) ? '<span class="btn btn-ghost" aria-disabled="true" style="opacity:.6;cursor:default">Not accepting submissions</span>' : `<a class="btn btn-accent" href="${submitUrl(j)}">Submit manuscript</a>`}</div>
   </div>
@@ -618,8 +639,8 @@ function journalHome(j) {
   const lead = list.find(a => a.featured) || list[0];
   const body = `
 <section class="hero"><div class="wrap">
-  ${lead ? `<a class="feature" href="${lead.path}"><div class="art">${coverArt(lead.id, j.accent, artText(lead))}</div><span class="kicker">${esc(lead.type)}</span><h1>${lead.title}</h1><p>${esc(snippet(lead, 240))}</p><div class="meta">${esc(authorsShort(lead.authors))}</div></a>`
-    : `<div class="feature"><div class="art">${coverArt(j.slug, j.accent)}</div><span class="kicker">Call for papers</span><h1>${esc(j.name)}</h1><p>${esc(j.scope)}</p><a class="btn btn-accent" href="/portal/#/submit?journal=${j.slug}">Submit a manuscript</a></div>`}
+  ${lead ? `<a class="feature" href="${lead.path}"><div class="art">${coverArt(lead.id, j.accent, artText(lead))}</div><span class="kicker">${esc(lead.type)}</span><h2>${lead.title}</h2><p>${esc(snippet(lead, 240))}</p><div class="meta">${esc(authorsShort(lead.authors))}</div></a>`
+    : `<div class="feature"><div class="art">${coverArt(j.slug, j.accent)}</div><span class="kicker">Call for papers</span><h2>${esc(j.name)}</h2><p>${esc(j.scope)}</p><a class="btn btn-accent" href="/portal/#/submit?journal=${j.slug}">Submit a manuscript</a></div>`}
   <div class="stack"><h2>New Online</h2>${list.slice(0, 5).map(a => itemCard(a, false)).join('') || '<p class="meta" style="padding:16px 0">Articles will appear here as they are published.</p>'}</div>
 </div></section>
 ${iss.length ? `<section class="sec"><div class="wrap"><div class="sec-h"><h2>Current Issue</h2><a href="/journals/${j.slug}/archive/">All issues →</a></div>
