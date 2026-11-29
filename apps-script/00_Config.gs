@@ -23,7 +23,7 @@
  */
 
 /** AES: the ACRI Editorial System. Bump the version with every code update. */
-const AES = { NAME: 'AES', FULL: 'ACRI Editorial System', VERSION: '2.1.0' };
+const AES = { NAME: 'AES', FULL: 'ACRI Editorial System', VERSION: '2.2.0' };
 
 const CFG = {
   APP: 'ACRI Journals',
@@ -78,6 +78,15 @@ const SCHEMA = {
   EthicsCases: ['id', 'ref', 'kind', 'subId', 'journal', 'title', 'status', 'raisedBy', 'raisedRole', 'reason', 'applicant', 'details', 'files', 'authorNote', 'votes', 'comments', 'decision', 'conditions', 'validUntil', 'decidedBy', 'decidedAt', 'letterRef', 'letterFileId', 'created', 'updated'],
   JsamCases: ['id', 'ref', 'kind', 'journal', 'appId', 'title', 'status', 'summary', 'openedBy', 'created', 'updated', 'votes', 'comments', 'responses', 'outcome', 'closedAt', 'usedFor'],
   JsamLog: ['ref', 'ts', 'caseId', 'journal', 'action', 'reason', 'by', 'byEmail', 'prevStatus', 'newStatus', 'letterFileId', 'notified'],
+  // Certificates made as drafts and issued by the office (review, publication, conference participation and presentation).
+  Certs: ['id', 'kind', 'status', 'journal', 'confId', 'subjectId', 'name', 'email', 'title', 'details', 'ref', 'fileId', 'created', 'issuedAt', 'issuedBy', 'sentTo'],
+  // Conferences. Registrations, papers and feedback are personal data: deleted 28 days after the conference ends.
+  Conferences: ['id', 'slug', 'name', 'short', 'theme', 'description', 'start', 'end', 'venue', 'city', 'mode', 'onlineInfo', 'regOpen', 'regClose', 'capacity', 'fee', 'papers', 'paperDeadline', 'journal', 'contactEmail', 'status', 'details', 'stats', 'created', 'createdBy', 'updated', 'draftsAt', 'feedbackSentAt', 'purgedAt'],
+  ConfRegs: ['id', 'confId', 'name', 'email', 'phone', 'institution', 'category', 'status', 'attended', 'token', 'created', 'feedbackAt'],
+  ConfPapers: ['id', 'confId', 'userId', 'title', 'abstract', 'authors', 'track', 'fileId', 'fileName', 'status', 'note', 'subId', 'created', 'updated'],
+  ConfFeedback: ['id', 'confId', 'regId', 'nps', 'rating', 'liked', 'improve', 'created'],
+  // What visitors type into the site's search box: one row per term per month, counts only (no visitor data).
+  SearchTerms: ['id', 'term', 'month', 'count', 'zero', 'last'],
   Partners: ['id', 'name', 'type', 'url', 'logoUrl', 'country', 'description', 'contactName', 'contactEmail', 'contactPhone', 'journals', 'message', 'status', 'showOnSite', 'order', 'created', 'decidedAt', 'decidedBy', 'note'],
 };
 

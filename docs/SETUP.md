@@ -340,3 +340,18 @@ A public, clickable chart of ACRI Journals: ACRI and its President, the Controll
   - It is **unlisted**: not in any menu, not in the sitemap, `noindex` meta and `X-Robots-Tag: noindex, nofollow` header. It is deliberately **not** listed in robots.txt, which would advertise it. Anyone with the link can still open it, so never put secrets in it.
   - If this project's history is ever lost, give the content of /handbook/ to a developer or an AI assistant to continue from there.
 - Search-engine verification: add `"googleSiteVerification": "<code>"` and/or `"bingSiteVerification": "<code>"` to `config/site.json` to put the meta tag on every page.
+
+## AES 2.2: conferences, certificates and search insights
+
+**Update steps**
+1. Replace the Apps Script code with `apps-script-single/Code.gs`.
+2. In the Apps Script editor: Project Settings → tick "Show appsscript.json in editor". Open `appsscript.json` and add `"https://www.googleapis.com/auth/webmasters.readonly"` to `oauthScopes` (or paste the file from `apps-script/appsscript.json`).
+3. Run `setup()` once and approve the new permission. It adds the sheets Certs, Conferences, ConfRegs, ConfPapers, ConfFeedback and SearchTerms.
+4. Deploy → Manage deployments → edit → New version (the URL stays the same).
+5. Search Console: add the Google account that owns AES as a user of the property (restricted is enough). If the property is not `sc-domain:<your domain>`, set Admin → Settings → Search.
+
+**Certificates** (Admin → Certificates): drafts are made automatically for peer reviews, publications and conferences. Preview, download a preview PDF, correct the name/email, then Issue: reference number, PDF on the letterhead, /verify/, email with the PDF. Issued certificates can be resent or revoked.
+
+**Conferences** (Admin → Conferences): create, publish (the page appears at /conferences/<slug>/ after the site build), see registrations, mark attendance, export CSV, accept papers and send them to the linked journal as draft submissions. Automatic: certificate drafts the day after; feedback email at +14 days; deletion of all personal data at +28 days (totals, NPS and published papers remain). Authors submit papers at /portal/#/conferences.
+
+**Search insights** (Admin, Controller, Strategist → Search insights): Google searches, clicks, landing pages, opportunities, countries, devices; and what visitors type in the site's search box.

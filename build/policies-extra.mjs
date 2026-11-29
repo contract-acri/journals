@@ -166,7 +166,9 @@ export function extraPolicies(site) {
 <tr><td>Ethics Committee case files and decisions</td><td>At least 7 years</td><td>Committee members and the office</td></tr>
 <tr><td>JSAM cases and the JSAM log</td><td>Permanently</td><td>The JSAM Administrator and members</td></tr>
 <tr><td>Appointments, agreements, letters and certificates</td><td>Permanently</td><td>The person, and the office</td></tr>
-<tr><td>Email logs</td><td>3 years</td><td>The office</td></tr>
+<tr><td>Conference registrations, attendance, conference papers and feedback</td><td>28 days after the conference ends (then only totals are kept; see <a href="/policies/conferences/">Conferences and Events</a>)</td><td>The office</td></tr>
+<tr><td>Words typed into the website's search box (counts only, no visitor data)</td><td>13 months</td><td>The office and the Strategist</td></tr>
+<tr><td>Email logs</td><td>3 years (entries about a conference: 28 days after it ends)</td><td>The office</td></tr>
 <tr><td>Security and access logs</td><td>At least 180 days</td><td>The administrators</td></tr>
 <tr><td>Accounts</td><td>Until you ask us to close them</td><td>You, and the office</td></tr></tbody></table>
 <p>Records needed for a misconduct investigation, a complaint or a legal claim are kept until it is closed. The editorial record cannot be edited after the event: corrections are added as new entries. Records are deleted securely at the end of their period. Your rights over your personal data are in the <a href="/policies/privacy/">Privacy Policy</a>.</p>` },
@@ -238,11 +240,28 @@ export function extraPolicies(site) {
 <li>Student roles are shown with a student title on the editorial board page (for example, Student Editor), and students receive a certificate for their service.</li></ul>` },
 
 { slug: 'certificates-and-recognition', group: 'People & conduct', title: 'Certificates and Recognition', summary: 'The certificates ACRI Journals issues, and what they mean.', html: `
-<ul><li><b>Certificate of publication</b>: for each author of a published article.</li>
-<li><b>Certificate of reviewing</b>: for a completed review, on request to the editorial office.</li>
+<ul><li><b>Certificate of Publication</b>: for each author of a published article.</li>
+<li><b>Certificate of Peer Review</b>: for each completed review. Because peer review is double-blind, it names the journal and the month, not the manuscript.</li>
+<li><b>Certificates of Participation and of Presentation</b>: for people who attended a conference hosted by ACRI Journals (as recorded by the organisers), and for the presenting author of each accepted paper.</li>
 <li><b>Letter of Appointment</b>: for every editorial and management appointment, setting out the role and its responsibilities.</li>
 <li><b>Certificate of service</b>: when an appointment ends.</li></ul>
-<p>Certificates of publication and Letters of Appointment carry a reference number that can be checked at <a href="/verify/">/verify/</a>. Certificates are issued only by ACRI Journals, for things that actually happened. ACRI Journals does not sell certificates and does not issue them for acceptance alone. Altered or forged certificates are reported to the holder's institution.</p>` },
+<h2>How certificates are issued</h2><p>Certificates are printed on the ACRI Journals letterhead and signed by the Controller of Journals (conference certificates also by the President of ACRI). AES, the ACRI Editorial System, prepares each certificate as a draft when the event happens: when a review is submitted, an article is published or a conference ends. The journal office checks the draft, corrects the name if needed, and issues it. Only then does it receive its reference number and is emailed to the recipient as a PDF. Nothing is issued automatically.</p>
+<p>Every issued certificate carries a reference number that anyone can check at <a href="/verify/">/verify/</a>. A certificate issued in error is revoked, and /verify/ then shows it as revoked. Certificates are issued only by ACRI Journals, for things that actually happened. ACRI Journals does not sell certificates and does not issue them for acceptance alone. Altered or forged certificates are reported to the holder's institution.</p>` },
+
+{ slug: 'conferences', group: 'Governance & operations', title: 'Conferences and Events', summary: 'How ACRI Journals runs conferences, handles registrations and papers, and deletes participants\' data.', html: `
+<p>ACRI Journals hosts conferences and similar events. This policy explains how registration, papers, feedback and personal data are handled. It adds to the <a href="/policies/privacy/">Privacy Policy</a>.</p>
+<h2>1. Registration</h2><ul><li>Anyone can register on the conference page without an account. We ask for a name and email address, and optionally a phone number, institution and category.</li>
+<li>Places may be limited. When a conference is full, new registrations join a waiting list and move up automatically if someone cancels.</li>
+<li>Registrants can view or cancel their registration from the link in their confirmation email until the conference starts.</li></ul>
+<h2>2. Papers</h2><ul><li>Papers are submitted through the ACRI Journals portal with an ACRI One account. The organisers decide which papers are presented and tell each author.</li>
+<li>Where a conference is linked to an ACRI journal, the organisers may invite accepted papers to that journal. The paper then goes through the journal's normal double-blind peer review and editorial decision. <b>Acceptance at a conference is never acceptance by a journal.</b></li>
+<li>Papers submitted to a conference are not published by the conference and remain the authors' work.</li></ul>
+<h2>3. Feedback</h2><p>Fourteen days after a conference ends, everyone registered receives one email asking for feedback: a score from 0 to 10 and, optionally, comments. Feedback stays open for fourteen days. Feedback is used only to improve future events. We publish the overall Net Promoter Score, never individual answers.</p>
+<h2>4. Deletion of personal data</h2><p><b>Twenty-eight days after a conference ends, all of its personal data is deleted automatically</b>: registrations, contact details, attendance records, conference papers and their files, feedback answers, unissued certificate drafts, and the email log entries about them. Registration links stop working.</p>
+<p>What remains is only: the number of people who registered and attended, the number of papers, the Net Promoter Score, and the list of papers that went on to be published in an ACRI journal (these are public articles). Certificates already issued remain in the register of documents, so that their holders can prove them at <a href="/verify/">/verify/</a>.</p>
+<h2>5. Certificates</h2><p>Attendees recorded as present receive a Certificate of Participation, and presenting authors a Certificate of Presentation, under the <a href="/policies/certificates-and-recognition/">Certificates and Recognition</a> policy.</p>
+<h2>6. Conduct and safeguarding</h2><p>Everyone at an ACRI Journals event is expected to treat others with respect; harassment and discrimination are not tolerated, and organisers may ask anyone who behaves so to leave. Events involving school students follow the <a href="/policies/child-safeguarding/">Child Safeguarding policy</a>. Concerns can be raised with the organisers or at <a href="mailto:${E}">${E}</a>.</p>
+<h2>7. Cancellation</h2><p>If a conference is cancelled, everyone registered is told by email. Its data is deleted on the same schedule as above.</p>` },
 
 // ================================================================== Governance & operations
 { slug: 'policy-governance', group: 'Governance & operations', title: 'How These Policies Are Made and Changed', summary: 'Who approves policies, how they are reviewed, and how changes are announced.', html: `

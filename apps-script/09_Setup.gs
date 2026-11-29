@@ -61,7 +61,7 @@ function selfTest() {
 
 /** Runs every morning: reviewer reminders, editorial term reminders/endings, scheduled automations. */
 function dailyTick() {
-  [dailyReminders, termsTick, automationsTick, issnTick, committeesTick].forEach(fn => { try { fn(); } catch (e) { console.error(fn.name, e); } });
+  [dailyReminders, termsTick, automationsTick, issnTick, committeesTick, conferencesTick, searchTermsTick].forEach(fn => { try { fn(); } catch (e) { console.error(fn.name, e); } });
 }
 
 /** Copy each journal's settings from the website repository (content/journals/<slug>/journal.json) into the sheet.

@@ -93,10 +93,11 @@ function prod_publish(p, u) {
   update_('Submissions', 'id', s.id, { status: 'published', published: a.published, volume: a.volume, issue: a.issue, updated: now_() });
   log_(s.id, u.id, 'published', 'Published ' + a.published + (a.volume ? ' in Vol ' + a.volume + '(' + a.issue + ')' : ' (New Online)'), true);
   const sm = submitter_(s), j = journalRow_(s.journal);
-  let certs = [];
-  try { certs = certificatesFor_(s.journal, s.id, true).map(c => ({ name: c.file, b64: c.b64 })); } catch (e) { console.error('certificates', e); }
-  mailTemplate_('published', authorEmails_(s), { name: sm ? sm.given : '', title: s.title, journal: j.name, doi: s.doi, url: articleUrl_(s), certs: certs.length }, { journal: s.journal, attachments: certs });
+  // Certificates of publication are made as drafts; the office previews and issues them (Letters & email → Certificates).
+  try { certDraftsForArticle_(s.journal, s.id); } catch (e) { console.error('certificate drafts', e); }
+  mailTemplate_('published', authorEmails_(s), { name: sm ? sm.given : '', title: s.title, journal: j.name, doi: s.doi, url: articleUrl_(s), certSoon: true }, { journal: s.journal });
   try { onArticlePublished_(s); } catch (e) { console.error(e); }
+  try { confOnPublished_(s); } catch (e) { console.error(e); }
   return { ok: true, message: 'Published. The article will be live in about 2–4 minutes. Then register the DOI.' };
 }
 

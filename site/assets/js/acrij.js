@@ -92,6 +92,7 @@
     const p = new URLSearchParams(location.search), q = p.get('q') || '', jf = p.get('j') || '';
     const input = $('#search-q'); input.value = q;
     fetch('/search/index.json').then(r => r.json()).then(idx => {
+      let logged = '';
       const run = () => {
         const terms = input.value.toLowerCase().split(/\s+/).filter(Boolean);
         const jsel = $('#search-j').value;
@@ -103,6 +104,9 @@
         res.sort((a, b) => b.sc - a.sc || b.d.d.localeCompare(a.d.d));
         const e = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
         $('#search-count').textContent = `${res.length} result${res.length === 1 ? '' : 's'}${terms.length ? ` for “${input.value}”` : ''}`;
+        // Count what people search for (the words only, no visitor data), once per search.
+        const qv = input.value.trim().toLowerCase();
+        if (qv.length > 1 && qv !== logged) { logged = qv; const api = window.ACRIJ_API || document.documentElement.dataset.api; if (api) { try { navigator.sendBeacon(api, new Blob([JSON.stringify({ action: 'public.searchLog', q: qv, n: res.length })], { type: 'text/plain' })); } catch (e) { } } }
         sr.innerHTML = res.slice(0, 100).map(({ d }) => `<div class="toc-item"><div><span class="atype">${e(d.jc)} · ${e(d.ty || '')}</span><h3><a href="${d.u}">${e(d.t)}</a></h3><div class="meta">${e(d.a)}</div><div class="meta" style="margin-top:6px">${e(d.s.slice(0, 220))}…</div></div><div class="acts"><span class="meta">${d.d}</span></div></div>`).join('');
       };
       if (jf) $('#search-j').value = jf;

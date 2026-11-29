@@ -129,6 +129,7 @@
       if (p0 === 'tools') return await vTools(q);
       if (p0 === 'ethics') return await vEthics(parts[1], q);
       if (p0 === 'jsam-notice') return await vJsamNotices();
+      if (p0 === 'conferences') return await vConfPapers(q);
       app.innerHTML = '<div class="empty">Page not found.</div>';
       delete RETRIED[here];
     } catch (e) {
@@ -553,7 +554,8 @@
       <div class="f"><label>Note for editors (optional)</label><input name="reviewNote" value="${esc(u.reviewNote || '')}" placeholder="e.g. on leave in December; quantitative papers preferred"></div>
       ${['eic', 'senior', 'editor', 'board'].some(r => (S.user?.roles?.[r] || []).length) || isAdmin() ? `<h3>Board page photo</h3><div style="display:flex;gap:12px;align-items:center"><img id="phprev" src="${esc(u.photo || '')}" style="width:64px;height:64px;border-radius:50%;object-fit:cover;background:#EEF1F5;${u.photo ? '' : 'visibility:hidden'}"><input type="file" id="phfile" accept="image/*" class="inp"><button type="button" class="btn btn-ghost" id="phsave">Save photo</button></div>` : ''}
       <h3>Change password</h3><div class="row2"><div class="f"><input name="currentPassword" type="password" placeholder="Current password" class="inp"></div><div class="f"><input name="newPassword" type="password" placeholder="New password" class="inp"></div></div>
-      <button class="btn btn-primary">Save profile</button></form><div id="mysig"></div>`;
+      <button class="btn btn-primary">Save profile</button></form><div id="mycerts"></div><div id="mysig"></div>`;
+    api('certs.mine').then(m => { if (!m.items.length) return; $('#mycerts').innerHTML = `<div class="panel" style="max-width:760px"><h3 style="margin-top:0">My certificates</h3>${m.items.map(c => `<div style="display:flex;justify-content:space-between;gap:10px;align-items:center;border-top:1px solid var(--line);padding:8px 0"><div><b>${esc(c.label)}</b><div class="meta">${esc(c.ref)} · ${fmt(c.issuedAt)}${c.conf ? ' · ' + esc(c.conf) : c.journal ? ' · ' + esc(c.journal.toUpperCase()) : ''}</div></div><button class="mini" data-mc="${c.id}">⤓ PDF</button></div>`).join('')}</div>`; $$('[data-mc]').forEach(b => b.onclick = () => run(b, async () => { const f = await api('certs.file', { id: b.dataset.mc }); download(f.name, f.mime, f.data); })); }).catch(() => { });
     // My signature: for the President of ACRI, the Controller of Journals, the Strategist and board members.
     api('office.sig').then(o => {
       if (!o.canSign || !$('#mysig')) return;
@@ -570,9 +572,9 @@
     const adm = isAdmin(), ctl = !adm && isController(), strat = !adm && !ctl && isStrategist();
     if (!adm && !ctl && !strat && !eicOf().length) return go('');
     // Admin: everything. Controller of Journals: the office (no People, Settings or JSAM). Strategist: growth only.
-    const T = adm ? [['overview', 'Overview'], ['growth', 'Growth'], ['manuscripts', 'Manuscripts'], ['import', 'Import submission'], ['hosting', 'Hosted journals'], ['team', 'Editorial team'], ['journals', 'Journals'], ['issues', 'Issues'], ['backissues', 'Back issues'], ['indexing', 'ISSN & indexing'], ['email', 'Email & campaigns'], ['messages', 'Messages'], ['letters', 'Letters & email'], ['partners', 'Partners'], ['ethics', 'Ethics Committee'], ['jsam', 'JSAM'], ['users', 'People'], ['settings', 'Settings']]
-      : ctl ? [['overview', 'Overview'], ['growth', 'Growth'], ['manuscripts', 'Manuscripts'], ['import', 'Import submission'], ['hosting', 'Hosted journals'], ['team', 'Editorial team'], ['journals', 'Journals'], ['issues', 'Issues'], ['backissues', 'Back issues'], ['indexing', 'ISSN & indexing'], ['email', 'Email & campaigns'], ['messages', 'Messages'], ['letters', 'Letters & email'], ['partners', 'Partners'], ['ethics', 'Ethics Committee']]
-      : strat ? [['growth', 'Growth'], ['indexing', 'ISSN & indexing'], ['hosting', 'Hosting pipeline'], ['email', 'Email & campaigns'], ['partners', 'Partners']]
+    const T = adm ? [['overview', 'Overview'], ['growth', 'Growth'], ['search', 'Search insights'], ['manuscripts', 'Manuscripts'], ['import', 'Import submission'], ['hosting', 'Hosted journals'], ['team', 'Editorial team'], ['journals', 'Journals'], ['issues', 'Issues'], ['backissues', 'Back issues'], ['indexing', 'ISSN & indexing'], ['email', 'Email & campaigns'], ['messages', 'Messages'], ['letters', 'Letters & email'], ['certificates', 'Certificates'], ['conferences', 'Conferences'], ['partners', 'Partners'], ['ethics', 'Ethics Committee'], ['jsam', 'JSAM'], ['users', 'People'], ['settings', 'Settings']]
+      : ctl ? [['overview', 'Overview'], ['growth', 'Growth'], ['search', 'Search insights'], ['manuscripts', 'Manuscripts'], ['import', 'Import submission'], ['hosting', 'Hosted journals'], ['team', 'Editorial team'], ['journals', 'Journals'], ['issues', 'Issues'], ['backissues', 'Back issues'], ['indexing', 'ISSN & indexing'], ['email', 'Email & campaigns'], ['messages', 'Messages'], ['letters', 'Letters & email'], ['certificates', 'Certificates'], ['conferences', 'Conferences'], ['partners', 'Partners'], ['ethics', 'Ethics Committee']]
+      : strat ? [['growth', 'Growth'], ['search', 'Search insights'], ['indexing', 'ISSN & indexing'], ['hosting', 'Hosting pipeline'], ['email', 'Email & campaigns'], ['partners', 'Partners']]
       : [...(jadminOf().length ? [['journals', 'Journal settings'], ['issues', 'Issues']] : []), ['messages', 'Messages'], ['team', 'Editorial team'], ['indexing', 'ISSN & indexing'], ['email', 'Email & campaigns'], ['jsamn', 'JSAM notices']];
     if (tab === 'jsamn') return go('jsam-notice');
     if (!T.some(t => t[0] === tab)) tab = T[0][0];
@@ -582,7 +584,7 @@
     const AJ = (adm || ctl || strat) ? await api('adm.journals') : null; S.admitted = AJ ? AJ.admitted || [] : [];
     const J = AJ ? AJ.items : jadminOf().length ? (await api('adm.journals')).items.concat((await api('public.journals')).journals.filter(j => eicOf().includes(j.slug) && !jadminOf().includes(j.slug))) : (await api('public.journals')).journals.filter(j => eicOf().includes(j.slug));
     const jsel = (name, val, withNet) => `<select name="${name}" class="inp" style="width:auto">${withNet ? `<option value="network" ${val === 'network' ? 'selected' : ''}>All journals (network)</option>` : ''}${J.map(j => `<option value="${j.slug}" ${val === j.slug ? 'selected' : ''}>${esc(j.code)}</option>`).join('')}</select>`;
-    const T2 = { overview: tOverview, manuscripts: tManuscripts, users: tUsers, team: tTeam, journals: tJournals, issues: tIssues, backissues: tBack, email: tEmail, partners: tPartners, indexing: tIndexing, messages: tMessages, settings: tSettings, letters: tLetters, import: tImport, hosting: tHosting, growth: tGrowth, ethics: tEthicsAdmin, jsam: tJsamAdmin };
+    const T2 = { overview: tOverview, manuscripts: tManuscripts, users: tUsers, team: tTeam, journals: tJournals, issues: tIssues, backissues: tBack, email: tEmail, partners: tPartners, indexing: tIndexing, messages: tMessages, settings: tSettings, letters: tLetters, import: tImport, hosting: tHosting, growth: tGrowth, ethics: tEthicsAdmin, jsam: tJsamAdmin, certificates: tCerts, conferences: tConfs, search: tSearch };
     await T2[tab](box, q, J, jsel);
   }
 
@@ -1203,7 +1205,7 @@ board,,Asha,Mehta,asha.mehta@university.edu,PhD,Professor,Department of Manageme
     }
 
     if (v === 'certs') {
-      box.innerHTML = head + `<p>Certificates of publication are made automatically for every author when an article is published, attached to the "published" email, and downloadable by authors in their portal. Here you can download them for any article, including back issues.</p>
+      box.innerHTML = head + `<div class="msg info">Since AES 2.2, certificates (peer review, publication, conferences) are made as drafts and issued from <a href="#/admin/certificates"><b>Admin → Certificates</b></a>. Below you can still download the certificates of publication issued before that.</div>
         <form id="cf" class="grid2" style="gap:4px 14px;max-width:760px"><div class="f"><label>Journal</label><select name="journal" class="inp">${J.map(j => `<option value="${j.slug}">${esc(j.code)}</option>`).join('')}</select></div><div class="f"><label>Article ID</label><input name="id" class="inp" placeholder="IJBMRS-2026-004"></div>
         <div style="grid-column:1/-1;display:flex;gap:8px"><button class="btn btn-primary">Show certificates</button><button type="button" class="btn btn-ghost" id="creset">Re-make (after a correction)</button></div></form><div id="cl" style="margin-top:16px"></div>`;
       wire();
@@ -1424,6 +1426,182 @@ board,,Asha,Mehta,asha.mehta@university.edu,PhD,Professor,Department of Manageme
   }
   async function tJsamAdmin(box) {
     box.innerHTML = `<div class="msg info"><b>JSAM</b>, the Journal Standards, Admissions and Monitoring Committee, admits new journals and can issue a notice of concern, place a journal under review, pause its submissions, suspend, reinstate or delist it. Published articles are never removed. JSAM has its own portal and its own sign-in: only the JSAM Administrator takes actions, and members' names are private.</div><a class="btn btn-primary" href="/jsam/" target="_blank">Open JSAM ↗</a> <span class="meta" style="margin-left:8px">You will be asked to sign in to JSAM.</span>`;
+  }
+
+  // ================================================================ AES 2.2: certificates, conferences, search insights
+  const CK = { review: 'Peer review', publication: 'Publication', participation: 'Participation', presentation: 'Presentation' };
+  // ---------- Certificates: drafts are made automatically; the office previews, corrects and issues them.
+  async function tCerts(box, q, J) {
+    const kind = q.kind || '', status = q.status === undefined ? 'draft' : q.status;
+    const r = await api('certs.list', { kind, status });
+    const sel = (name, val, opts) => `<select data-f="${name}" class="inp" style="width:auto">${opts.map(([k, l]) => `<option value="${k}" ${val === k ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
+    const chips = Object.entries(r.drafts).map(([k, n]) => `<a class="pill" href="#/admin/certificates?kind=${k}&status=draft" style="margin-right:6px">${esc(CK[k] || k)}: ${n} draft${n === 1 ? '' : 's'}</a>`).join('') || '<span class="meta">No drafts waiting.</span>';
+    box.innerHTML = `<div class="msg info">Certificates are made as <b>drafts</b> automatically: <b>peer review</b> when a reviewer submits a report, <b>publication</b> for every author when an article is published, and <b>participation</b> / <b>presentation</b> after a conference. Nothing is sent until you click <b>Issue</b>: the certificate then gets its ACRIJ reference number, is saved as a PDF on the letterhead, can be checked at /verify/ and is emailed to the recipient.</div>
+      <div style="margin:4px 0 14px">${chips}</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px">${sel('kind', kind, [['', 'All kinds'], ...Object.entries(CK)])}${sel('status', status, [['draft', 'Drafts'], ['issued', 'Issued'], ['revoked', 'Revoked'], ['', 'All']])}
+      <span style="flex:1"></span>${status === 'draft' ? '<button class="btn btn-primary" id="isel">Issue selected</button>' : ''}</div>
+      <div id="cp"></div>
+      ${r.items.length ? `<table class="list"><thead><tr>${status === 'draft' ? '<th><input type="checkbox" id="call"></th>' : ''}<th>Certificate</th><th>Recipient</th><th>For</th><th>Status</th><th></th></tr></thead><tbody>${r.items.map(c => `<tr>
+        ${status === 'draft' ? `<td><input type="checkbox" data-c="${c.id}"></td>` : ''}<td><b>${esc(CK[c.kind])}</b><div class="meta">${esc(c.ref || 'made ' + fmt(c.created))}</div></td>
+        <td>${esc(c.name)}<div class="meta">${esc(c.email || 'no email: download and send it yourself')}</div></td><td class="meta" style="max-width:320px">${esc(c.about)}</td>
+        <td>${st(c.status === 'issued' ? 'published' : c.status === 'revoked' ? 'rejected' : 'draft', c.status === 'issued' ? 'Issued ' + fmt(c.issuedAt) : c.status)}</td>
+        <td style="white-space:nowrap">${c.status === 'draft' ? `<button class="mini" data-pv="${c.id}">Preview</button> <button class="mini" data-ed="${c.id}">Edit</button> <button class="mini" data-is="${c.id}">Issue</button> <button class="mini danger" data-dx="${c.id}">Discard</button>`
+          : `<button class="mini" data-pv="${c.id}">View</button> <button class="mini" data-dl="${c.id}">⤓ PDF</button>${c.status === 'issued' ? ` <button class="mini" data-rs="${c.id}">Resend</button> <button class="mini danger" data-rv="${c.id}">Revoke</button>` : ''}`}</td></tr>`).join('')}</tbody></table>` : '<div class="empty">Nothing here.</div>'}
+      <details class="panel" style="border:1px solid var(--line);margin-top:22px"><summary><b>Make publication certificates for an older article</b> <span class="meta">(back issues, or articles published before AES 2.2)</span></summary>
+        <form id="mk" style="display:flex;gap:10px;align-items:end;flex-wrap:wrap;margin-top:12px"><div class="f"><label>Journal</label><select name="journal" class="inp">${J.map(j => `<option value="${j.slug}">${esc(j.code)}</option>`).join('')}</select></div><div class="f"><label>Article ID</label><input name="id" class="inp" placeholder="IJBMRS-2025-004"></div><button class="btn btn-ghost">Make drafts</button></form>
+        <p class="meta">Certificates issued before AES 2.2 can still be downloaded: <a href="#/admin/letters?v=certs">older certificates</a>.</p></details>`;
+    const byId = Object.fromEntries(r.items.map(c => [c.id, c]));
+    $$('[data-f]', box).forEach(s => s.onchange = () => { const f = {}; $$('[data-f]', box).forEach(x => f[x.dataset.f] = x.value); go('admin/certificates?kind=' + f.kind + '&status=' + f.status); });
+    $('#call')?.addEventListener('change', (e) => $$('[data-c]', box).forEach(x => x.checked = e.target.checked));
+    const issue = (ids, btn) => run(btn, async () => { if (!confirm(`Issue ${ids.length} certificate${ids.length === 1 ? '' : 's'}? Each gets a reference number and is emailed to the recipient. This cannot be undone (only revoked).`)) return; for (let i = 0; i < ids.length; i += 10) { const x = await api('certs.issue', { ids: ids.slice(i, i + 10) }); toast(x.message); const bad = x.results.filter(y => !y.ok); if (bad.length) toast(bad.map(y => y.error).join(' · '), true); } route(); });
+    $('#isel')?.addEventListener('click', (e) => { const ids = $$('[data-c]:checked', box).map(x => x.dataset.c); if (!ids.length) return toast('Tick the certificates to issue.', true); issue(ids, e.target); });
+    const panel = (c, inner) => { $('#cp').innerHTML = `<div class="panel" style="border:2px solid var(--navy);margin-bottom:16px"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><b>${esc(CK[c.kind])} · ${esc(c.name)}</b><button class="mini" id="cpx">Close</button></div>${inner}</div>`; $('#cpx').onclick = () => $('#cp').innerHTML = ''; $('#cp').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+    const preview = async (id) => {
+      const c = byId[id], x = await api('certs.preview', { id });
+      panel(c, `<iframe id="cpf" style="width:100%;height:640px;border:1px solid var(--line);border-radius:8px;margin:10px 0;background:#fff"></iframe><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-ghost" id="cpd">⤓ ${c.status === 'draft' ? 'Download preview (PDF)' : 'Download PDF'}</button>${c.status === 'draft' ? '<button class="btn btn-ghost" id="cpe">Edit name / email</button><button class="btn btn-primary" id="cpi">Issue and email</button>' : ''}</div>`);
+      $('#cpf').srcdoc = x.html.replace('<style>', '<style>body{max-width:760px;margin:24px auto;padding:0 28px}');
+      $('#cpd').onclick = (e) => run(e.target, async () => { const f = c.status === 'draft' ? await api('certs.preview', { id, pdf: true }) : await api('certs.file', { id }); download(f.name, f.mime, f.data); });
+      $('#cpe')?.addEventListener('click', () => edit(id)); $('#cpi')?.addEventListener('click', (e) => issue([id], e.target));
+    };
+    const edit = (id) => {
+      const c = byId[id];
+      panel(c, `<form id="cef" class="grid2" style="gap:4px 14px;margin-top:10px"><div class="f"><label>Name as printed</label><input name="name" class="inp" value="${esc(c.name)}"></div><div class="f"><label>Email (the certificate is sent here)</label><input name="email" type="email" class="inp" value="${esc(c.email)}"></div>
+        ${c.kind === 'review' ? '' : `<div class="f" style="grid-column:1/-1"><label>${c.kind === 'publication' ? 'Article title' : c.kind === 'presentation' ? 'Paper title' : 'Conference'}</label><input name="title" class="inp" value="${esc(c.title)}"></div>`}
+        <div class="f" style="grid-column:1/-1"><label>Affiliation / institution (printed under the name; leave as is to keep)</label><input name="affiliation" class="inp" placeholder="Unchanged"></div>
+        <div style="grid-column:1/-1;display:flex;gap:8px"><button class="btn btn-primary">Save</button><button type="button" class="btn btn-ghost" id="cep">Preview</button></div></form>`);
+      $('#cef').onsubmit = (e) => { e.preventDefault(); const F = e.target.elements; run(e.submitter, async () => { const p = { id, name: F.name.value, email: F.email.value }; if (F.title) p.title = F.title.value; if (F.affiliation.value.trim()) p.affiliation = F.affiliation.value; await api('certs.update', p); toast('Saved.'); Object.assign(byId[id], p); preview(id); }); };
+      $('#cep').onclick = () => preview(id);
+    };
+    $$('[data-pv]', box).forEach(b => b.onclick = () => run(b, () => preview(b.dataset.pv)));
+    $$('[data-ed]', box).forEach(b => b.onclick = () => edit(b.dataset.ed));
+    $$('[data-is]', box).forEach(b => b.onclick = () => issue([b.dataset.is], b));
+    $$('[data-dx]', box).forEach(b => b.onclick = () => run(b, async () => { if (!confirm('Discard this draft?')) return; await api('certs.discard', { id: b.dataset.dx }); route(); }));
+    $$('[data-dl]', box).forEach(b => b.onclick = () => run(b, async () => { const f = await api('certs.file', { id: b.dataset.dl }); download(f.name, f.mime, f.data); }));
+    $$('[data-rs]', box).forEach(b => b.onclick = () => run(b, async () => { const e = prompt('Send to which email address?', byId[b.dataset.rs].email || ''); if (e === null) return; const x = await api('certs.resend', { id: b.dataset.rs, email: e }); toast(x.message); }));
+    $$('[data-rv]', box).forEach(b => b.onclick = () => run(b, async () => { if (!confirm('Revoke this certificate? /verify/ will show it as revoked. Use this only if it was issued in error.')) return; const x = await api('certs.revoke', { id: b.dataset.rv }); toast(x.message); route(); }));
+    $('#mk').onsubmit = (e) => { e.preventDefault(); const F = e.target.elements; run(e.submitter, async () => { const x = await api('certs.make', { journal: F.journal.value, articleId: F.id.value }); toast(x.message); go('admin/certificates?kind=publication&status=draft'); }); };
+  }
+
+  // ---------- Conferences (the office)
+  const PH = { draft: ['draft', 'Draft'], upcoming: ['accepted', 'Upcoming'], live: ['published', 'Happening now'], ended: ['proof', 'Ended'], feedback: ['proof', 'Feedback open'], closing: ['proof', 'Deleting data'], archived: ['withdrawn', 'Archived'], cancelled: ['cancelled', 'Cancelled'], published: ['accepted', 'Published'] };
+  const ph = (k) => st(...(PH[k] || ['draft', k]));
+  async function tConfs(box, q) {
+    if (q.edit) return confEdit(box, q.edit);
+    if (q.id) return confDetail(box, q.id, q.v || 'regs');
+    const r = await api('conf.list');
+    box.innerHTML = `<div class="msg info">Host conferences on ACRI Journals: a public page with registration, a call for papers through the portal, and accepted papers forwarded to a journal for peer review. <b>Privacy by design:</b> 14 days after a conference ends, everyone registered is asked for feedback; 28 days after it ends, all registrations, attendance, papers and feedback are deleted automatically. Only the totals, the NPS score and the published papers remain.</div>
+      <p><a class="btn btn-primary" href="#/admin/conferences?edit=new">+ New conference</a></p>
+      ${r.items.length ? `<table class="list"><thead><tr><th>Conference</th><th>Dates</th><th>Status</th><th>Registered</th><th>Papers</th><th>NPS</th></tr></thead><tbody>${r.items.map(c => `<tr class="click" data-go="admin/conferences?id=${c.id}"><td><b>${esc(c.name)}</b><div class="meta">/conferences/${esc(c.slug)}/ · ${esc(c.city || '')}</div></td><td class="meta">${esc(fmt(c.start))}${c.end && c.end !== c.start ? ' – ' + esc(fmt(c.end)) : ''}</td><td>${ph(c.phase)}</td><td>${c.registered ?? '—'}</td><td>${c.papers ?? '—'}</td><td>${c.nps == null ? '—' : c.nps}</td></tr>`).join('')}</tbody></table>` : '<div class="empty">No conferences yet.</div>'}`;
+    $$('[data-go]', box).forEach(t => t.onclick = () => go(t.dataset.go));
+  }
+  async function confEdit(box, id) {
+    const L = await api('conf.list'), c = id === 'new' ? { status: 'draft', mode: 'in-person', fee: 'Free', details: {} } : (await api('conf.get', { id })).conf, d = c.details || {};
+    const i = (n, l, v, t = 'text', extra = '') => `<div class="f"><label>${l}</label><input name="${n}" type="${t}" class="inp" value="${esc(v == null ? '' : v)}" ${extra}></div>`;
+    const ds = (v) => String(v || '').slice(0, 10);
+    box.innerHTML = `<p><a href="#/admin/conferences${id === 'new' ? '' : '?id=' + id}">← Back</a></p><form id="cf" class="grid2" style="gap:4px 18px">
+      <div class="f" style="grid-column:1/-1"><label>Name *</label><input name="name" class="inp" value="${esc(c.name || '')}" placeholder="ACRI Research Conference 2027" required></div>
+      ${i('short', 'Short name (used in the web address)', c.short, 'text', id === 'new' ? 'placeholder="ARC 2027"' : 'disabled')}${i('theme', 'Theme', c.theme)}
+      <div class="f" style="grid-column:1/-1"><label>About the conference</label><textarea name="description" rows="5" class="inp">${esc(c.description || '')}</textarea><div class="meta">Blank line = new paragraph · "- " for bullets · **bold** · [link](https://…)</div></div>
+      ${i('start', 'Starts *', ds(c.start), 'date', 'required')}${i('end', 'Ends', ds(c.end), 'date')}
+      <div class="f"><label>Held</label><select name="mode" class="inp">${[['in-person', 'In person'], ['online', 'Online'], ['hybrid', 'In person and online']].map(([k, l]) => `<option value="${k}" ${c.mode === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>${i('venue', 'Venue', c.venue)}${i('city', 'City', c.city)}
+      <div class="f"><label>Joining details for online participants <small>(emailed to registrants only, never shown on the website)</small></label><textarea name="onlineInfo" rows="2" class="inp">${esc(c.onlineInfo || '')}</textarea></div>
+      ${i('regOpen', 'Registration opens', ds(c.regOpen), 'date')}${i('regClose', 'Registration closes (default: last day)', ds(c.regClose), 'date')}
+      ${i('capacity', 'Places (0 = no limit; after that, a waiting list)', c.capacity || 0, 'number', 'min="0"')}${i('fee', 'Fee (shown on the page)', c.fee || 'Free')}
+      ${i('categories', 'Registration categories (comma-separated)', (d.categories || []).join(', '), 'text', 'placeholder="Participant, Student, Faculty / researcher, Presenter"')}${i('contactEmail', 'Contact email', c.contactEmail, 'email')}
+      <div class="f" style="grid-column:1/-1"><label class="chk"><input type="checkbox" name="papers" ${String(c.papers) === 'true' ? 'checked' : ''}> Accept papers (call for papers through the portal)</label></div>
+      ${i('paperDeadline', 'Paper deadline', ds(c.paperDeadline), 'date')}${i('tracks', 'Tracks (comma-separated)', (d.tracks || []).join(', '))}
+      <div class="f"><label>Journal for accepted papers</label><select name="journal" class="inp"><option value="">None</option>${L.journals.map(j => `<option value="${j.slug}" ${c.journal === j.slug ? 'selected' : ''}>${esc(j.code)}</option>`).join('')}</select></div><div></div>
+      <div class="f" style="grid-column:1/-1"><label>Programme</label><textarea name="schedule" rows="5" class="inp" placeholder="**Day 1**\n- 10:00 Opening\n- 10:30 Keynote">${esc(d.schedule || '')}</textarea></div>
+      <div class="f" style="grid-column:1/-1"><label>Speakers <small>(one per line: Name | role or institution)</small></label><textarea name="speakers" rows="3" class="inp">${esc((d.speakers || []).map(s => s.name + (s.role ? ' | ' + s.role : '')).join('\n'))}</textarea></div>
+      <div class="f"><label>Status</label><select name="status" class="inp">${[['draft', 'Draft (private)'], ['published', 'Published (on the website, registration works)'], ['cancelled', 'Cancelled (registrants are told)']].map(([k, l]) => `<option value="${k}" ${c.status === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+      <div style="grid-column:1/-1"><button class="btn btn-primary">Save</button></div></form>`;
+    $('#cf').onsubmit = (e) => { e.preventDefault(); const F = e.target.elements, list = (v) => v.split(',').map(x => x.trim()).filter(Boolean); run(e.submitter, async () => {
+      const conf = { id: id === 'new' ? '' : id, name: F.name.value, short: F.short.value, theme: F.theme.value, description: F.description.value, start: F.start.value, end: F.end.value || F.start.value, mode: F.mode.value, venue: F.venue.value, city: F.city.value, onlineInfo: F.onlineInfo.value, regOpen: F.regOpen.value, regClose: F.regClose.value, capacity: F.capacity.value, fee: F.fee.value, categories: list(F.categories.value), contactEmail: F.contactEmail.value, papers: F.papers.checked, paperDeadline: F.paperDeadline.value, tracks: list(F.tracks.value), journal: F.journal.value, schedule: F.schedule.value, speakers: F.speakers.value.split('\n').map(l => l.split('|')).filter(x => x[0].trim()).map(x => ({ name: x[0].trim(), role: (x[1] || '').trim() })), status: F.status.value };
+      const r = await api('conf.save', { conf }); toast(r.message); go('admin/conferences?id=' + r.id); }); };
+  }
+  async function confDetail(box, id, v) {
+    const r = await api('conf.get', { id }), c = r.conf, gone = !!c.purgedAt, s = c.stats || {};
+    const tabs = [['regs', 'Registrations (' + r.regs.length + ')'], ['papers', 'Papers (' + r.papers.length + ')'], ['feedback', 'Feedback']];
+    const head = `<p><a href="#/admin/conferences">← All conferences</a></p><div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:flex-start"><div><h2 style="margin:0">${esc(c.name)}</h2><div class="meta">${esc(fmt(c.start))}${c.end !== c.start ? ' – ' + esc(fmt(c.end)) : ''} · ${esc([c.venue, c.city].filter(Boolean).join(', ') || 'Online')} · ${ph(r.phase)}</div></div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap">${gone ? '' : `<a class="btn btn-ghost" href="#/admin/conferences?edit=${id}">Edit</a><button class="btn btn-ghost" id="cx">⤓ Registrations (CSV)</button><button class="btn btn-ghost" id="cd">Make certificate drafts</button>`}${c.status !== 'draft' ? `<a class="btn btn-ghost" href="/conferences/${esc(c.slug)}/" target="_blank">Open page ↗</a>` : ''}</div></div>
+      <div class="panel" style="border:1px solid var(--line);margin:14px 0;display:flex;gap:26px;flex-wrap:wrap"><div><div class="meta">Feedback request (automatic)</div><b>${esc(fmt(r.timeline.feedback))}</b>${c.feedbackSentAt ? ' <span class="pill ok">sent</span>' : ''}</div><div><div class="meta">All personal data deleted</div><b>${esc(fmt(r.timeline.deletion))}</b>${gone ? ' <span class="pill ok">done</span>' : ''}</div><div><div class="meta">Certificate drafts waiting</div><b>${r.certDrafts}</b> ${r.certDrafts ? '<a href="#/admin/certificates?status=draft">Issue →</a>' : ''}</div></div>`;
+    if (gone) {
+      box.innerHTML = head + `<div class="msg info">This conference is archived. As promised to participants, every registration, attendance record, paper and feedback answer was deleted on ${esc(fmt(c.purgedAt))}. What remains:</div><div class="grid3" style="gap:12px">${[['Registered', s.registered], ['Attended', s.attended], ['Papers', s.papers], ['Accepted', s.accepted], ['NPS', s.nps == null ? '—' : s.nps], ['Feedback responses', s.responses || 0]].map(([k, x]) => `<div class="panel" style="border:1px solid var(--line);margin:0"><div class="meta">${k}</div><div style="font:600 26px var(--serif)">${esc(x)}</div></div>`).join('')}</div>
+        <h3>Papers published in the journal</h3>${r.published.length ? '<ul>' + r.published.map(p => `<li><a href="${esc(p.url)}" target="_blank">${esc(p.title)}</a> <span class="meta">${esc(p.id)}${p.doi ? ' · ' + esc(p.doi) : ''}</span></li>`).join('') + '</ul>' : '<p class="meta">None yet. Papers forwarded to the journal appear here when published.</p>'}`;
+      return;
+    }
+    box.innerHTML = head + `<div class="tabs" style="margin:0 0 14px">${tabs.map(([k, l]) => `<button data-cv="${k}" class="${v === k ? 'on' : ''}">${l}</button>`).join('')}</div><div id="cvb"></div>`;
+    $$('[data-cv]', box).forEach(b => b.onclick = () => go(`admin/conferences?id=${id}&v=${b.dataset.cv}`));
+    $('#cx').onclick = (e) => run(e.target, async () => { const f = await api('conf.export', { id }); download(f.name, f.mime, f.data); });
+    $('#cd').onclick = (e) => run(e.target, async () => { const x = await api('conf.drafts', { id }); toast(x.message); route(); });
+    const B = $('#cvb');
+    if (v === 'regs') {
+      const act = r.regs.filter(x => x.status !== 'cancelled');
+      B.innerHTML = r.regs.length ? `<div style="display:flex;gap:8px;margin-bottom:8px"><button class="mini" id="att1">Mark selected as present</button><button class="mini" id="att0">Mark selected as absent</button><span class="meta" style="align-self:center">${act.filter(x => x.attended).length} of ${act.length} marked present</span></div>
+        <table class="list"><thead><tr><th><input type="checkbox" id="rall"></th><th>Name</th><th>Institution</th><th>Category</th><th>Status</th><th>Present</th><th></th></tr></thead><tbody>${r.regs.map(x => `<tr><td><input type="checkbox" data-r="${x.id}"></td><td><b>${esc(x.name)}</b><div class="meta">${esc(x.email)}${x.phone ? ' · ' + esc(x.phone) : ''} · ${esc(x.id)}</div></td><td>${esc(x.institution)}</td><td class="meta">${esc(x.category)}</td><td>${st(x.status === 'registered' ? 'accepted' : x.status === 'waitlist' ? 'proof' : 'cancelled', x.status)}</td><td>${x.attended ? '✓' : ''}</td><td>${x.status !== 'cancelled' ? `<button class="mini danger" data-rc="${x.id}">Cancel</button>` : ''}</td></tr>`).join('')}</tbody></table>` : '<div class="empty">No registrations yet.</div>';
+      $('#rall')?.addEventListener('change', (e) => $$('[data-r]', B).forEach(x => x.checked = e.target.checked));
+      [1, 0].forEach(a => $('#att' + a)?.addEventListener('click', (e) => run(e.target, async () => { const ids = $$('[data-r]:checked', B).map(x => x.dataset.r); if (!ids.length) return toast('Tick people first.', true); await api('conf.attend', { id, regIds: ids, attended: !!a }); route(); })));
+      $$('[data-rc]', B).forEach(b => b.onclick = () => run(b, async () => { if (!confirm('Cancel this registration? Someone on the waiting list moves up.')) return; await api('conf.regCancel', { regId: b.dataset.rc }); route(); }));
+    }
+    if (v === 'papers') {
+      B.innerHTML = r.papers.length ? r.papers.map(p => `<div class="panel" style="border:1px solid var(--line);margin-bottom:10px"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><div><b>${esc(p.title)}</b><div class="meta">${esc(p.id)} · ${esc((p.authors || []).map(a => a.name + (a.institution ? ' (' + a.institution + ')' : '')).join(', '))}${p.track ? ' · ' + esc(p.track) : ''}</div></div><div>${st(p.status === 'accepted' || p.status === 'forwarded' ? 'accepted' : p.status === 'rejected' ? 'rejected' : 'draft', p.status === 'forwarded' ? 'sent to journal' + (p.subStatus ? ': ' + p.subStatus : '') : p.status)}</div></div>
+        <details style="margin:8px 0"><summary class="meta">Abstract</summary><p style="white-space:pre-wrap">${esc(p.abstract)}</p></details>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">${p.hasFile ? `<button class="mini" data-pf="${p.id}">⤓ Paper</button>` : ''}${p.status === 'submitted' || p.status === 'rejected' ? `<button class="mini" data-pa="${p.id}">Accept</button>` : ''}${p.status === 'submitted' || p.status === 'accepted' ? `<button class="mini danger" data-pr="${p.id}">Decline</button>` : ''}${p.status === 'accepted' ? `<button class="mini" data-pw="${p.id}">Send to ${esc(c.journal ? c.journal.toUpperCase() : 'journal')} →</button>` : ''}</div></div>`).join('') : `<div class="empty">No papers yet.${String(c.papers) === 'true' ? ' Authors submit from the portal: ' + esc(location.origin) + '/portal/#/conferences' : ' Turn on "Accept papers" in Edit.'}</div>`;
+      $$('[data-pf]', B).forEach(b => b.onclick = () => run(b, async () => { const f = await api('conf.paperFile', { paperId: b.dataset.pf }); download(f.name, f.mime, f.data); }));
+      const decide = (b, status) => run(b, async () => { const note = prompt(status === 'accepted' ? 'Note to the author (optional):' : 'Reason, sent to the author (optional):', ''); if (note === null) return; await api('conf.paperDecide', { paperId: b.dataset.pa || b.dataset.pr, status, note }); toast('Saved and the author was emailed.'); route(); });
+      $$('[data-pa]', B).forEach(b => b.onclick = () => decide(b, 'accepted')); $$('[data-pr]', B).forEach(b => b.onclick = () => decide(b, 'rejected'));
+      $$('[data-pw]', B).forEach(b => b.onclick = () => run(b, async () => { if (!confirm('Create a draft submission in the journal for the author to complete? It will go through the journal\'s normal peer review.')) return; const x = await api('conf.paperForward', { paperId: b.dataset.pw }); toast(x.message); route(); }));
+    }
+    if (v === 'feedback') {
+      const f = r.feedback;
+      B.innerHTML = `<div class="grid3" style="gap:12px;margin-bottom:14px">${[['NPS', f.nps == null ? '—' : f.nps], ['Responses', f.responses], ['Promoters / passives / detractors', f.responses ? `${f.promoters} / ${f.passives} / ${f.detractors}` : '—']].map(([k, x]) => `<div class="panel" style="border:1px solid var(--line);margin:0"><div class="meta">${k}</div><div style="font:600 26px var(--serif)">${esc(x)}</div></div>`).join('')}</div>
+        <p class="meta">Net Promoter Score = % who scored 9–10 minus % who scored 0–6 (from −100 to +100). The request goes out automatically on ${esc(fmt(r.timeline.feedback))}; answers are deleted on ${esc(fmt(r.timeline.deletion))} and only the score is kept.</p>
+        ${f.comments.filter(x => x.liked || x.improve).map(x => `<div class="panel" style="border:1px solid var(--line);margin-bottom:8px"><b>${esc(x.nps)}/10</b>${x.liked ? '<div><span class="meta">Liked:</span> ' + esc(x.liked) + '</div>' : ''}${x.improve ? '<div><span class="meta">Improve:</span> ' + esc(x.improve) + '</div>' : ''}</div>`).join('')}`;
+    }
+  }
+
+  // ---------- Search insights (Admin, Controller, Strategist)
+  async function tSearch(box, q) {
+    const days = q.days || 28, r = await api('search.insights', { days, fresh: q.fresh ? 1 : 0 }), g = r.google, ss = r.siteSearch;
+    const n = (x) => Number(x || 0).toLocaleString('en-IN');
+    const chg = (a, b) => { if (!b) return ''; const p = Math.round((a - b) / b * 100); return `<span class="meta" style="color:${p >= 0 ? '#1F7A4D' : '#B42318'}">${p >= 0 ? '▲' : '▼'} ${Math.abs(p)}% vs previous ${days} days</span>`; };
+    const card = (k, v, sub) => `<div class="panel" style="border:1px solid var(--line);margin:0"><div class="meta">${k}</div><div style="font:600 26px var(--serif)">${v}</div>${sub || ''}</div>`;
+    const tbl = (rows, heads, f) => rows.length ? `<table class="list"><thead><tr>${heads.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map(f).join('')}</tbody></table>` : '<p class="meta">No data yet.</p>';
+    const path = (u) => String(u).replace(/^https?:\/\/[^/]+/, '') || '/';
+    const spark = (pts) => { if (!pts.length) return ''; const W = 760, H = 90, mx = Math.max(1, ...pts.map(p => p.clicks)), step = W / Math.max(1, pts.length - 1); return `<svg viewBox="0 0 ${W} ${H + 18}" style="width:100%;max-width:${W}px;height:auto"><polyline fill="none" stroke="#0B2545" stroke-width="2" points="${pts.map((p, i) => (i * step).toFixed(1) + ',' + (H + 4 - p.clicks / mx * (H - 22)).toFixed(1)).join(' ')}"/><text x="0" y="${H + 14}" font-size="11" fill="#5E6875">${esc(pts[0].date)}</text><text x="${W}" y="${H + 14}" font-size="11" fill="#5E6875" text-anchor="end">${esc(pts[pts.length - 1].date)}</text><text x="0" y="11" font-size="11" fill="#5E6875">busiest day: ${mx} clicks</text></svg>`; };
+    box.innerHTML = `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px"><b>Google Search</b> <span class="meta">${esc(r.site)}${r.range ? ' · ' + esc(r.range.start) + ' to ' + esc(r.range.end) : ''}</span><span style="flex:1"></span>${[7, 28, 90].map(d => `<a class="mini${Number(days) === d ? ' on' : ''}" href="#/admin/search?days=${d}">${d} days</a>`).join('')}<a class="mini" href="#/admin/search?days=${days}&fresh=1">Refresh</a></div>
+      ${r.googleError ? `<div class="msg err">${esc(r.googleError)}</div><div class="panel" style="border:1px solid var(--line)"><b>Set up once (5 minutes)</b><ol><li>In <a href="https://search.google.com/search-console" target="_blank">Google Search Console</a>, add and verify the property for the website (a <i>Domain</i> property is best).</li><li>Settings → Users and permissions → Add user: the Google account that owns AES (the one that runs the Apps Script). "Restricted" is enough.</li><li>In the Apps Script editor: Project Settings → tick "Show appsscript.json", and make sure its <code>oauthScopes</code> include <code>https://www.googleapis.com/auth/webmasters.readonly</code>. Run <code>setup()</code> once and approve.</li><li>If the property is not <code>${esc(r.site)}</code>, set it in Admin → Settings → Search.</li></ol></div>`
+        : `<div class="grid3" style="gap:12px;margin-bottom:14px">${card('Clicks from Google', n(g.totals.clicks), chg(g.totals.clicks, g.previous.clicks))}${card('Times shown in Google', n(g.totals.impressions), chg(g.totals.impressions, g.previous.impressions))}${card('Click rate · average position', g.totals.ctr + '% · ' + (g.totals.position ?? '—'))}</div>
+        <div class="panel" style="border:1px solid var(--line)"><div class="meta">Clicks per day</div>${spark(g.daily)}</div>
+        <h3>What people searched for</h3>${tbl(g.queries, ['Search', 'Clicks', 'Shown', 'Click rate', 'Position'], x => `<tr><td><b>${esc(x.keys[0])}</b></td><td>${x.clicks}</td><td>${x.impressions}</td><td>${x.ctr}%</td><td>${x.position}</td></tr>`)}
+        <h3>Searched → landed on</h3>${tbl(g.landing, ['Search', 'Page they landed on', 'Clicks'], x => `<tr><td>${esc(x.keys[0])}</td><td><a href="${esc(x.keys[1])}" target="_blank">${esc(path(x.keys[1]))}</a></td><td>${x.clicks}</td></tr>`)}
+        <h3>Pages people land on from Google</h3>${tbl(g.pages, ['Page', 'Clicks', 'Shown', 'Position'], x => `<tr><td><a href="${esc(x.keys[0])}" target="_blank">${esc(path(x.keys[0]))}</a></td><td>${x.clicks}</td><td>${x.impressions}</td><td>${x.position}</td></tr>`)}
+        ${g.opportunities.length ? `<h3>Opportunities</h3><p class="meta">Searches where the site is often shown but rarely clicked, or sits just off Google's first page. Improving these pages' titles, descriptions or content usually brings the quickest gains.</p>${tbl(g.opportunities, ['Search', 'Shown', 'Click rate', 'Position'], x => `<tr><td><b>${esc(x.keys[0])}</b></td><td>${x.impressions}</td><td>${x.ctr}%</td><td>${x.position}</td></tr>`)}` : ''}
+        <div class="grid2" style="gap:18px;margin-top:22px"><div><h3>Countries</h3>${tbl(g.countries, ['Country', 'Clicks'], x => `<tr><td>${esc(String(x.keys[0]).toUpperCase())}</td><td>${x.clicks}</td></tr>`)}</div><div><h3>Devices</h3>${tbl(g.devices, ['Device', 'Clicks'], x => `<tr><td>${esc(x.keys[0])}</td><td>${x.clicks}</td></tr>`)}</div></div>`}
+      <h2 style="margin-top:30px">The website's own search box</h2><p class="meta">What visitors typed into the search on acriindia.org.in. Only the words and a count are kept (no visitor data); email addresses and phone numbers are never stored.</p>
+      <div class="grid2" style="gap:18px"><div><h3>This month</h3>${tbl(ss.thisMonth, ['Search', 'Times'], x => `<tr><td>${esc(x.term)}</td><td>${x.count}</td></tr>`)}</div><div><h3>Found nothing</h3><p class="meta">Visitors searched for these and got no results: ideas for content, or words to add to keywords.</p>${tbl(ss.noResults, ['Search', 'Times'], x => `<tr><td>${esc(x.term)}</td><td>${x.count}</td></tr>`)}</div></div>
+      <details style="margin-top:10px"><summary class="meta">Last month (${esc(ss.lastMonthName)})</summary>${tbl(ss.lastMonth, ['Search', 'Times'], x => `<tr><td>${esc(x.term)}</td><td>${x.count}</td></tr>`)}</details>`;
+  }
+
+  // ---------- Conference papers (any signed-in author)
+  async function vConfPapers(q) {
+    const r = await api('conf.open');
+    const c = r.items.find(x => x.slug === q.c) || (r.items.length === 1 ? r.items[0] : null);
+    const PS = { submitted: ['draft', 'Submitted'], accepted: ['accepted', 'Accepted'], rejected: ['rejected', 'Not accepted'], forwarded: ['published', 'Sent to the journal'] };
+    app.innerHTML = `<div class="page-h"><span class="kicker">Conferences</span><h1 style="font:600 30px var(--serif);margin:6px 0 0">Conference papers</h1></div>
+      ${r.mine.length ? `<div class="panel"><h3 style="margin-top:0">My papers</h3><table class="list"><thead><tr><th>Paper</th><th>Conference</th><th>Status</th></tr></thead><tbody>${r.mine.map(p => `<tr><td><b>${esc(p.title)}</b><div class="meta">${esc(p.id)} · ${fmt(p.created)}</div>${p.note ? `<div class="meta">${esc(p.note)}</div>` : ''}</td><td>${esc(p.conf)}</td><td>${st(...(PS[p.status] || ['draft', p.status]))}${p.subId ? ` <a href="#/submit?id=${esc(p.subId)}">Complete the journal submission →</a>` : ''}</td></tr>`).join('')}</tbody></table></div>` : ''}
+      <div class="panel">${!r.items.length ? '<div class="empty">No conference is accepting papers right now.</div>' : !c ? `<h3 style="margin-top:0">Choose a conference</h3>${r.items.map(x => `<p><a class="btn btn-ghost" href="#/conferences?c=${esc(x.slug)}">${esc(x.name)}</a> <span class="meta">${esc(x.when)}${x.deadline ? ' · papers by ' + esc(x.deadline) : ''}</span></p>`).join('')}`
+        : `<h3 style="margin-top:0">Submit a paper to ${esc(c.name)}</h3><p class="meta">${esc(c.when)}${c.deadline ? ' · deadline ' + esc(c.deadline) : ''}${c.journal ? ` · Accepted papers may be invited to <b>${esc(c.journal)}</b>, where they go through the journal's peer review.` : ''}</p>
+        <form id="cpf"><div class="f"><label>Title *</label><input name="title" class="inp" required></div>
+        ${c.tracks.length ? `<div class="f"><label>Track</label><select name="track" class="inp">${c.tracks.map(t => `<option>${esc(t)}</option>`).join('')}</select></div>` : ''}
+        <div class="f"><label>Abstract * <small>(at least 100 characters)</small></label><textarea name="abstract" rows="7" class="inp" required></textarea></div>
+        <div class="f"><label>Authors <small>(the first author is the presenting author)</small></label><table class="list"><thead><tr><th>Name</th><th>Email</th><th>Institution</th></tr></thead><tbody id="cau">${[0, 1, 2].map(i => `<tr><td><input class="inp" data-k="name" value="${i ? '' : esc((S.user.given + ' ' + S.user.family).trim())}"></td><td><input class="inp" data-k="email" type="email" value="${i ? '' : esc(S.user.email)}"></td><td><input class="inp" data-k="institution" value="${i ? '' : esc(S.user.affiliation || '')}"></td></tr>`).join('')}</tbody></table></div>
+        <div class="f"><label>Paper * <small>(Word .docx or PDF, up to 25 MB)</small></label><input type="file" name="file" accept=".docx,.pdf" class="inp" required></div>
+        <button class="btn btn-primary">Submit paper</button></form>`}</div>`;
+    $('#cpf')?.addEventListener('submit', (e) => { e.preventDefault(); const F = e.target.elements, f = F.file.files[0]; run(e.submitter, async () => {
+      const authors = $$('#cau tr').map(tr => ({ name: $('[data-k=name]', tr).value, email: $('[data-k=email]', tr).value, institution: $('[data-k=institution]', tr).value })).filter(a => a.name.trim());
+      const x = await api('conf.paperSubmit', { slug: c.slug, title: F.title.value, abstract: F.abstract.value, track: F.track ? F.track.value : '', authors, file: { name: f.name, mime: f.type, data: await fileToB64(f) } });
+      toast(x.message); go('conferences'); }); });
   }
 
   // ================================================================ JSAM portal (/jsam/)

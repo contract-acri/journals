@@ -12,6 +12,9 @@ import {
 import { policies, POLICY_GROUPS } from './policies.mjs';
 import { roleDuties, orgRoles } from './org.mjs';
 import { handbookPage } from './handbook.mjs';
+import { loadConferences, conferencePages } from './conferences.mjs';
+const CONFS = loadConferences(ROOT);
+const CONF_NAV = CONFS.some(c => c.status === 'published' && !c.stats && String(c.end || c.start).slice(0, 10) >= new Date().toISOString().slice(0, 10));
 
 const site = readJSON(path.join(ROOT, 'config/site.json'));
 const BASE = site.url.replace(/\/$/, '');
@@ -144,7 +147,7 @@ ${head}
   <nav class="mainnav" aria-label="Main">
     <div class="dd"><button aria-haspopup="true">Journals ▾</button><div class="dd-menu">${journalsMenu()}</div></div>
     <a href="/online-first/">Just Published</a>
-    <a href="/platform/">How it works</a>
+    <a href="/platform/">How it works</a>${CONF_NAV ? '\n    <a href="/conferences/">Conferences</a>' : ''}
     <a href="/for-authors/">For Authors</a>
     <a href="/about/">About</a>
   </nav>
@@ -191,7 +194,7 @@ function footer() {
     <div><h5>Journals</h5>${OWN.map(j => `<a href="/journals/${j.slug}/">${esc(j.code)}</a>`).join('')}${HOSTED.length ? '<a href="/journals/#hosted">Hosted journals</a>' : ''}<a href="/start-a-journal/">Start a journal</a></div>
     <div><h5>Publish</h5><a href="/for-authors/">For Authors</a><a href="/for-authors/#template">Manuscript template</a><a href="/portal/#/submit">Submit a manuscript</a><a href="/for-reviewers/">For Reviewers</a></div>
     <div><h5>Policies</h5><a href="/policies/privacy/">Privacy</a><a href="/policies/terms/">Terms of use</a><a href="/policies/open-access/">Open access</a><a href="/policies/peer-review/">Peer review</a><a href="/policies/ethics/">Publication ethics</a><a href="/policies/jsam/">JSAM</a><a href="/policies/">All policies →</a><a href="${POLICY_PDF}">Download all (PDF)</a></div>
-    <div><h5>Network</h5><a href="/about/">About ACRI Journals</a><a href="/organisation/">Organisation</a><a href="/management/">Management</a><a href="/ethics-committee/">Ethics Committee</a><a href="/start-a-journal/">Start a journal</a><a href="/how-it-works/">How it works</a><a href="/aes/">AES editorial system</a><a href="/one/">ACRI One</a><a href="/partners/">Partners</a><a href="/search/">Search</a><a href="/verify/">Verify a document</a><a href="/rss.xml">RSS</a><a href="/contact/">Contact</a><a href="/one/">Sign in</a><a href="https://www.acriverse.acriindia.org">ACRIVERSE</a></div>
+    <div><h5>Network</h5><a href="/about/">About ACRI Journals</a><a href="/organisation/">Organisation</a><a href="/conferences/">Conferences</a><a href="/management/">Management</a><a href="/ethics-committee/">Ethics Committee</a><a href="/start-a-journal/">Start a journal</a><a href="/how-it-works/">How it works</a><a href="/aes/">AES editorial system</a><a href="/one/">ACRI One</a><a href="/partners/">Partners</a><a href="/search/">Search</a><a href="/verify/">Verify a document</a><a href="/rss.xml">RSS</a><a href="/contact/">Contact</a><a href="/one/">Sign in</a><a href="https://www.acriverse.acriindia.org">ACRIVERSE</a></div>
   </div>
   <div class="legal"><span>© ${new Date().getFullYear()} ACRI Journals · Part of ACRIVERSE. Website © ${esc(pubInfo().name)}; articles © their authors, open access under the licence stated on each article. Published by ${esc(pubInfo().name)}.</span><span><a href="/policies/privacy/">Privacy</a> · <a href="/policies/terms/">Terms</a> · <a href="/policies/">All policies</a> · <a href="/about/#contact">Contact</a></span></div>
 </div></footer>`;
@@ -885,6 +888,7 @@ function aesPage() {
 </div></div></section>
 <section class="sec" style="border:0"><div class="wrap" style="max-width:920px"><div class="sec-h"><div><span class="kicker">Release notes</span><h2>Versions</h2></div></div>
 <table class="aes-err"><tbody>
+<tr><td><code>AES 2.2</code></td><td><b>November 2026</b><p>Conferences: public pages with registration, waiting lists, a call for papers through the portal and accepted papers forwarded to a journal; automatic feedback (NPS) 14 days after a conference and deletion of all personal data after 28 days. Certificates of peer review, publication, participation and presentation on the letterhead, prepared as drafts and issued by the office after a preview. Search insights from Google Search Console and the site's own search box.</p></td></tr>
 <tr><td><code>AES 2.1</code></td><td><b>November 2026</b><p>The ACRI Research Ethics Committee (reviewers and editors can ask for its go-ahead; researchers can apply for approval of a study), JSAM with its own portal at /jsam/, the Strategist and Controller of Journals roles, President and Controller signatures on letterheads, and document verification at /verify/.</p></td></tr>
 <tr><td><code>AES 2.0.0</code></td><td><b>November 2026</b><p>The name AES; ACRI One accounts; error codes and an error log; gentler loading with automatic retries; board members join by a personal link and add their own photo, bio and details; reviewing preferences; letters on the journal letterhead; recommendations; certificates of publication; full Zenodo metadata.</p></td></tr>
 <tr><td><code>AES 1.0</code></td><td><b>November 2026</b><p>First release: the ACRI Journals website, submission and peer review, production with automatic web and PDF typesetting, DOIs through Zenodo, editorial board appointments with signed agreements, campaigns, partners, back issues, policies and ISSN and indexing readiness.</p></td></tr>
@@ -1206,6 +1210,7 @@ async function main() {
   page('/ethics-committee/', ethicsCommitteePage());
   page('/organisation/', organisationPage());
   page('/platform/', platformPage());
+  for (const [p, html, inMap] of conferencePages({ list: CONFS, BASE, site, layout, esc, journals }).pages) page(p, html, inMap);
   for (const j of HOSTED) { page(`/journals/${j.slug}/login/`, hostEntry(j, 'login')); page(`/journals/${j.slug}/submit/`, hostEntry(j, 'submit')); }
   for (const p of MGMT) if (p.slug) page(mgmtUrl(p), mgmtPersonPage(p));
   // Site pages (About, For Authors, For Reviewers, Search): content/pages overrides the built-in copies in build/pages.

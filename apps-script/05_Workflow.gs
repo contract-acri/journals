@@ -432,6 +432,7 @@ function rev_save(p) {
     const ed = s.editorId ? find_('Users', 'id', s.editorId) : null;
     mailTemplate_('review_in', (ed ? [ed.email] : []).concat(eicEmails_(s.journal)), { code: j.code, id: s.id, count: done + ' of ' + (done + open), rec: DECISIONS[patch.recommendation], link: link_(s.id) }, { journal: s.journal });
     mailTemplate_('review_thanks', rv.email, { name: rv.given, id: s.id, title: s.title, journal: j.name }, { journal: s.journal });
+    try { certDraftReview_(r, s); } catch (e) { console.error('review certificate draft', e); }
   }
   return { ok: true };
 }

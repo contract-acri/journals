@@ -22,6 +22,7 @@ const SETTINGS = [
   ['Email addresses', 'JSAM_EMAIL', 'JSAM address', 'email', 'JSAM notices and decisions come from here, e.g. jsam@journals.acriindia.org'],
   ['Committees', 'JSAM_ADMIN_EMAIL', 'JSAM Administrator', 'email', 'The ONE admin account that can take JSAM actions (admit, notice, pause, suspend, reinstate, delist). Blank = the first address in Admin emails.'],
   ['Committees', 'COMMITTEE_EMAIL_DEFAULT', 'New-case emails for new members', 'select', 'Whether newly added committee members get new-case emails until you change it', ['true', 'false']],
+  ['Search', 'SEARCH_CONSOLE_SITE', 'Search Console property', 'text', 'sc-domain:acriindia.org.in for a domain property, or https://acriindia.org.in/ for a URL-prefix property. Blank = the domain of the website address.'],
   ['Zenodo (DOIs)', 'ZENODO_TOKEN', 'Zenodo token', 'secret', 'deposit:write and deposit:actions'],
   ['Zenodo (DOIs)', 'ZENODO_SANDBOX', 'Mode', 'select', 'false = real DOIs on zenodo.org', ['false', 'true']],
   ['Zenodo (DOIs)', 'ZENODO_COMMUNITY', 'Community (optional)', 'text', 'Last part of the community address, e.g. acri-journals'],

@@ -10,6 +10,8 @@ const PUBLIC = {
   'public.emailPrefs': public_emailPrefs, 'public.partnerApply': public_partnerApply, 'public.hostApply': public_hostApply, 'public.contact': public_contact,
   // Anyone can check that a letter, certificate or committee decision with an ACRIJ reference number is genuine.
   'public.verify': public_verify,
+  // Conferences: live status, registration without an account, the registrant's own link (cancel, feedback). Site search terms.
+  'conf.info': conf_info, 'conf.register': conf_register, 'conf.reg': conf_reg, 'conf.cancel': conf_cancel, 'conf.feedback': conf_feedback, 'public.searchLog': public_searchLog,
 };
 const PRIVATE = {
   'auth.logout': (p, u) => auth_logout(p), 'auth.me': auth_me, 'auth.profile': auth_profile,
@@ -39,6 +41,11 @@ const PRIVATE = {
   // JSAM (JSAM session only, signed in on /jsam/), plus the journal's reply to a JSAM notice (portal session)
   'jsam.dash': jsam_dash, 'jsam.get': jsam_get, 'jsam.open': jsam_open, 'jsam.comment': jsam_comment, 'jsam.act': jsam_act, 'jsam.file': jsam_file, 'jsam.record': jsam_record, 'jsam.members': jsam_members, 'jsam.setMember': jsam_setMember,
   'jnotice.list': jsam_notices, 'jnotice.respond': jsam_journalRespond,
+  // Certificates (drafts → preview → issue), conferences, search insights
+  'certs.list': cert_list, 'certs.preview': cert_preview, 'certs.update': cert_update, 'certs.discard': cert_discard, 'certs.issue': cert_issue, 'certs.resend': cert_resend, 'certs.revoke': cert_revoke, 'certs.file': cert_file, 'certs.make': cert_make, 'certs.mine': cert_mine,
+  'conf.list': conf_list, 'conf.get': conf_get, 'conf.save': conf_save, 'conf.attend': conf_attend, 'conf.regCancel': conf_regCancel, 'conf.export': conf_export, 'conf.drafts': conf_drafts,
+  'conf.open': conf_open, 'conf.paperSubmit': conf_paperSubmit, 'conf.paperFile': conf_paperFile, 'conf.paperDecide': conf_paperDecide, 'conf.paperForward': conf_paperForward,
+  'search.insights': search_insights,
 };
 
 function doPost(e) {
@@ -72,6 +79,8 @@ function aesCode_(m) {
     [/Incorrect email or password/i, 'AES-AUTH-410'], [/verify your email/i, 'AES-AUTH-412'],
     [/expired on|link (has )?expired|reset link has expired/i, 'AES-LINK-410'], [/link is invalid|invalid or has|already been used|has been replaced/i, 'AES-LINK-404'],
     [/GitHub 401|GitHub 403|Bad credentials/i, 'AES-GH-401'], [/GitHub 404/i, 'AES-GH-404'], [/GitHub (409|422)/i, 'AES-GH-409'], [/GitHub \d{3}/i, 'AES-GH-500'],
+    [/Search Console: .*(cannot see|permission)/i, 'AES-GSC-403'], [/Search Console/i, 'AES-GSC-500'],
+    [/already registered|already sent your feedback|already cancelled|already issued|Only drafts|Only issued|Only accepted|can no longer be changed|is archived|has already started|not open\b|not accepting papers|Registration (is|has) closed|Registration opens|is not published yet|have not been issued yet/i, 'AES-VAL-409'],
     [/Zenodo (401|403)/i, 'AES-ZEN-401'], [/Zenodo (400|422)/i, 'AES-ZEN-400'], [/Zenodo 404|PDF could not be found/i, 'AES-ZEN-404'], [/Zenodo/i, 'AES-ZEN-500'],
     [/not live yet|wait for the (website )?build|site build/i, 'AES-SITE-424'],
     [/ZeptoMail 401|BREVO_KEY|ZEPTO_TOKEN|unauthori[sz]ed/i, 'AES-MAIL-401'], [/ZeptoMail 4\d\d|sender|not verified/i, 'AES-MAIL-422'], [/daily (email )?(quota|limit)|Service invoked too many times for one day: email/i, 'AES-MAIL-429'],

@@ -114,6 +114,7 @@ function public_verify(p) {
   const jname = (slug) => { try { return slug ? journalRow_(slug).name : ''; } catch (e) { return ''; } };
   if (c) return { ok: true, found: true, ref: ref, type: DOC_TYPES.cop, date: String(c.created).slice(0, 10), subject: 'Certificate of publication for ' + c.name + ' (' + c.articleId + ')', journal: jname(c.journal), status: 'Valid' };
   let status = 'Valid';
+  if (/^cert_|^cop$/.test(l.type)) { const rv = certVerifyStatus_(l.ref); if (rv) status = rv; }
   if (l.type === 'ethics') { const e = all_('EthicsCases').find(x => x.letterRef === l.ref); if (e && e.validUntil && String(e.validUntil).slice(0, 10) < today_()) status = 'Expired on ' + fmtD_(e.validUntil); if (e && e.status === 'withdrawn') status = 'Withdrawn'; }
   return { ok: true, found: true, ref: ref, type: DOC_TYPES[l.type] || 'Document', date: String(l.date || l.created).slice(0, 10), subject: l.subject || '', journal: jname(l.journal), status: status };
 }
@@ -141,7 +142,7 @@ function letterheadHtml_(opt) {
     '<table width="100%" cellspacing="0" cellpadding="0"><tr><td style="vertical-align:middle">' + left + '</td><td style="vertical-align:top;width:42%">' + right + '</td></tr></table>' +
     '<div style="height:3px;background:' + accent + ';margin:12px 0 0"></div><div style="height:1px;background:#1F7A4D;margin:2px 0 ' + (opt.fromDesk ? '8px' : '18px') + '"></div>' +
     (opt.fromDesk ? '<div style="font-family:Arial,sans-serif;font-size:10.5px;color:' + accent + ';letter-spacing:.5px;margin:0 0 16px">FROM THE DESK OF <b>' + esc_(String(opt.fromDesk.name).toUpperCase()) + '</b> · ' + esc_(opt.fromDesk.designation) + '</div>' : '') +
-    '<table width="100%" cellspacing="0" cellpadding="0" style="font-family:Arial,sans-serif;font-size:11px;color:#2F3742"><tr><td>' + (opt.ref ? 'Ref. No.: <b>' + esc_(opt.ref) + '</b>' : '') + '</td><td style="text-align:right">Date: <b>' + esc_(longDate_(opt.date)) + '</b></td></tr></table>' +
+    '<table width="100%" cellspacing="0" cellpadding="0" style="font-family:Arial,sans-serif;font-size:11px;color:#2F3742"><tr><td>' + (opt.ref || opt.refLabel ? 'Ref. No.: <b>' + esc_(opt.ref || opt.refLabel) + '</b>' : '') + '</td><td style="text-align:right">Date: <b>' + esc_(longDate_(opt.date)) + '</b></td></tr></table>' +
     (opt.kind === 'notice' || opt.docTitle ? '<div style="text-align:center;margin:22px 0 6px;font-family:Arial,sans-serif;font-weight:bold;letter-spacing:' + (opt.docTitle ? '3px' : '5px') + ';font-size:15px;color:' + accent + '">' + esc_(opt.docTitle ? String(opt.docTitle).toUpperCase() : 'NOTICE') + '</div>' + (opt.docTitle ? '<div style="width:80px;height:2px;background:#1F7A4D;margin:6px auto 4px"></div>' : '') : '') +
     (opt.to ? '<div style="margin-top:18px;white-space:pre-line">' + esc_(opt.to) + '</div>' : '') +
     (opt.subject ? '<p style="margin:18px 0 14px' + (opt.kind === 'notice' ? ';text-align:center' : '') + '"><b>' + (opt.kind === 'notice' ? '' : 'Subject: ') + esc_(opt.subject) + '</b></p>' : '<div style="height:12px"></div>') +
@@ -249,6 +250,14 @@ function cert_get(p, u) {
   let journal = p.journal, id = p.articleId;
   if (p.subId) { const s = sub_(p.subId); need_(s.submitterId === u.id || isOffice_(u) || isEic_(u, s.journal), 'Not allowed.'); need_(s.status === 'published', 'Available once the article is published.'); journal = s.journal; id = s.id; }
   else need_(isOffice_(u) || isLead_(u, journal), 'Not allowed.');
+  // Certificates issued by the office (AES 2.2) come first.
+  const issued = where_('Certs', c => c.kind === 'publication' && c.status === 'issued' && String(c.subjectId).indexOf(id + '#') === 0);
+  if (issued.length || !where_('Certificates', c => c.articleId === id).length) {
+    need_(issued.length, 'The certificates of publication have not been issued yet. The journal office issues them shortly after publication.');
+    if (p.list) return { ok: true, items: issued.map(c => ({ author: (c.details || {}).author, name: c.name, ref: c.ref })) };
+    const c = issued.find(x => String((x.details || {}).author) === String(p.author || 0)) || issued[0], f = DriveApp.getFileById(c.fileId);
+    return { ok: true, name: f.getName(), mime: 'application/pdf', data: Utilities.base64Encode(f.getBlob().getBytes()) };
+  }
   const list = certificatesFor_(journal, id, false);
   if (p.list) return { ok: true, items: list.map(x => ({ author: x.author, name: x.name, ref: x.ref })) };
   const c = list.find(x => String(x.author) === String(p.author || 0)) || list[0]; need_(c, 'No authors on this article.');

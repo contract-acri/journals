@@ -157,3 +157,4 @@ body.jsam .ptag b{color:#C9A227}
 
 /* The hidden attribute always wins over layout classes such as .f */
 [hidden]{display:none!important}
+.mini.on{background:var(--navy);color:#fff;border-color:var(--navy)}

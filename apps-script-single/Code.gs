@@ -1,5 +1,5 @@
 /**
- * AES · ACRI Editorial System (Google Apps Script) — version 2.1.0
+ * AES · ACRI Editorial System (Google Apps Script) — version 2.2.0
  * ONE FILE: paste into Code.gs (replace everything). Manifest: appsscript.json. Run setup() once,
  * set the Script Properties, then run syncJournalsFromRepo() and selfTest().
  */
@@ -30,7 +30,7 @@
  */
 
 /** AES: the ACRI Editorial System. Bump the version with every code update. */
-const AES = { NAME: 'AES', FULL: 'ACRI Editorial System', VERSION: '2.1.0' };
+const AES = { NAME: 'AES', FULL: 'ACRI Editorial System', VERSION: '2.2.0' };
 
 const CFG = {
   APP: 'ACRI Journals',
@@ -85,6 +85,15 @@ const SCHEMA = {
   EthicsCases: ['id', 'ref', 'kind', 'subId', 'journal', 'title', 'status', 'raisedBy', 'raisedRole', 'reason', 'applicant', 'details', 'files', 'authorNote', 'votes', 'comments', 'decision', 'conditions', 'validUntil', 'decidedBy', 'decidedAt', 'letterRef', 'letterFileId', 'created', 'updated'],
   JsamCases: ['id', 'ref', 'kind', 'journal', 'appId', 'title', 'status', 'summary', 'openedBy', 'created', 'updated', 'votes', 'comments', 'responses', 'outcome', 'closedAt', 'usedFor'],
   JsamLog: ['ref', 'ts', 'caseId', 'journal', 'action', 'reason', 'by', 'byEmail', 'prevStatus', 'newStatus', 'letterFileId', 'notified'],
+  // Certificates made as drafts and issued by the office (review, publication, conference participation and presentation).
+  Certs: ['id', 'kind', 'status', 'journal', 'confId', 'subjectId', 'name', 'email', 'title', 'details', 'ref', 'fileId', 'created', 'issuedAt', 'issuedBy', 'sentTo'],
+  // Conferences. Registrations, papers and feedback are personal data: deleted 28 days after the conference ends.
+  Conferences: ['id', 'slug', 'name', 'short', 'theme', 'description', 'start', 'end', 'venue', 'city', 'mode', 'onlineInfo', 'regOpen', 'regClose', 'capacity', 'fee', 'papers', 'paperDeadline', 'journal', 'contactEmail', 'status', 'details', 'stats', 'created', 'createdBy', 'updated', 'draftsAt', 'feedbackSentAt', 'purgedAt'],
+  ConfRegs: ['id', 'confId', 'name', 'email', 'phone', 'institution', 'category', 'status', 'attended', 'token', 'created', 'feedbackAt'],
+  ConfPapers: ['id', 'confId', 'userId', 'title', 'abstract', 'authors', 'track', 'fileId', 'fileName', 'status', 'note', 'subId', 'created', 'updated'],
+  ConfFeedback: ['id', 'confId', 'regId', 'nps', 'rating', 'liked', 'improve', 'created'],
+  // What visitors type into the site's search box: one row per term per month, counts only (no visitor data).
+  SearchTerms: ['id', 'term', 'month', 'count', 'zero', 'last'],
   Partners: ['id', 'name', 'type', 'url', 'logoUrl', 'country', 'description', 'contactName', 'contactEmail', 'contactPhone', 'journals', 'message', 'status', 'showOnSite', 'order', 'created', 'decidedAt', 'decidedBy', 'note'],
 };
 
@@ -654,7 +663,7 @@ const TEMPLATES = {
   final_in: d => [`[${d.code}] Final files received: ${d.id}`, `<p>The authors have uploaded final files for <b>${d.id}</b>. It is ready to send to production.</p>${btn_(d.link, 'Open production', d.accent)}`],
   proof: d => [`Proofs ready: ${d.id}. Please check within ${CFG.PROOF_DAYS} days`, `<p>Dear ${esc_(d.name)},</p><p>The proofs of your article <b>${esc_(d.title)}</b> are ready. Please check the web version and the PDF carefully: author names, affiliations, figures, tables and references.</p>${btn_(d.link, 'Review proofs', d.accent)}<p>Approve the proofs, or list your corrections, in the portal within ${CFG.PROOF_DAYS} days. Only corrections of errors can be accepted at this stage.</p>`],
   proof_response: d => [`[${d.code}] Proofs ${d.what}: ${d.id}`, `<p>The author has ${d.what} the proofs for <b>${d.id}</b>.</p>${d.note ? quote_(d.note) : ''}${btn_(d.link, 'Open production', d.accent)}`],
-  published: d => [`Published: ${d.title}`, `<p>Dear ${esc_(d.name)},</p><p>Your article is now published in <b>${esc_(d.journal)}</b> and free to read.</p><p><b>${esc_(d.title)}</b><br>${d.doi ? 'DOI: <a href="https://doi.org/' + d.doi + '">' + d.doi + '</a>' : ''}</p>${btn_(d.url, 'Read your article', d.accent)}<p>Please share it widely. The article page has ready-made citations in every major style.</p>${d.certs ? '<p>Your <b>Certificate' + (d.certs > 1 ? 's' : '') + ' of Publication</b> ' + (d.certs > 1 ? 'are' : 'is') + ' attached, one for each author. You can download them again at any time from the author portal.</p>' : ''}`],
+  published: d => [`Published: ${d.title}`, `<p>Dear ${esc_(d.name)},</p><p>Your article is now published in <b>${esc_(d.journal)}</b> and free to read.</p><p><b>${esc_(d.title)}</b><br>${d.doi ? 'DOI: <a href="https://doi.org/' + d.doi + '">' + d.doi + '</a>' : ''}</p>${btn_(d.url, 'Read your article', d.accent)}<p>Please share it widely. The article page has ready-made citations in every major style.</p>${d.certSoon ? '<p>Each author will receive a <b>Certificate of Publication</b> by email once the journal office issues it.</p>' : ''}${d.certs ? '<p>Your <b>Certificate' + (d.certs > 1 ? 's' : '') + ' of Publication</b> ' + (d.certs > 1 ? 'are' : 'is') + ' attached, one for each author. You can download them again at any time from the author portal.</p>' : ''}`],
   role_granted: d => [`You have been added to ${d.journal}`, `<p>Dear ${esc_(d.name)},</p><p>You have been given the <b>${esc_(d.role)}</b> role for ${esc_(d.journal)} on ACRI Journals.</p>${btn_(d.link, 'Open the portal')}`],
   subscribe: d => ['Confirm your ACRI Journals subscription', `<p>Please confirm that you would like to receive new research from ACRI Journals.</p>${btn_(d.link, 'Confirm subscription')}<p style="color:#5E6875;font-size:13px">If you did not sign up, ignore this email.</p>`],
 };
@@ -1126,6 +1135,7 @@ function rev_save(p) {
     const ed = s.editorId ? find_('Users', 'id', s.editorId) : null;
     mailTemplate_('review_in', (ed ? [ed.email] : []).concat(eicEmails_(s.journal)), { code: j.code, id: s.id, count: done + ' of ' + (done + open), rec: DECISIONS[patch.recommendation], link: link_(s.id) }, { journal: s.journal });
     mailTemplate_('review_thanks', rv.email, { name: rv.given, id: s.id, title: s.title, journal: j.name }, { journal: s.journal });
+    try { certDraftReview_(r, s); } catch (e) { console.error('review certificate draft', e); }
   }
   return { ok: true };
 }
@@ -1247,10 +1257,11 @@ function prod_publish(p, u) {
   update_('Submissions', 'id', s.id, { status: 'published', published: a.published, volume: a.volume, issue: a.issue, updated: now_() });
   log_(s.id, u.id, 'published', 'Published ' + a.published + (a.volume ? ' in Vol ' + a.volume + '(' + a.issue + ')' : ' (New Online)'), true);
   const sm = submitter_(s), j = journalRow_(s.journal);
-  let certs = [];
-  try { certs = certificatesFor_(s.journal, s.id, true).map(c => ({ name: c.file, b64: c.b64 })); } catch (e) { console.error('certificates', e); }
-  mailTemplate_('published', authorEmails_(s), { name: sm ? sm.given : '', title: s.title, journal: j.name, doi: s.doi, url: articleUrl_(s), certs: certs.length }, { journal: s.journal, attachments: certs });
+  // Certificates of publication are made as drafts; the office previews and issues them (Letters & email → Certificates).
+  try { certDraftsForArticle_(s.journal, s.id); } catch (e) { console.error('certificate drafts', e); }
+  mailTemplate_('published', authorEmails_(s), { name: sm ? sm.given : '', title: s.title, journal: j.name, doi: s.doi, url: articleUrl_(s), certSoon: true }, { journal: s.journal });
   try { onArticlePublished_(s); } catch (e) { console.error(e); }
+  try { confOnPublished_(s); } catch (e) { console.error(e); }
   return { ok: true, message: 'Published. The article will be live in about 2–4 minutes. Then register the DOI.' };
 }
 
@@ -1403,6 +1414,8 @@ const PUBLIC = {
   'public.emailPrefs': public_emailPrefs, 'public.partnerApply': public_partnerApply, 'public.hostApply': public_hostApply, 'public.contact': public_contact,
   // Anyone can check that a letter, certificate or committee decision with an ACRIJ reference number is genuine.
   'public.verify': public_verify,
+  // Conferences: live status, registration without an account, the registrant's own link (cancel, feedback). Site search terms.
+  'conf.info': conf_info, 'conf.register': conf_register, 'conf.reg': conf_reg, 'conf.cancel': conf_cancel, 'conf.feedback': conf_feedback, 'public.searchLog': public_searchLog,
 };
 const PRIVATE = {
   'auth.logout': (p, u) => auth_logout(p), 'auth.me': auth_me, 'auth.profile': auth_profile,
@@ -1432,6 +1445,11 @@ const PRIVATE = {
   // JSAM (JSAM session only, signed in on /jsam/), plus the journal's reply to a JSAM notice (portal session)
   'jsam.dash': jsam_dash, 'jsam.get': jsam_get, 'jsam.open': jsam_open, 'jsam.comment': jsam_comment, 'jsam.act': jsam_act, 'jsam.file': jsam_file, 'jsam.record': jsam_record, 'jsam.members': jsam_members, 'jsam.setMember': jsam_setMember,
   'jnotice.list': jsam_notices, 'jnotice.respond': jsam_journalRespond,
+  // Certificates (drafts → preview → issue), conferences, search insights
+  'certs.list': cert_list, 'certs.preview': cert_preview, 'certs.update': cert_update, 'certs.discard': cert_discard, 'certs.issue': cert_issue, 'certs.resend': cert_resend, 'certs.revoke': cert_revoke, 'certs.file': cert_file, 'certs.make': cert_make, 'certs.mine': cert_mine,
+  'conf.list': conf_list, 'conf.get': conf_get, 'conf.save': conf_save, 'conf.attend': conf_attend, 'conf.regCancel': conf_regCancel, 'conf.export': conf_export, 'conf.drafts': conf_drafts,
+  'conf.open': conf_open, 'conf.paperSubmit': conf_paperSubmit, 'conf.paperFile': conf_paperFile, 'conf.paperDecide': conf_paperDecide, 'conf.paperForward': conf_paperForward,
+  'search.insights': search_insights,
 };
 
 function doPost(e) {
@@ -1465,6 +1483,8 @@ function aesCode_(m) {
     [/Incorrect email or password/i, 'AES-AUTH-410'], [/verify your email/i, 'AES-AUTH-412'],
     [/expired on|link (has )?expired|reset link has expired/i, 'AES-LINK-410'], [/link is invalid|invalid or has|already been used|has been replaced/i, 'AES-LINK-404'],
     [/GitHub 401|GitHub 403|Bad credentials/i, 'AES-GH-401'], [/GitHub 404/i, 'AES-GH-404'], [/GitHub (409|422)/i, 'AES-GH-409'], [/GitHub \d{3}/i, 'AES-GH-500'],
+    [/Search Console: .*(cannot see|permission)/i, 'AES-GSC-403'], [/Search Console/i, 'AES-GSC-500'],
+    [/already registered|already sent your feedback|already cancelled|already issued|Only drafts|Only issued|Only accepted|can no longer be changed|is archived|has already started|not open\b|not accepting papers|Registration (is|has) closed|Registration opens|is not published yet|have not been issued yet/i, 'AES-VAL-409'],
     [/Zenodo (401|403)/i, 'AES-ZEN-401'], [/Zenodo (400|422)/i, 'AES-ZEN-400'], [/Zenodo 404|PDF could not be found/i, 'AES-ZEN-404'], [/Zenodo/i, 'AES-ZEN-500'],
     [/not live yet|wait for the (website )?build|site build/i, 'AES-SITE-424'],
     [/ZeptoMail 401|BREVO_KEY|ZEPTO_TOKEN|unauthori[sz]ed/i, 'AES-MAIL-401'], [/ZeptoMail 4\d\d|sender|not verified/i, 'AES-MAIL-422'], [/daily (email )?(quota|limit)|Service invoked too many times for one day: email/i, 'AES-MAIL-429'],
@@ -1550,7 +1570,7 @@ function selfTest() {
 
 /** Runs every morning: reviewer reminders, editorial term reminders/endings, scheduled automations. */
 function dailyTick() {
-  [dailyReminders, termsTick, automationsTick, issnTick, committeesTick].forEach(fn => { try { fn(); } catch (e) { console.error(fn.name, e); } });
+  [dailyReminders, termsTick, automationsTick, issnTick, committeesTick, conferencesTick, searchTermsTick].forEach(fn => { try { fn(); } catch (e) { console.error(fn.name, e); } });
 }
 
 /** Copy each journal's settings from the website repository (content/journals/<slug>/journal.json) into the sheet.
@@ -2941,6 +2961,7 @@ const SETTINGS = [
   ['Email addresses', 'JSAM_EMAIL', 'JSAM address', 'email', 'JSAM notices and decisions come from here, e.g. jsam@journals.acriindia.org'],
   ['Committees', 'JSAM_ADMIN_EMAIL', 'JSAM Administrator', 'email', 'The ONE admin account that can take JSAM actions (admit, notice, pause, suspend, reinstate, delist). Blank = the first address in Admin emails.'],
   ['Committees', 'COMMITTEE_EMAIL_DEFAULT', 'New-case emails for new members', 'select', 'Whether newly added committee members get new-case emails until you change it', ['true', 'false']],
+  ['Search', 'SEARCH_CONSOLE_SITE', 'Search Console property', 'text', 'sc-domain:acriindia.org.in for a domain property, or https://acriindia.org.in/ for a URL-prefix property. Blank = the domain of the website address.'],
   ['Zenodo (DOIs)', 'ZENODO_TOKEN', 'Zenodo token', 'secret', 'deposit:write and deposit:actions'],
   ['Zenodo (DOIs)', 'ZENODO_SANDBOX', 'Mode', 'select', 'false = real DOIs on zenodo.org', ['false', 'true']],
   ['Zenodo (DOIs)', 'ZENODO_COMMUNITY', 'Community (optional)', 'text', 'Last part of the community address, e.g. acri-journals'],
@@ -3152,6 +3173,7 @@ function public_verify(p) {
   const jname = (slug) => { try { return slug ? journalRow_(slug).name : ''; } catch (e) { return ''; } };
   if (c) return { ok: true, found: true, ref: ref, type: DOC_TYPES.cop, date: String(c.created).slice(0, 10), subject: 'Certificate of publication for ' + c.name + ' (' + c.articleId + ')', journal: jname(c.journal), status: 'Valid' };
   let status = 'Valid';
+  if (/^cert_|^cop$/.test(l.type)) { const rv = certVerifyStatus_(l.ref); if (rv) status = rv; }
   if (l.type === 'ethics') { const e = all_('EthicsCases').find(x => x.letterRef === l.ref); if (e && e.validUntil && String(e.validUntil).slice(0, 10) < today_()) status = 'Expired on ' + fmtD_(e.validUntil); if (e && e.status === 'withdrawn') status = 'Withdrawn'; }
   return { ok: true, found: true, ref: ref, type: DOC_TYPES[l.type] || 'Document', date: String(l.date || l.created).slice(0, 10), subject: l.subject || '', journal: jname(l.journal), status: status };
 }
@@ -3179,7 +3201,7 @@ function letterheadHtml_(opt) {
     '<table width="100%" cellspacing="0" cellpadding="0"><tr><td style="vertical-align:middle">' + left + '</td><td style="vertical-align:top;width:42%">' + right + '</td></tr></table>' +
     '<div style="height:3px;background:' + accent + ';margin:12px 0 0"></div><div style="height:1px;background:#1F7A4D;margin:2px 0 ' + (opt.fromDesk ? '8px' : '18px') + '"></div>' +
     (opt.fromDesk ? '<div style="font-family:Arial,sans-serif;font-size:10.5px;color:' + accent + ';letter-spacing:.5px;margin:0 0 16px">FROM THE DESK OF <b>' + esc_(String(opt.fromDesk.name).toUpperCase()) + '</b> · ' + esc_(opt.fromDesk.designation) + '</div>' : '') +
-    '<table width="100%" cellspacing="0" cellpadding="0" style="font-family:Arial,sans-serif;font-size:11px;color:#2F3742"><tr><td>' + (opt.ref ? 'Ref. No.: <b>' + esc_(opt.ref) + '</b>' : '') + '</td><td style="text-align:right">Date: <b>' + esc_(longDate_(opt.date)) + '</b></td></tr></table>' +
+    '<table width="100%" cellspacing="0" cellpadding="0" style="font-family:Arial,sans-serif;font-size:11px;color:#2F3742"><tr><td>' + (opt.ref || opt.refLabel ? 'Ref. No.: <b>' + esc_(opt.ref || opt.refLabel) + '</b>' : '') + '</td><td style="text-align:right">Date: <b>' + esc_(longDate_(opt.date)) + '</b></td></tr></table>' +
     (opt.kind === 'notice' || opt.docTitle ? '<div style="text-align:center;margin:22px 0 6px;font-family:Arial,sans-serif;font-weight:bold;letter-spacing:' + (opt.docTitle ? '3px' : '5px') + ';font-size:15px;color:' + accent + '">' + esc_(opt.docTitle ? String(opt.docTitle).toUpperCase() : 'NOTICE') + '</div>' + (opt.docTitle ? '<div style="width:80px;height:2px;background:#1F7A4D;margin:6px auto 4px"></div>' : '') : '') +
     (opt.to ? '<div style="margin-top:18px;white-space:pre-line">' + esc_(opt.to) + '</div>' : '') +
     (opt.subject ? '<p style="margin:18px 0 14px' + (opt.kind === 'notice' ? ';text-align:center' : '') + '"><b>' + (opt.kind === 'notice' ? '' : 'Subject: ') + esc_(opt.subject) + '</b></p>' : '<div style="height:12px"></div>') +
@@ -3287,6 +3309,14 @@ function cert_get(p, u) {
   let journal = p.journal, id = p.articleId;
   if (p.subId) { const s = sub_(p.subId); need_(s.submitterId === u.id || isOffice_(u) || isEic_(u, s.journal), 'Not allowed.'); need_(s.status === 'published', 'Available once the article is published.'); journal = s.journal; id = s.id; }
   else need_(isOffice_(u) || isLead_(u, journal), 'Not allowed.');
+  // Certificates issued by the office (AES 2.2) come first.
+  const issued = where_('Certs', c => c.kind === 'publication' && c.status === 'issued' && String(c.subjectId).indexOf(id + '#') === 0);
+  if (issued.length || !where_('Certificates', c => c.articleId === id).length) {
+    need_(issued.length, 'The certificates of publication have not been issued yet. The journal office issues them shortly after publication.');
+    if (p.list) return { ok: true, items: issued.map(c => ({ author: (c.details || {}).author, name: c.name, ref: c.ref })) };
+    const c = issued.find(x => String((x.details || {}).author) === String(p.author || 0)) || issued[0], f = DriveApp.getFileById(c.fileId);
+    return { ok: true, name: f.getName(), mime: 'application/pdf', data: Utilities.base64Encode(f.getBlob().getBytes()) };
+  }
   const list = certificatesFor_(journal, id, false);
   if (p.list) return { ok: true, items: list.map(x => ({ author: x.author, name: x.name, ref: x.ref })) };
   const c = list.find(x => String(x.author) === String(p.author || 0)) || list[0]; need_(c, 'No authors on this article.');
@@ -4413,4 +4443,584 @@ function jsamFindings_(o, s, reviews) {
   if (!F.length) add('ok', 'No inconsistencies found between the article page and the AES record.');
   return F;
 }
+
+// ===== 23_Certificates.gs =====
+/** Certificates on the ACRI Journals letterhead, made as DRAFTS and issued by the journal office.
+ *
+ *  Drafts are made automatically:
+ *   - Certificate of Peer Review: when a reviewer submits their report (one per review).
+ *   - Certificate of Publication: when an article is published (one per author). Also for any older article, on request.
+ *   - Certificate of Participation / Presentation: after a conference ends (attendees marked as present / accepted papers).
+ *  Nothing is sent automatically. The office opens Admin → Letters & email → Certificates, previews a draft (on screen or
+ *  as a PDF marked PREVIEW), corrects the name or email if needed, and clicks Issue: the certificate gets its ACRIJ
+ *  reference number, is saved as a PDF, registered for /verify/ and emailed to the recipient as an attachment. */
+
+const CERT_KINDS = {
+  review: { label: 'Certificate of Peer Review', code: 'RVC', doc: 'cert_review' },
+  publication: { label: 'Certificate of Publication', code: 'COP', doc: 'cop' },
+  participation: { label: 'Certificate of Participation', code: 'CPC', doc: 'cert_conf' },
+  presentation: { label: 'Certificate of Presentation', code: 'CPP', doc: 'cert_conf' },
+};
+Object.assign(DOC_TYPES, { cert_review: 'Certificate of peer review', cert_conf: 'Conference certificate' });
+
+/** Make a draft unless one already exists for the same thing and person. Returns the row. */
+function certDraft_(o) {
+  const key = (x) => [x.kind, x.subjectId, normEmail_(x.email) || String(x.name || '').toLowerCase()].join('|');
+  const k = key(o), have = where_('Certs', c => c.status !== 'void' && key(c) === k)[0];
+  if (have) return have;
+  return insert_('Certs', { id: uid_('CT'), kind: o.kind, status: 'draft', journal: o.journal || '', confId: o.confId || '', subjectId: o.subjectId || '', name: String(o.name || '').trim(), email: normEmail_(o.email), title: o.title || '', details: o.details || {}, created: now_() });
+}
+
+// ------------------------------------------------------------ automatic drafts
+/** Reviewer submitted a report. */
+function certDraftReview_(r, s) {
+  const rv = find_('Users', 'id', r.reviewerId); if (!rv) return null;
+  return certDraft_({ kind: 'review', journal: s.journal, subjectId: r.id, name: nameOf_(rv) + (rv.degrees ? ', ' + rv.degrees : ''), email: rv.email, details: { subId: s.id, affiliation: rv.affiliation || '', reviewedOn: today_() } });
+}
+/** An article is published: one draft per author (emails come from the submission, when there is one). */
+function certDraftsForArticle_(journal, id) {
+  const a = articleJson_(journal, id); need_(a && a.status === 'published', 'Article ' + id + ' is not published yet.');
+  const s = find_('Submissions', 'id', id), subAuthors = (s && s.authors) || [];
+  return (a.authors || []).map((au, n) => {
+    const nm = ((au.given || '') + ' ' + (au.family || '')).trim() + (au.degrees ? ', ' + au.degrees : '');
+    const affs = (au.affiliations || []).map(x => ((a.affiliations || []).find(f => String(f.id) === String(x)) || {}).name).filter(String);
+    const em = au.email || (subAuthors[n] && subAuthors[n].email) || '';
+    return certDraft_({ kind: 'publication', journal: journal, subjectId: id + '#' + n, name: nm, email: em, title: String(a.title || '').replace(/<[^>]+>/g, ''),
+      details: { articleId: id, author: n, authors: (a.authors || []).length, affiliation: affs.join('; '), type: a.type || 'article', volume: a.volume || '', issue: a.issue || '', published: a.published || '', firstPage: a.firstPage || '', lastPage: a.lastPage || '', elocator: a.elocator || '', doi: a.doi || '' } });
+  });
+}
+
+// ------------------------------------------------------------ the certificate (on the letterhead)
+function certBody_(c) {
+  const d = c.details || {}, j = c.journal ? journalRow_(c.journal) : null, cf = c.confId ? find_('Conferences', 'id', c.confId) : null;
+  const big = (t) => '<div style="font-size:27px;line-height:1.25;color:#0B2545;margin:10px 0 4px">' + esc_(t) + '</div>';
+  const small = (t) => t ? '<div style="font-family:Arial,sans-serif;font-size:11px;color:#5E6875">' + esc_(t) + '</div>' : '';
+  const em = (t) => '<div style="font-size:18px;font-style:italic;line-height:1.4;margin:6px 24px 10px">“' + esc_(t) + '”</div>';
+  const month = (iso) => iso ? Utilities.formatDate(new Date(String(iso).slice(0, 10) + 'T12:00:00Z'), 'Asia/Kolkata', 'MMMM yyyy') : '';
+  let html = '<div style="text-align:center;font-size:14.5px;line-height:1.65;margin:26px 0 8px"><div>This is to certify that</div>' + big(c.name) + small(d.affiliation || d.institution);
+  if (c.kind === 'review') {
+    html += '<div style="margin-top:16px">has served as a peer reviewer for</div><div style="font-size:18px;color:' + ((j && j.accent) || '#0B2545') + ';margin:4px 0"><b>' + esc_(j ? j.name : '') + '</b></div>' +
+      '<div>and completed the review of a manuscript in ' + esc_(month(d.reviewedOn || c.created)) + '.</div>' +
+      '<div style="font-family:Arial,sans-serif;font-size:10.5px;color:#5E6875;margin-top:12px">Peer review at ' + esc_(j ? j.code : 'the journal') + ' is double-blind, so the manuscript is not named on this certificate.</div>' +
+      '<div style="margin-top:16px">We thank them for the time, expertise and care they have given to the research community.</div>';
+  } else if (c.kind === 'publication') {
+    const pages = d.firstPage ? 'pp. ' + d.firstPage + (d.lastPage ? '–' + d.lastPage : '') : (d.elocator || '');
+    const where = (d.volume ? 'Volume ' + d.volume + (d.issue ? ', Issue ' + d.issue : '') + ' (' + month(d.published) + ')' : 'published online ' + fmtD_(d.published)) + (pages ? ', ' + pages : '');
+    html += '<div style="margin-top:14px">has ' + (Number(d.authors) > 1 ? 'co-authored' : 'authored') + ' the ' + esc_(String(d.type || 'article').toLowerCase()) + '</div>' + em(c.title) +
+      '<div>published after peer review in</div><div style="font-size:18px;color:' + ((j && j.accent) || '#0B2545') + ';margin:4px 0"><b>' + esc_(j ? j.name : '') + '</b>' + (j && j.issnOnline ? '<span style="font-size:13px;color:#5E6875"> (e-ISSN ' + esc_(j.issnOnline) + ')</span>' : '') + '</div>' +
+      '<div>' + esc_(where) + '</div>' + (d.doi ? '<div style="font-family:Arial,sans-serif;font-size:11.5px;margin-top:6px">DOI: <b>' + esc_(d.doi) + '</b></div>' : '');
+  } else {
+    const when = cf ? confDates_(cf) : '', place = cf ? (cf.mode === 'online' ? 'online' : 'at ' + [cf.venue, cf.city].filter(String).join(', ')) : '';
+    html += '<div style="margin-top:14px">' + (c.kind === 'presentation' ? 'presented the paper' : 'participated in') + '</div>' +
+      (c.kind === 'presentation' ? em(c.title) + '<div>at</div>' : '') +
+      '<div style="font-size:19px;color:#0B2545;margin:4px 0"><b>' + esc_(cf ? cf.name : c.title) + '</b></div>' +
+      (cf && cf.theme ? '<div style="font-style:italic;color:#2F3742">' + esc_(cf.theme) + '</div>' : '') +
+      '<div>held ' + esc_(place) + (when ? ' on ' + esc_(when) : '') + '.</div>';
+  }
+  return html + '</div>';
+}
+function certHtml_(c, preview) {
+  const K = CERT_KINDS[c.kind], conf = c.kind === 'participation' || c.kind === 'presentation';
+  let html = letterheadHtml_({ journal: conf ? '' : c.journal, ref: c.ref || '', refLabel: preview ? 'given when issued' : '', date: c.issuedAt || today_(), docTitle: K.label, bodyHtml: certBody_(c), sigs: conf ? officeSigs_() : [signatory_('')].filter(Boolean) });
+  if (preview) html = html.replace('<body>', '<body><div style="background:#FDECEA;color:#B42318;border:1px solid #F4B5AE;font-family:Arial,sans-serif;font-size:11px;font-weight:bold;letter-spacing:2px;text-align:center;padding:6px;margin-bottom:10px">PREVIEW · NOT A VALID CERTIFICATE UNTIL ISSUED</div>');
+  return html;
+}
+function pdfBlob_(html, name) { const b = Utilities.newBlob(html, 'text/html', 'doc.html').getAs('application/pdf'); b.setName(name); return b; }
+function certFileName_(c) { return CERT_KINDS[c.kind].label + ' - ' + String(c.name).replace(/[^\w\- ]+/g, '').slice(0, 60) + (c.ref ? ' - ' + c.ref.replace(/\//g, '-') : '') + '.pdf'; }
+
+// ------------------------------------------------------------ the office: list, preview, correct, issue
+function certView_(c) {
+  const d = c.details || {}, cf = c.confId ? find_('Conferences', 'id', c.confId) : null;
+  let about = '';
+  if (c.kind === 'review') about = 'Review of ' + (d.subId || '');
+  if (c.kind === 'publication') about = d.articleId + (c.title ? ' · ' + c.title : '');
+  if (cf) about = (cf.short || cf.name) + (c.kind === 'presentation' ? ' · ' + c.title : '');
+  return { id: c.id, kind: c.kind, label: CERT_KINDS[c.kind].label, status: c.status, journal: c.journal, conf: cf ? (cf.short || cf.name) : '', name: c.name, email: c.email, title: c.title, about: about, ref: c.ref || '', created: c.created, issuedAt: c.issuedAt || '', sentTo: c.sentTo || '' };
+}
+function cert_list(p, u) {
+  need_(isOffice_(u), 'Not allowed.');
+  const items = all_('Certs').filter(c => (!p.kind || c.kind === p.kind) && (!p.status || c.status === p.status) && c.status !== 'void').map(certView_).reverse();
+  const n = {}; all_('Certs').forEach(c => { if (c.status === 'draft') n[c.kind] = (n[c.kind] || 0) + 1; });
+  return { ok: true, items: items.slice(0, 500), drafts: n, kinds: Object.keys(CERT_KINDS).map(k => ({ key: k, label: CERT_KINDS[k].label })) };
+}
+function certRow_(id) { const c = find_('Certs', 'id', id); need_(c && c.status !== 'void', 'Certificate not found.'); return c; }
+function cert_preview(p, u) {
+  need_(isOffice_(u), 'Not allowed.');
+  const c = certRow_(p.id);
+  if (p.pdf) { const b = pdfBlob_(certHtml_(c, c.status === 'draft'), (c.status === 'draft' ? 'PREVIEW ' : '') + certFileName_(c)); return { ok: true, name: b.getName(), mime: 'application/pdf', data: Utilities.base64Encode(b.getBytes()) }; }
+  return { ok: true, html: certHtml_(c, c.status === 'draft') };
+}
+function cert_update(p, u) {
+  need_(isOffice_(u), 'Not allowed.');
+  const c = certRow_(p.id); need_(c.status === 'draft', 'Only drafts can be changed. Revoke the issued certificate and make a new draft instead.');
+  const patch = {};
+  if (p.name !== undefined) { need_(String(p.name).trim().length > 1, 'Enter the name as it should appear.'); patch.name = String(p.name).trim(); }
+  if (p.email !== undefined) patch.email = normEmail_(p.email);
+  if (p.title !== undefined && c.kind !== 'review') patch.title = String(p.title).trim();
+  if (p.affiliation !== undefined) patch.details = Object.assign({}, c.details || {}, { affiliation: String(p.affiliation).trim() });
+  update_('Certs', 'id', c.id, patch);
+  return { ok: true };
+}
+function cert_discard(p, u) {
+  need_(isOffice_(u), 'Not allowed.');
+  const c = certRow_(p.id); need_(c.status === 'draft', 'Only drafts can be discarded.');
+  update_('Certs', 'id', c.id, { status: 'void' });
+  return { ok: true };
+}
+/** Issue one or more drafts: reference number, PDF, register (for /verify/) and email with the PDF attached. */
+function cert_issue(p, u) {
+  need_(isOffice_(u), 'Not allowed.');
+  const ids = [].concat(p.ids || p.id || []).slice(0, 15), out = [];
+  need_(ids.length, 'Choose at least one certificate.');
+  ids.forEach(id => {
+    try {
+      const c = certRow_(id); if (c.status !== 'draft') { out.push({ id: id, ok: false, error: 'Already issued.' }); return; }
+      const K = CERT_KINDS[c.kind], ref = nextRef_(K.code), when = today_();
+      const x = Object.assign({}, c, { ref: ref, issuedAt: when });
+      const pdf = htmlToPdf_(certHtml_(x, false), certFileName_(x), lettersFolder_('Certificates'));
+      update_('Certs', 'id', c.id, { status: 'issued', ref: ref, fileId: pdf.id, issuedAt: when, issuedBy: u.email, sentTo: c.email || '' });
+      const cf = c.confId ? find_('Conferences', 'id', c.confId) : null;
+      registerDoc_({ ref: ref, type: K.doc, journal: c.journal, to: c.name, subject: K.label + ' issued to ' + c.name + (cf ? ' · ' + cf.name : c.journal ? ' · ' + journalRow_(c.journal).code : ''), fileId: pdf.id, by: u.email });
+      if (c.email) certMail_(x, pdf);
+      out.push({ id: id, ok: true, ref: ref, emailed: !!c.email });
+    } catch (e) { out.push({ id: id, ok: false, error: String(e.message || e) }); }
+  });
+  const done = out.filter(x => x.ok).length;
+  return { ok: true, results: out, message: done + ' certificate' + (done === 1 ? '' : 's') + ' issued' + (out.some(x => x.ok && !x.emailed) ? ' (those without an email address were not sent: download them instead)' : '') + '.' };
+}
+function certMail_(c, pdf) {
+  const cf = c.confId ? find_('Conferences', 'id', c.confId) : null, j = c.journal && !cf ? journalRow_(c.journal) : null;
+  mailTemplate_('cert_issued', c.email, { name: String(c.name).replace(/,.*$/, ''), label: CERT_KINDS[c.kind].label, what: cf ? cf.name : j ? j.name : 'ACRI Journals', ref: c.ref, verify: verifyUrl_(c.ref) }, { journal: j ? c.journal : '', attachments: [{ name: pdf.name, b64: pdf.b64 }] });
+}
+function cert_resend(p, u) {
+  need_(isOffice_(u), 'Not allowed.');
+  const c = certRow_(p.id); need_(c.status === 'issued', 'Issue the certificate first.');
+  if (p.email) { update_('Certs', 'id', c.id, { email: normEmail_(p.email), sentTo: normEmail_(p.email) }); c.email = normEmail_(p.email); }
+  need_(c.email, 'Add an email address.');
+  const f = DriveApp.getFileById(c.fileId), b = f.getBlob();
+  certMail_(c, { name: f.getName(), b64: Utilities.base64Encode(b.getBytes()) });
+  return { ok: true, message: 'Sent to ' + c.email + '.' };
+}
+function cert_revoke(p, u) {
+  need_(isOffice_(u), 'Not allowed.');
+  const c = certRow_(p.id); need_(c.status === 'issued', 'Only issued certificates can be revoked.');
+  update_('Certs', 'id', c.id, { status: 'revoked' });
+  return { ok: true, message: 'Revoked. /verify/ now shows ' + c.ref + ' as revoked.' };
+}
+function cert_file(p, u) {
+  const c = certRow_(p.id);
+  need_(isOffice_(u) || (c.email && c.email === normEmail_(u.email)), 'Not allowed.');
+  need_(c.status === 'issued' || c.status === 'revoked', 'This certificate has not been issued yet.');
+  const f = DriveApp.getFileById(c.fileId);
+  return { ok: true, name: f.getName(), mime: 'application/pdf', data: Utilities.base64Encode(f.getBlob().getBytes()) };
+}
+/** Make publication drafts for any published article (for example back issues). */
+function cert_make(p, u) {
+  need_(isOffice_(u), 'Not allowed.');
+  need_(p.journal && p.articleId, 'Choose the journal and enter the article ID.');
+  const made = certDraftsForArticle_(p.journal, String(p.articleId).trim().toUpperCase());
+  return { ok: true, message: made.length + ' draft' + (made.length === 1 ? '' : 's') + ' ready (one per author).' };
+}
+/** Anyone signed in: the certificates issued to their email address. */
+function cert_mine(p, u) {
+  const e = normEmail_(u.email);
+  return { ok: true, items: where_('Certs', c => c.email === e && c.status === 'issued').map(certView_).reverse() };
+}
+/** /verify/: an issued certificate that was later revoked shows as revoked. */
+function certVerifyStatus_(ref) { const c = all_('Certs').find(x => x.ref === ref); return c && c.status === 'revoked' ? 'Revoked' : ''; }
+
+Object.assign(TEMPLATES, {
+  cert_issued: d => [`Your ${d.label}`, `<p>Dear ${esc_(d.name)},</p><p>Please find attached your <b>${esc_(d.label)}</b> from <b>${esc_(d.what)}</b>.</p><p>Reference number: <b>${esc_(d.ref)}</b>. Anyone can check that it is genuine at <a href="${d.verify}">${esc_(d.verify.replace(/^https?:\/\//, ''))}</a>.</p><p>With our thanks,<br>ACRI Journals</p>`],
+});
+
+// ===== 24_Conferences.gs =====
+/** Conferences hosted by ACRI Journals.
+ *
+ *  The office creates a conference (dates, venue, registration window, capacity, call for papers, linked journal) and
+ *  publishes it: AES commits content/conferences/<slug>.json and the website builds /conferences/<slug>/, with the
+ *  registration form. People register without an account; papers are submitted from the portal (ACRI One account).
+ *  Accepted papers can be forwarded to the linked journal, where they go through the journal's normal peer review.
+ *
+ *  After the conference (all automatic, from the daily tick):
+ *   - day after the end:   certificate drafts (participation for attendees marked present, presentation for accepted papers)
+ *   - end + 14 days:       feedback request (NPS) to everyone registered, through ZeptoMail; open for 14 days
+ *   - end + 28 days:       ALL personal data is deleted: registrations, attendance, papers and their files, feedback
+ *                          answers, unissued certificate drafts and the email log entries. What remains: number of people
+ *                          registered and present, number of papers, the NPS score, and which forwarded papers were
+ *                          published (public articles). Issued certificates stay in the register so /verify/ works. */
+
+const CONF_FEEDBACK_AFTER = 14, CONF_DELETE_AFTER = 28;
+const CONF_MODES = { 'in-person': 'In person', online: 'Online', hybrid: 'In person and online' };
+const CONF_CATEGORIES = ['Participant', 'Student', 'Faculty / researcher', 'Presenter', 'Guest'];
+
+function addDays_(iso, n) { const d = new Date(String(iso).slice(0, 10) + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
+function confDates_(c) { const a = String(c.start || '').slice(0, 10), b = String(c.end || c.start || '').slice(0, 10); return a === b || !b ? fmtD_(a) : fmtD_(a) + ' to ' + fmtD_(b); }
+function confRow_(idOrSlug) { const c = all_('Conferences').find(x => x.id === idOrSlug || x.slug === idOrSlug); need_(c, 'Conference not found.'); return c; }
+function confEnd_(c) { return String(c.end || c.start).slice(0, 10); }
+function confPhase_(c) {
+  const t = today_(), end = confEnd_(c);
+  if (c.purgedAt) return 'archived';
+  if (c.status !== 'published') return c.status || 'draft';
+  if (t < String(c.start).slice(0, 10)) return 'upcoming';
+  if (t <= end) return 'live';
+  if (t < addDays_(end, CONF_FEEDBACK_AFTER)) return 'ended';
+  if (t < addDays_(end, CONF_DELETE_AFTER)) return 'feedback';
+  return 'closing';
+}
+function confRegs_(c) { return where_('ConfRegs', r => r.confId === c.id); }
+function confActive_(c) { return confRegs_(c).filter(r => r.status === 'registered'); }
+function npsOf_(rows) {
+  const n = rows.filter(r => r.nps !== '' && r.nps != null).map(r => Number(r.nps));
+  if (!n.length) return { nps: null, responses: 0 };
+  const pro = n.filter(x => x >= 9).length, det = n.filter(x => x <= 6).length;
+  return { nps: Math.round((pro - det) / n.length * 100), responses: n.length, promoters: pro, passives: n.length - pro - det, detractors: det };
+}
+function confRegOpen_(c) {
+  const t = today_();
+  if (c.status !== 'published' || c.purgedAt) return { open: false, reason: 'Registration is closed.' };
+  if (c.regOpen && t < String(c.regOpen).slice(0, 10)) return { open: false, reason: 'Registration opens on ' + fmtD_(c.regOpen) + '.' };
+  if (t > String(c.regClose || c.end || c.start).slice(0, 10)) return { open: false, reason: 'Registration has closed.' };
+  return { open: true };
+}
+
+// ------------------------------------------------------------ the public website file
+function confPublic_(c) {
+  const d = c.details || {};
+  const o = { id: c.id, slug: c.slug, name: c.name, short: c.short, theme: c.theme, description: c.description, start: c.start, end: c.end, venue: c.venue, city: c.city, mode: c.mode,
+    regOpen: c.regOpen, regClose: c.regClose, capacity: Number(c.capacity) || 0, fee: c.fee, papers: String(c.papers) === 'true', paperDeadline: c.paperDeadline, journal: c.journal, contactEmail: c.contactEmail,
+    tracks: d.tracks || [], schedule: d.schedule || '', speakers: d.speakers || [], categories: d.categories && d.categories.length ? d.categories : CONF_CATEGORIES, status: c.status, updated: now_() };
+  if (c.stats && c.purgedAt) o.stats = c.stats;
+  return o;
+}
+function confCommit_(c) {
+  try { ghCommit_([{ path: 'content/conferences/' + c.slug + '.json', text: JSON.stringify(confPublic_(c), null, 2) }], 'Conference: ' + (c.short || c.name)); return ''; }
+  catch (e) { console.error('conference commit', e); return String(e.message || e); }
+}
+
+// ------------------------------------------------------------ the office
+function conf_list(p, u) {
+  need_(isOffice_(u), 'Not allowed.');
+  return { ok: true, items: all_('Conferences').map(c => { const r = confRegs_(c); return { id: c.id, slug: c.slug, name: c.name, short: c.short, start: c.start, end: c.end, city: c.city, status: c.status, phase: confPhase_(c), registered: c.purgedAt ? (c.stats || {}).registered : r.filter(x => x.status === 'registered').length, papers: c.purgedAt ? (c.stats || {}).papers : where_('ConfPapers', x => x.confId === c.id).length, nps: c.purgedAt ? (c.stats || {}).nps : npsOf_(where_('ConfFeedback', f => f.confId === c.id)).nps }; }).reverse(), journals: all_('Journals').filter(j => j.active && !j.partner).map(j => ({ slug: j.slug, code: j.code })) };
+}
+function conf_get(p, u) {
+  need_(isOffice_(u), 'Not allowed.');
+  const c = confRow_(p.id); delete c._row;
+  const regs = confRegs_(c).map(r => ({ id: r.id, name: r.name, email: r.email, phone: r.phone, institution: r.institution, category: r.category, status: r.status, attended: String(r.attended) === 'true', created: r.created, feedbackSent: !!r.feedbackAt }));
+  const papers = where_('ConfPapers', x => x.confId === c.id).map(x => { const s = x.subId ? find_('Submissions', 'id', x.subId) : null; return { id: x.id, title: x.title, abstract: x.abstract, authors: x.authors || [], track: x.track, status: x.status, note: x.note, subId: x.subId, subStatus: s ? s.status : '', created: x.created, hasFile: !!x.fileId }; });
+  const fb = where_('ConfFeedback', f => f.confId === c.id);
+  const end = confEnd_(c);
+  return { ok: true, conf: c, phase: confPhase_(c), regs: regs, papers: papers, feedback: Object.assign(npsOf_(fb), { comments: fb.map(f => ({ nps: f.nps, rating: f.rating, liked: f.liked, improve: f.improve })) }),
+    timeline: { feedback: addDays_(end, CONF_FEEDBACK_AFTER), deletion: addDays_(end, CONF_DELETE_AFTER) }, published: confPublished_(c), certDrafts: where_('Certs', x => x.confId === c.id && x.status === 'draft').length };
+}
+function conf_save(p, u) {
+  need_(isOffice_(u), 'Not allowed.');
+  const f = p.conf || {}, old = f.id ? confRow_(f.id) : null;
+  if (old) need_(!old.purgedAt, 'This conference is archived and can no longer be changed.');
+  need_(String(f.name || '').trim().length > 3, 'Enter the name of the conference.');
+  need_(/^\d{4}-\d{2}-\d{2}$/.test(f.start || ''), 'Choose the start date.');
+  const end = f.end || f.start; need_(end >= f.start, 'The end date cannot be before the start date.');
+  need_(CONF_MODES[f.mode || 'in-person'], 'Choose how the conference is held.');
+  if ((f.mode || 'in-person') !== 'online') need_(String(f.venue || '').trim(), 'Enter the venue.');
+  if (f.regClose) need_(f.regClose <= end, 'Registration must close by the last day of the conference.');
+  if (f.journal) need_(all_('Journals').some(j => j.slug === f.journal), 'Choose a journal for the papers.');
+  const slug = old ? old.slug : String(f.slug || f.short || f.name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60);
+  need_(slug, 'Give the conference a short name.');
+  if (!old) need_(!all_('Conferences').some(x => x.slug === slug), 'Another conference already uses the web address /conferences/' + slug + '/. Change the short name.');
+  const patch = { name: String(f.name).trim(), short: String(f.short || '').trim(), theme: f.theme || '', description: f.description || '', start: f.start, end: end, venue: f.venue || '', city: f.city || '', mode: f.mode || 'in-person', onlineInfo: f.onlineInfo || '',
+    regOpen: f.regOpen || '', regClose: f.regClose || end, capacity: Math.max(0, Number(f.capacity) || 0), fee: f.fee || 'Free', papers: !!f.papers, paperDeadline: f.paperDeadline || '', journal: f.journal || '', contactEmail: normEmail_(f.contactEmail) || controllerEmail_(),
+    status: ['draft', 'published', 'cancelled'].indexOf(f.status) >= 0 ? f.status : 'draft', details: { tracks: [].concat(f.tracks || []).map(String).filter(Boolean), schedule: f.schedule || '', speakers: [].concat(f.speakers || []).filter(s => s && s.name), categories: [].concat(f.categories || []).map(String).filter(Boolean) }, updated: now_() };
+  const c = old ? update_('Conferences', 'id', old.id, patch) : insert_('Conferences', Object.assign(patch, { id: uid_('CF'), slug: slug, created: now_(), createdBy: u.email }));
+  // The website shows published (and cancelled) conferences; drafts stay private.
+  let warn = '';
+  if (c.status !== 'draft' || (old && old.status !== 'draft')) warn = confCommit_(c);
+  if (old && old.status === 'published' && c.status === 'cancelled') confActive_(c).forEach(r => { try { mailTemplate_('conf_cancelled', r.email, { name: r.name, conf: c.name, contact: c.contactEmail }, {}); } catch (e) { } });
+  return { ok: true, id: c.id, slug: c.slug, message: warn ? 'Saved, but the website could not be updated: ' + warn : c.status === 'published' ? 'Saved. The conference page will be live at /conferences/' + c.slug + '/ in a few minutes.' : 'Saved.' };
+}
+function conf_attend(p, u) {
+  need_(isOffice_(u), 'Not allowed.');
+  const c = confRow_(p.id); need_(!c.purgedAt, 'This conference is archived.');
+  const ids = [].concat(p.regIds || []); need_(ids.length, 'Choose who attended.');
+  ids.forEach(id => { const r = find_('ConfRegs', 'id', id); if (r && r.confId === c.id) update_('ConfRegs', 'id', id, { attended: !!p.attended }); });
+  return { ok: true };
+}
+function conf_regCancel(p, u) {
+  need_(isOffice_(u), 'Not allowed.');
+  const r = find_('ConfRegs', 'id', p.regId); need_(r, 'Registration not found.');
+  update_('ConfRegs', 'id', r.id, { status: 'cancelled' }); confPromote_(confRow_(r.confId));
+  return { ok: true };
+}
+function conf_export(p, u) {
+  need_(isOffice_(u), 'Not allowed.');
+  const c = confRow_(p.id), q = (v) => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+  const rows = [['Registration', 'Name', 'Email', 'Phone', 'Institution', 'Category', 'Status', 'Attended', 'Registered on']].concat(confRegs_(c).map(r => [r.id, r.name, r.email, r.phone, r.institution, r.category, r.status, String(r.attended) === 'true' ? 'yes' : '', String(r.created).slice(0, 10)]));
+  return { ok: true, name: (c.short || c.slug) + ' registrations.csv', mime: 'text/csv', data: Utilities.base64Encode(rows.map(r => r.map(q).join(',')).join('\n'), Utilities.Charset.UTF_8) };
+}
+
+// ------------------------------------------------------------ registration (public, no account)
+function conf_info(p) {
+  const c = confRow_(p.slug); need_(c.status !== 'draft', 'Conference not found.');
+  const o = confRegOpen_(c), n = confActive_(c).length, cap = Number(c.capacity) || 0;
+  return { ok: true, phase: confPhase_(c), open: o.open, reason: o.reason || '', seatsLeft: cap ? Math.max(0, cap - n) : null, waitlist: !!(cap && n >= cap), papersOpen: String(c.papers) === 'true' && (!c.paperDeadline || today_() <= String(c.paperDeadline).slice(0, 10)) && !c.purgedAt };
+}
+function conf_register(p) {
+  return withLock_(() => {
+    const c = confRow_(p.slug), o = confRegOpen_(c); need_(o.open, o.reason);
+    const name = String(p.name || '').trim(), email = normEmail_(p.email);
+    need_(name.length > 1, 'Enter your full name.');
+    need_(/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email), 'Enter a valid email address.');
+    need_(p.consent, 'Please agree to how your registration details are used.');
+    const have = confRegs_(c).find(r => r.email === email && r.status !== 'cancelled');
+    if (have) { confConfirmMail_(c, have); return { ok: true, already: true, message: 'You are already registered. We have sent your confirmation to ' + email + ' again.' }; }
+    const cap = Number(c.capacity) || 0, full = cap && confActive_(c).length >= cap;
+    const r = insert_('ConfRegs', { id: 'REG-' + uid_().slice(0, 8).toUpperCase(), confId: c.id, name: name.slice(0, 120), email: email, phone: String(p.phone || '').slice(0, 30), institution: String(p.institution || '').slice(0, 160), category: String(p.category || 'Participant').slice(0, 60), status: full ? 'waitlist' : 'registered', attended: false, token: token_(), created: now_() });
+    confConfirmMail_(c, r);
+    return { ok: true, id: r.id, waitlist: !!full, message: full ? 'The conference is full, so you are on the waiting list. We will email you if a place opens.' : 'You are registered. A confirmation has been sent to ' + email + '.' };
+  });
+}
+function confRegLink_(r) { return siteUrl_() + '/conferences/my/?t=' + encodeURIComponent(r.token); }
+function confConfirmMail_(c, r) {
+  mailTemplate_(r.status === 'waitlist' ? 'conf_waitlist' : 'conf_registered', r.email, { name: r.name, conf: c.name, id: r.id, when: confDates_(c), where: c.mode === 'online' ? 'Online' : [c.venue, c.city].filter(String).join(', '), mode: CONF_MODES[c.mode], online: c.mode !== 'in-person' ? c.onlineInfo : '', link: confRegLink_(r), page: siteUrl_() + '/conferences/' + c.slug + '/', deleteOn: fmtD_(addDays_(confEnd_(c), CONF_DELETE_AFTER)) }, {});
+}
+function confPromote_(c) {
+  const cap = Number(c.capacity) || 0; if (!cap) return;
+  let free = cap - confActive_(c).length;
+  confRegs_(c).filter(r => r.status === 'waitlist').sort((a, b) => String(a.created).localeCompare(String(b.created))).forEach(r => {
+    if (free <= 0) return; update_('ConfRegs', 'id', r.id, { status: 'registered' }); r.status = 'registered'; free--; try { confConfirmMail_(c, r); } catch (e) { }
+  });
+}
+function confRegByToken_(t) { const r = find_('ConfRegs', 'token', String(t || '')); need_(r, 'This link is invalid or has expired. Registrations are deleted 28 days after a conference ends.'); return r; }
+function conf_reg(p) {
+  const r = confRegByToken_(p.t), c = confRow_(r.confId), ph = confPhase_(c);
+  const done = where_('ConfFeedback', f => f.regId === r.id).length > 0;
+  return { ok: true, conf: { name: c.name, slug: c.slug, when: confDates_(c), where: c.mode === 'online' ? 'Online' : [c.venue, c.city].filter(String).join(', ') }, name: r.name, id: r.id, status: r.status,
+    canCancel: (r.status === 'registered' || r.status === 'waitlist') && today_() < String(c.start).slice(0, 10), feedback: { open: !!r.feedbackAt && ph === 'feedback' && r.status !== 'cancelled', done: done, closes: fmtD_(addDays_(confEnd_(c), CONF_DELETE_AFTER - 1)) } };
+}
+function conf_cancel(p) {
+  const r = confRegByToken_(p.t), c = confRow_(r.confId);
+  need_(today_() < String(c.start).slice(0, 10), 'The conference has already started.');
+  need_(r.status !== 'cancelled', 'This registration is already cancelled.');
+  update_('ConfRegs', 'id', r.id, { status: 'cancelled' }); confPromote_(c);
+  return { ok: true, message: 'Your registration is cancelled.' };
+}
+function conf_feedback(p) {
+  const r = confRegByToken_(p.t), c = confRow_(r.confId);
+  need_(r.feedbackAt && confPhase_(c) === 'feedback', 'Feedback for this conference is not open.');
+  need_(!where_('ConfFeedback', f => f.regId === r.id).length, 'You have already sent your feedback. Thank you!');
+  const n = Number(p.nps); need_(p.nps !== '' && p.nps != null && n >= 0 && n <= 10 && Math.round(n) === n, 'Choose a score from 0 to 10.');
+  insert_('ConfFeedback', { id: uid_('FB'), confId: c.id, regId: r.id, nps: n, rating: p.rating ? Math.min(5, Math.max(1, Number(p.rating))) : '', liked: String(p.liked || '').slice(0, 2000), improve: String(p.improve || '').slice(0, 2000), created: now_() });
+  return { ok: true, message: 'Thank you for your feedback.' };
+}
+
+// ------------------------------------------------------------ papers (portal, signed in)
+function conf_open(p, u) {
+  const t = today_();
+  const items = all_('Conferences').filter(c => c.status === 'published' && !c.purgedAt && String(c.papers) === 'true' && (!c.paperDeadline || t <= String(c.paperDeadline).slice(0, 10))).map(c => ({ id: c.id, slug: c.slug, name: c.name, short: c.short, when: confDates_(c), deadline: c.paperDeadline ? fmtD_(c.paperDeadline) : '', tracks: (c.details || {}).tracks || [], journal: c.journal ? journalRow_(c.journal).name : '' }));
+  const mine = where_('ConfPapers', x => x.userId === u.id).map(x => { const c = find_('Conferences', 'id', x.confId); return { id: x.id, title: x.title, conf: c ? c.name : '', status: x.status, note: x.note, subId: x.subId, created: x.created }; }).reverse();
+  return { ok: true, items: items, mine: mine };
+}
+function conf_paperSubmit(p, u) {
+  const c = confRow_(p.slug || p.id); const o = conf_open({}, u).items.find(x => x.id === c.id);
+  need_(o, 'This conference is not accepting papers.');
+  need_(String(p.title || '').trim().length > 5, 'Enter the title of your paper.');
+  need_(String(p.abstract || '').trim().length >= 100, 'Write an abstract of at least 100 characters.');
+  const authors = [].concat(p.authors || []).filter(a => a && String(a.name || '').trim()).map(a => ({ name: String(a.name).trim(), email: normEmail_(a.email), institution: String(a.institution || '').trim() }));
+  need_(authors.length, 'Add at least one author.');
+  need_(p.file && p.file.data, 'Upload your paper (Word or PDF).');
+  need_(/\.(docx|pdf)$/i.test(p.file.name || ''), 'Upload your paper as a Word (.docx) or PDF file.');
+  const bytes = Utilities.base64Decode(p.file.data); need_(bytes.length <= CFG.MAX_UPLOAD_MB * 1024 * 1024, 'Files must be smaller than ' + CFG.MAX_UPLOAD_MB + ' MB.');
+  const folder = subFolder_(subFolder_(rootFolder_(), 'Conferences'), c.slug);
+  const f = folder.createFile(Utilities.newBlob(bytes, p.file.mime || 'application/octet-stream', String(p.file.name).replace(/[^\w.\- ]+/g, '_').slice(0, 120)));
+  const x = insert_('ConfPapers', { id: 'CP-' + uid_().slice(0, 8).toUpperCase(), confId: c.id, userId: u.id, title: String(p.title).trim(), abstract: String(p.abstract).trim(), authors: authors, track: p.track || '', fileId: f.getId(), fileName: f.getName(), status: 'submitted', created: now_(), updated: now_() });
+  mailTemplate_('conf_paper_in', u.email, { name: u.given, conf: c.name, id: x.id, title: x.title }, {});
+  return { ok: true, id: x.id, message: 'Your paper has been submitted to ' + c.name + '.' };
+}
+function conf_paperFile(p, u) {
+  const x = find_('ConfPapers', 'id', p.paperId); need_(x, 'Paper not found.');
+  need_(isOffice_(u) || x.userId === u.id, 'Not allowed.');
+  const f = DriveApp.getFileById(x.fileId), b = f.getBlob();
+  return { ok: true, name: f.getName(), mime: b.getContentType(), data: Utilities.base64Encode(b.getBytes()) };
+}
+function conf_paperDecide(p, u) {
+  need_(isOffice_(u), 'Not allowed.');
+  const x = find_('ConfPapers', 'id', p.paperId); need_(x, 'Paper not found.');
+  need_(['accepted', 'rejected'].indexOf(p.status) >= 0, 'Choose accept or decline.');
+  need_(['submitted', 'accepted', 'rejected'].indexOf(x.status) >= 0, 'This paper can no longer be changed.');
+  const c = confRow_(x.confId); update_('ConfPapers', 'id', x.id, { status: p.status, note: String(p.note || ''), updated: now_() });
+  const au = find_('Users', 'id', x.userId);
+  if (au) mailTemplate_(p.status === 'accepted' ? 'conf_paper_accepted' : 'conf_paper_declined', au.email, { name: au.given, conf: c.name, title: x.title, note: p.note || '', journal: c.journal ? journalRow_(c.journal).name : '' }, {});
+  return { ok: true };
+}
+/** An accepted paper becomes a DRAFT submission in the linked journal, prefilled, for the author to complete and submit.
+ *  It then goes through the journal's normal double-blind peer review: acceptance at the conference is not acceptance by the journal. */
+function conf_paperForward(p, u) {
+  need_(isOffice_(u), 'Not allowed.');
+  const x = find_('ConfPapers', 'id', p.paperId); need_(x, 'Paper not found.');
+  need_(x.status === 'accepted', 'Only accepted papers can be sent to the journal.');
+  const c = confRow_(x.confId), slug = p.journal || c.journal; need_(slug, 'Choose the journal for this conference first.');
+  const j = journalRow_(slug), au = find_('Users', 'id', x.userId); need_(au, 'The author account no longer exists.');
+  const insts = []; (x.authors || []).forEach(a => { if (a.institution && insts.indexOf(a.institution) < 0) insts.push(a.institution); });
+  const authors = (x.authors || []).map((a, i) => { const nm = String(a.name).trim().split(/\s+/); return { given: nm.slice(0, -1).join(' ') || nm[0], family: nm.length > 1 ? nm[nm.length - 1] : '', email: a.email || (i === 0 ? au.email : ''), affiliations: a.institution ? [insts.indexOf(a.institution) + 1] : [], corresponding: i === 0 }; });
+  const s = insert_('Submissions', { id: 'DRAFT-' + uid_().slice(0, 10).toUpperCase(), journal: slug, status: 'draft', type: '', subject: [], title: x.title, subtitle: '', abstract: JSON.stringify(x.abstract), keywords: [], authors: authors, affiliations: insts.map((n, i) => ({ id: i + 1, name: n })), declarations: {}, coverLetter: 'This paper was presented at ' + c.name + ' (' + confDates_(c) + ').', submitterId: x.userId, version: 1, created: now_(), updated: now_(), flags: { conference: c.id, confName: c.name, confPaper: x.id } });
+  try { if (/\.docx$/i.test(x.fileName || '')) { const b = DriveApp.getFileById(x.fileId).getBlob(); saveUpload_(s, 1, 'manuscript', x.fileName, b.getContentType(), Utilities.base64Encode(b.getBytes()), x.userId); } } catch (e) { console.error('conference file copy', e); }
+  update_('ConfPapers', 'id', x.id, { status: 'forwarded', subId: s.id, updated: now_() });
+  mailTemplate_('conf_paper_forwarded', au.email, { name: au.given, conf: c.name, title: x.title, journal: j.name, link: portalUrl_('submit?id=' + s.id) }, { journal: slug });
+  return { ok: true, message: 'Sent to ' + j.code + ' as a draft. The author has been asked to complete and submit it.' };
+}
+/** Forwarded papers that the journal has published (public articles only). */
+function confPublished_(c) {
+  const ids = c.purgedAt ? ((c.stats || {}).forwarded || []) : where_('ConfPapers', x => x.confId === c.id && x.subId).map(x => x.subId);
+  return all_('Submissions').filter(s => ids.indexOf(s.id) >= 0 || (s.flags && s.flags.conference === c.id && s.status === 'published')).filter(s => s.status === 'published')
+    .map(s => ({ id: s.id, title: s.title, journal: s.journal, doi: s.doi || '', url: articleUrl_(s) }));
+}
+/** Called when an article is published: keep an archived conference's list of published papers up to date. */
+function confOnPublished_(s) {
+  const cid = s.flags && s.flags.conference; if (!cid) return;
+  const c = find_('Conferences', 'id', cid); if (!c || !c.purgedAt) return;
+  const st = Object.assign({}, c.stats || {}, { published: confPublished_(c) });
+  confCommit_(update_('Conferences', 'id', c.id, { stats: st }));
+}
+
+// ------------------------------------------------------------ after the conference (daily)
+function confDrafts_(c) {
+  let n = 0;
+  confRegs_(c).filter(r => String(r.attended) === 'true' && r.status === 'registered').forEach(r => { certDraft_({ kind: 'participation', confId: c.id, subjectId: c.id, name: r.name, email: r.email, title: c.name, details: { institution: r.institution } }); n++; });
+  where_('ConfPapers', x => x.confId === c.id && (x.status === 'accepted' || x.status === 'forwarded')).forEach(x => {
+    const au = find_('Users', 'id', x.userId), first = (x.authors || [])[0] || {};
+    certDraft_({ kind: 'presentation', confId: c.id, subjectId: x.id, name: first.name || nameOf_(au), email: first.email || (au ? au.email : ''), title: x.title, details: { institution: first.institution || '' } }); n++;
+  });
+  update_('Conferences', 'id', c.id, { draftsAt: now_() });
+  return n;
+}
+function conf_drafts(p, u) {
+  need_(isOffice_(u), 'Not allowed.');
+  const c = confRow_(p.id); need_(!c.purgedAt, 'This conference is archived.');
+  need_(today_() >= String(c.start).slice(0, 10), 'Certificates can be made once the conference has started.');
+  const n = confDrafts_(c);
+  return { ok: true, message: n ? n + ' certificate drafts are ready in Letters & email → Certificates.' : 'Nothing to make yet: mark who attended, or accept papers, first.' };
+}
+function confSendFeedback_(c) {
+  const t0 = Date.now(), link = (r) => confRegLink_(r);
+  const closes = fmtD_(addDays_(confEnd_(c), CONF_DELETE_AFTER - 1));
+  const todo = confRegs_(c).filter(r => r.status === 'registered' && !r.feedbackAt);
+  for (const r of todo) {
+    if (Date.now() - t0 > 240000) return false; // continue tomorrow (Apps Script time limit)
+    try { mailTemplate_('conf_feedback', r.email, { name: r.name, conf: c.name, link: link(r), closes: closes }, {}); } catch (e) { console.error('feedback mail', e); }
+    update_('ConfRegs', 'id', r.id, { feedbackAt: now_() });
+  }
+  return true;
+}
+/** Delete every piece of personal data of the conference and keep only the totals. */
+function confPurge_(c) {
+  const regs = confRegs_(c), papers = where_('ConfPapers', x => x.confId === c.id), fb = where_('ConfFeedback', f => f.confId === c.id);
+  const st = Object.assign({ registered: regs.filter(r => r.status === 'registered').length, attended: regs.filter(r => String(r.attended) === 'true').length, papers: papers.length, accepted: papers.filter(x => x.status === 'accepted' || x.status === 'forwarded').length, forwarded: papers.filter(x => x.subId).map(x => x.subId) }, npsOf_(fb), { purgedAt: today_() });
+  const emails = {}; regs.forEach(r => emails[r.email] = 1); papers.forEach(x => { const au = find_('Users', 'id', x.userId); if (au) emails[normEmail_(au.email)] = 1; (x.authors || []).forEach(a => { if (a.email) emails[a.email] = 1; }); });
+  papers.forEach(x => { try { DriveApp.getFileById(x.fileId).setTrashed(true); } catch (e) { } });
+  purgeRows_('ConfRegs', r => r.confId === c.id);
+  purgeRows_('ConfFeedback', f => f.confId === c.id);
+  purgeRows_('ConfPapers', x => x.confId === c.id);
+  purgeRows_('Certs', x => x.confId === c.id && x.status === 'draft');
+  purgeRows_('EmailLog', e => String(e.subject || '').indexOf(c.name) >= 0 && String(e.to || '').split(/[,;]\s*/).some(x => emails[normEmail_(x)]));
+  const done = update_('Conferences', 'id', c.id, { stats: st, purgedAt: now_(), onlineInfo: '' });
+  st.published = confPublished_(done); update_('Conferences', 'id', c.id, { stats: st });
+  confCommit_(Object.assign(done, { stats: st }));
+  return st;
+}
+/** Delete the rows of a table that match (bottom-up, in one pass). */
+function purgeRows_(table, pred) {
+  const rows = all_(table).filter(pred).map(r => r._row).filter(Boolean).sort((a, b) => b - a);
+  if (!rows.length) return 0;
+  const s = sh_(table); rows.forEach(n => s.deleteRow(n)); dbDirty_(table);
+  return rows.length;
+}
+function conferencesTick() {
+  const t = today_();
+  all_('Conferences').filter(c => c.status === 'published' && !c.purgedAt).forEach(c => {
+    try {
+      const end = confEnd_(c);
+      if (t > end && !c.draftsAt) {
+        const anyone = confRegs_(c).some(r => String(r.attended) === 'true') || where_('ConfPapers', x => x.confId === c.id && /accepted|forwarded/.test(x.status)).length;
+        if (anyone) confDrafts_(c);
+        else if (!(c.details || {}).attendanceAsked) { mailTemplate_('conf_mark_attendance', controllerEmail_(), { conf: c.name, link: portalUrl_('admin/conferences?id=' + c.id) }, {}); update_('Conferences', 'id', c.id, { details: Object.assign({}, c.details || {}, { attendanceAsked: true }) }); }
+      }
+      if (t >= addDays_(end, CONF_FEEDBACK_AFTER) && !c.feedbackSentAt && t < addDays_(end, CONF_DELETE_AFTER)) { if (confSendFeedback_(c)) update_('Conferences', 'id', c.id, { feedbackSentAt: now_() }); }
+      if (t >= addDays_(end, CONF_DELETE_AFTER)) confPurge_(c);
+    } catch (e) { console.error('conference', c.id, e); }
+  });
+}
+
+Object.assign(TEMPLATES, {
+  conf_registered: d => [`Registered: ${d.conf}`, `<p>Dear ${esc_(d.name)},</p><p>You are registered for <b>${esc_(d.conf)}</b>.</p><p><b>When:</b> ${esc_(d.when)}<br><b>Where:</b> ${esc_(d.where)} (${esc_(d.mode)})<br><b>Registration number:</b> ${esc_(d.id)}</p>${d.online ? '<p><b>Joining online:</b><br>' + esc_(d.online).replace(/\n/g, '<br>') + '</p>' : ''}${btn_(d.link, 'View or cancel my registration', d.accent)}<p style="font-size:13px;color:#5E6875">We use your details only to run this conference. Two weeks after it ends we will ask for your feedback. All registration details, attendance and feedback are deleted on ${esc_(d.deleteOn)}.</p>`],
+  conf_waitlist: d => [`Waiting list: ${d.conf}`, `<p>Dear ${esc_(d.name)},</p><p><b>${esc_(d.conf)}</b> (${esc_(d.when)}) is full, so you are on the <b>waiting list</b> (number ${esc_(d.id)}). If a place opens, you will be registered automatically and we will email you.</p>${btn_(d.link, 'View or cancel', d.accent)}<p style="font-size:13px;color:#5E6875">Your details are deleted on ${esc_(d.deleteOn)}.</p>`],
+  conf_cancelled: d => [`Cancelled: ${d.conf}`, `<p>Dear ${esc_(d.name)},</p><p>We are sorry to tell you that <b>${esc_(d.conf)}</b> has been cancelled. Your registration has been withdrawn. For questions, write to ${esc_(d.contact)}.</p>`],
+  conf_feedback: d => [`Your feedback on ${d.conf}`, `<p>Dear ${esc_(d.name)},</p><p>Thank you for registering for <b>${esc_(d.conf)}</b>. Would you tell us how it went? It takes one minute: one score from 0 to 10 and, if you like, a few words.</p>${btn_(d.link, 'Give feedback', d.accent)}<p style="font-size:13px;color:#5E6875">Feedback is open until ${esc_(d.closes)}. After that, all registration details, attendance and feedback answers are deleted; we keep only the totals.</p>`],
+  conf_paper_in: d => [`Paper received: ${d.conf}`, `<p>Dear ${esc_(d.name)},</p><p>We have received your paper <b>${esc_(d.title)}</b> (${esc_(d.id)}) for <b>${esc_(d.conf)}</b>. The organisers will let you know their decision.</p>`],
+  conf_paper_accepted: d => [`Accepted for ${d.conf}`, `<p>Dear ${esc_(d.name)},</p><p>Your paper <b>${esc_(d.title)}</b> has been accepted for presentation at <b>${esc_(d.conf)}</b>.</p>${d.note ? quote_(d.note) : ''}${d.journal ? '<p>After the conference, the organisers may invite you to submit the full paper to <b>' + esc_(d.journal) + '</b>, where it will go through the journal\'s peer review.</p>' : ''}`],
+  conf_paper_declined: d => [`Your paper for ${d.conf}`, `<p>Dear ${esc_(d.name)},</p><p>Thank you for submitting <b>${esc_(d.title)}</b> to <b>${esc_(d.conf)}</b>. We are not able to include it in the programme.</p>${d.note ? quote_(d.note) : ''}`],
+  conf_paper_forwarded: d => [`Submit your conference paper to ${d.journal}`, `<p>Dear ${esc_(d.name)},</p><p>Your paper <b>${esc_(d.title)}</b>, presented at ${esc_(d.conf)}, can now be submitted to <b>${esc_(d.journal)}</b>. We have started the submission for you with your title, abstract, authors and file.</p>${btn_(d.link, 'Complete and submit', d.accent)}<p>Please check every step, upload the anonymised manuscript made from the journal's template, and submit. The paper will go through the journal's normal double-blind peer review.</p>`],
+  conf_mark_attendance: d => [`Mark attendance: ${d.conf}`, `<p>${esc_(d.conf)} has ended. Mark who attended in AES so that certificates of participation can be prepared as drafts for you to issue.</p>${btn_(d.link, 'Open the conference', d.accent)}`],
+});
+
+// ===== 25_Search.gs =====
+/** Search insights for the growth team (Admin, Controller of Journals, Strategist).
+ *
+ *  1. Google Search Console: what people typed into Google before landing on the website, which pages they landed on,
+ *     from which countries and devices. AES reads it with the Google account that owns the script (it must be an owner
+ *     or user of the property in Search Console) and the webmasters.readonly permission in appsscript.json.
+ *  2. The website's own search box: what visitors searched for on the site, counted per term per month. No visitor data
+ *     is stored (no IP address, no cookie, no time of day), and terms that look like an email address or phone number
+ *     are dropped. Terms are kept for 13 months. */
+
+function gscSite_() { return prop_('SEARCH_CONSOLE_SITE', '') || 'sc-domain:' + siteUrl_().replace(/^https?:\/\//, '').replace(/\/.*$/, ''); }
+function gscQuery_(site, body) {
+  const r = UrlFetchApp.fetch('https://www.googleapis.com/webmasters/v3/sites/' + encodeURIComponent(site) + '/searchAnalytics/query', { method: 'post', contentType: 'application/json', payload: JSON.stringify(body), headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true });
+  const code = r.getResponseCode(), t = r.getContentText();
+  if (code === 200) return (JSON.parse(t).rows || []);
+  if (code === 403 && /insufficient|scope/i.test(t)) throw new Error('Search Console: AES does not have the Search Console permission yet. Add "https://www.googleapis.com/auth/webmasters.readonly" to oauthScopes in appsscript.json, save, and run setup() once to approve it.');
+  if (code === 403 || code === 404) throw new Error('Search Console: the Google account that runs AES cannot see the property "' + site + '". In Search Console, open the property → Settings → Users and permissions, and add that account (restricted access is enough). Or set the property name in Admin → Settings → Search.');
+  throw new Error('Search Console ' + code + ': ' + t.slice(0, 200));
+}
+function search_insights(p, u) {
+  need_(isGrowth_(u), 'Not allowed.');
+  const out = { ok: true, site: gscSite_(), siteSearch: siteSearchSummary_() };
+  const days = [7, 28, 90].indexOf(Number(p.days)) >= 0 ? Number(p.days) : 28;
+  const end = addDays_(today_(), -2), start = addDays_(end, -(days - 1)), pStart = addDays_(start, -days), pEnd = addDays_(start, -1);
+  out.range = { start: start, end: end, days: days };
+  const key = 'gsc:' + out.site + ':' + start + ':' + days, cache = CacheService.getScriptCache(), hit = !p.fresh && cache.get(key);
+  if (hit) { out.google = JSON.parse(hit); return out; }
+  try {
+    const q = (dims, n, s, e) => gscQuery_(out.site, { startDate: s || start, endDate: e || end, dimensions: dims, rowLimit: n || 25 });
+    const row = (r) => ({ keys: r.keys, clicks: r.clicks, impressions: r.impressions, ctr: Math.round(r.ctr * 1000) / 10, position: Math.round(r.position * 10) / 10 });
+    const tot = (rows) => rows.reduce((a, r) => ({ clicks: a.clicks + r.clicks, impressions: a.impressions + r.impressions }), { clicks: 0, impressions: 0 });
+    const daily = q(['date'], 500), prev = q(['date'], 500, pStart, pEnd);
+    const g = { totals: tot(daily), previous: tot(prev), daily: daily.map(r => ({ date: r.keys[0], clicks: r.clicks, impressions: r.impressions })),
+      queries: q(['query'], 50).map(row), pages: q(['page'], 30).map(row), landing: q(['query', 'page'], 50).map(row), countries: q(['country'], 12).map(row), devices: q(['device'], 5).map(row) };
+    const pos = daily.reduce((a, r) => a + r.position * r.impressions, 0); g.totals.position = g.totals.impressions ? Math.round(pos / g.totals.impressions * 10) / 10 : null;
+    g.totals.ctr = g.totals.impressions ? Math.round(g.totals.clicks / g.totals.impressions * 1000) / 10 : 0;
+    // Opportunities: queries seen often in Google but rarely clicked, or sitting just off the first page.
+    g.opportunities = g.queries.filter(r => r.impressions >= 20 && (r.ctr < 2 || (r.position > 8 && r.position <= 20))).slice(0, 15);
+    try { cache.put(key, JSON.stringify(g), 21600); } catch (e) { }
+    out.google = g;
+  } catch (e) { out.googleError = String(e.message || e); }
+  return out;
+}
+
+// ------------------------------------------------------------ the website's own search box
+function public_searchLog(p) {
+  let t = String(p.q || '').toLowerCase().replace(/\s+/g, ' ').trim().slice(0, 60);
+  if (t.length < 2 || /@|\d{6,}|https?:/.test(t)) return { ok: true };
+  const m = today_().slice(0, 7), zero = Number(p.n) === 0;
+  withLock_(() => {
+    const id = m + '|' + t, r = find_('SearchTerms', 'id', id);
+    if (r) update_('SearchTerms', 'id', id, { count: Number(r.count || 0) + 1, zero: Number(r.zero || 0) + (zero ? 1 : 0), last: today_() });
+    else if (all_('SearchTerms').length < 20000) insert_('SearchTerms', { id: id, term: t, month: m, count: 1, zero: zero ? 1 : 0, last: today_() });
+  });
+  return { ok: true };
+}
+function siteSearchSummary_() {
+  const m = today_().slice(0, 7), pm = addDays_(m + '-01', -1).slice(0, 7), rows = all_('SearchTerms');
+  const top = (mon) => rows.filter(r => r.month === mon).sort((a, b) => b.count - a.count).slice(0, 30).map(r => ({ term: r.term, count: Number(r.count), zero: Number(r.zero || 0) }));
+  return { month: m, thisMonth: top(m), lastMonth: top(pm), lastMonthName: pm, noResults: rows.filter(r => r.month >= pm && Number(r.zero) > 0).sort((a, b) => b.zero - a.zero).slice(0, 20).map(r => ({ term: r.term, count: Number(r.zero) })) };
+}
+/** Daily: keep 13 months of search terms. */
+function searchTermsTick() { const cut = addDays_(today_(), -396).slice(0, 7); purgeRows_('SearchTerms', r => String(r.month) < cut); }
 
