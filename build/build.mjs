@@ -11,6 +11,7 @@ import {
 } from './lib.mjs';
 import { policies, POLICY_GROUPS } from './policies.mjs';
 import { roleDuties, orgRoles } from './org.mjs';
+import { handbookPage } from './handbook.mjs';
 
 const site = readJSON(path.join(ROOT, 'config/site.json'));
 const BASE = site.url.replace(/\/$/, '');
@@ -96,7 +97,7 @@ function layout({ title, desc = site.description, canonical, head = '', body, j 
 <title>${esc(fullTitle)}</title>
 <meta name="description" content="${esc(strip(desc).slice(0, 300))}">
 ${canonical ? `<link rel="canonical" href="${esc(canonical)}">` : ''}
-${noindex ? '<meta name="robots" content="noindex,nofollow">' : ''}
+${noindex ? '<meta name="robots" content="noindex,nofollow">' : ''}${site.googleSiteVerification ? `<meta name="google-site-verification" content="${esc(site.googleSiteVerification)}">` : ''}${site.bingSiteVerification ? `<meta name="msvalidate.01" content="${esc(site.bingSiteVerification)}">` : ''}
 <link rel="icon" href="/assets/img/favicon.svg" type="image/svg+xml"><link rel="icon" href="/assets/img/favicon-32.png" sizes="32x32"><link rel="apple-touch-icon" href="/assets/img/apple-touch-icon.png">
 <link rel="preload" href="/assets/fonts/Lora.woff" as="font" type="font/woff" crossorigin>
 <link rel="preload" href="/assets/fonts/Inter-Regular.woff" as="font" type="font/woff" crossorigin>
@@ -122,6 +123,7 @@ ${head}
   <nav class="mainnav" aria-label="Main">
     <div class="dd"><button aria-haspopup="true">Journals ▾</button><div class="dd-menu">${journalsMenu()}</div></div>
     <a href="/online-first/">Just Published</a>
+    <a href="/platform/">How it works</a>
     <a href="/for-authors/">For Authors</a>
     <a href="/about/">About</a>
   </nav>
@@ -1118,6 +1120,27 @@ function organisationPage() {
   return layout({ title: 'Organisation', canonical: BASE + '/organisation/', desc: 'How ACRI Journals is organised: the President, the Controller of Journals, the Strategist, the committees, the journals and their editors, and what each role does.', body });
 }
 
+// ---------------------------------------------------------------- /platform/: how the whole platform works, in plain words (public, in the menu)
+function platformPage() {
+  const own = journals.filter(j => !j.partner && j.jsamStatus !== 'delisted');
+  const S = (id, kicker, h, html) => `<section class="pf-s" id="${id}"><span class="kicker">${kicker}</span><h2>${h}</h2><div class="prose">${html}</div></section>`;
+  const body = `<div class="wrap page pf"><div class="page-h"><span class="kicker">ACRI Journals</span><h1>How ACRI Journals works</h1><p>Everything about the platform in one place, in plain words: who runs it, how a paper becomes an article, what keeps the research honest, and the technology behind it.</p>
+  <nav class="pf-nav">${[['who', 'Who we are'], ['journals', 'The journals'], ['people', 'The people'], ['journey', 'From paper to article'], ['safeguards', 'Safeguards'], ['records', 'Records you can check'], ['access', 'Open access, forever'], ['hosting', 'Start a journal'], ['tech', 'The technology'], ['data', 'Your data'], ['contact', 'Contact']].map(([a, t]) => `<a href="#${a}">${t}</a>`).join('')}</nav></div>
+  ${S('who', '1', 'Who we are', `<p>ACRI Journals is a network of open-access, peer-reviewed journals published by the <b>Ahmedabad Centre for Research and Innovation (ACRI)</b>, part of ACRIVERSE. Our idea is simple: good research should not wait behind a paywall, or behind a famous name. Reading is free, and there are no charges for submission or peer review (see <a href="/policies/fees/">Publishing Fees &amp; Waivers</a>).</p>`)}
+  ${S('journals', '2', 'The journals', `<p>The network publishes ${own.length} journals of its own: ${own.map(j => `<a href="/journals/${j.slug}/">${esc(j.name)} (${esc(j.code)})</a>`).join(', ')}. Schools, colleges and universities can also publish their own journals on the platform (see <a href="#hosting">Start a journal</a>). Each journal is <b>editorially independent</b>: its Editor-in-Chief alone decides what it publishes.</p>`)}
+  ${S('people', '3', 'The people', `<ul><li><b>The President of ACRI</b> leads the network.</li><li><b>The Controller of Journals</b> runs the office: checking submissions, production, publication and the paperwork. The <b>Strategist</b> leads growth. Neither decides what is published.</li><li><b>Each journal</b> has an Editor-in-Chief, editors and an editorial board of experts. They are appointed for fixed terms, sign an agreement setting out their duties, and receive a Letter of Appointment.</li><li><b>Reviewers</b> are independent experts invited for each paper.</li></ul><p>See the <a href="/organisation/">organisation map</a> for every role and what it does, and the <a href="/management/">management team</a>.</p>`)}
+  ${S('journey', '4', 'From paper to article', `<ol><li><b>Submit</b> online in six guided steps, with one free ACRI One account.</li><li><b>Check:</b> the office checks the files, the anonymity and similarity with published work.</li><li><b>Peer review:</b> at least two independent experts review the paper. Neither side knows the other's identity (double-blind).</li><li><b>Decision:</b> the Editor-in-Chief decides to accept, ask for revisions, or reject, and sends every reviewer's comments.</li><li><b>Production:</b> the accepted paper becomes a web article and a typeset PDF, with a DOI. Authors check the proofs.</li><li><b>Publication:</b> the article goes live, free to read for everyone, and is archived permanently.</li></ol><p>Typical timelines and every step in detail: <a href="/how-it-works/">the journey of a paper</a>.</p>`)}
+  ${S('safeguards', '5', 'Safeguards', `<ul><li><b>Peer review</b> by at least two independent reviewers, with the received, accepted and published dates of each article shown on its page.</li><li><b>The Ethics Committee</b> can be asked by any reviewer or editor to check the ethics of the research, for example consent from parents in research with school students. A paper cannot be accepted until it gives its go-ahead. It also approves studies by researchers, such as school students, who have no ethics committee of their own. <a href="/ethics-committee/">Ethics Committee</a></li><li><b>JSAM</b>, the standards committee, admits new journals and keeps every journal to its standards. It can review, pause or suspend a journal, but never removes a published article. <a href="/policies/jsam/">JSAM</a></li><li><b>Clear rules</b> for papers by editors and staff, conflicts of interest, AI, plagiarism, corrections and complaints, in ${policies(site).length} public <a href="/policies/">policies</a> you can also download as one PDF.</li></ul>`)}
+  ${S('records', '6', 'Records you can check', `<p>Every certificate, letter of appointment and committee decision has a reference number like ACRIJ/2026/EC/004. Anyone can check that it is genuine at <a href="/verify/">/verify/</a>. Every step of every manuscript handled in the editorial system is recorded with its date and time, so the history of an article can be checked.</p>`)}
+  ${S('access', '7', 'Open access, forever', `<p>Articles are published under the Creative Commons Attribution licence (CC BY 4.0): anyone may read, share and reuse them with credit, and authors keep their copyright. Every article gets a DOI and a copy is archived at Zenodo, run by CERN, separately from this website. Article pages carry the information Google Scholar and indexing services read.</p>`)}
+  ${S('hosting', '8', 'Start a journal', `<p>A school, college or university can publish its own journal on ACRI Journals, free of charge, with the same peer review system, DOIs and archiving. JSAM considers each proposal. The institution keeps its journal's name and ISSN. <a href="/start-a-journal/">Start a journal</a></p>`)}
+  ${S('tech', '9', 'The technology', `<ul><li><b>This website</b> is built automatically from our published content every time something changes, and served worldwide through Cloudflare.</li><li><b>AES, the ACRI Editorial System</b>, is the portal where authors submit, reviewers review and editors decide. It sends the emails, keeps the records and produces the letters. <a href="/aes/">About AES</a></li><li><b>DOIs and archiving</b> come from Zenodo (CERN). Emails come from our own addresses on journals.acriindia.org.</li></ul>`)}
+  ${S('data', '10', 'Your data', `<p>We collect only what is needed to publish research, never sell it, and keep reviewer identities confidential. Read the <a href="/policies/privacy/">Privacy Policy</a> and, for complaints, the <a href="/policies/grievance-redressal/">Grievance Redressal</a> policy.</p>`)}
+  ${S('contact', '11', 'Contact', `<p><a href="/contact/">Contact the editorial office</a>. Ethics questions: <a href="mailto:${esc(site.ethicsEmail || '')}">${esc(site.ethicsEmail || '')}</a>.</p>`)}
+  </div>`;
+  return layout({ title: 'How ACRI Journals works', canonical: BASE + '/platform/', desc: 'How ACRI Journals works, in plain words: the journals, the people, peer review, the Ethics Committee and JSAM, open access, and the technology behind it.', body });
+}
+
 async function main() {
   fs.rmSync(DIST, { recursive: true, force: true });
   copyDir(path.join(ROOT, 'site'), DIST);
@@ -1161,6 +1184,7 @@ async function main() {
   page('/verify/', verifyPage());
   page('/ethics-committee/', ethicsCommitteePage());
   page('/organisation/', organisationPage());
+  page('/platform/', platformPage());
   for (const j of HOSTED) { page(`/journals/${j.slug}/login/`, hostEntry(j, 'login')); page(`/journals/${j.slug}/submit/`, hostEntry(j, 'submit')); }
   for (const p of MGMT) if (p.slug) page(mgmtUrl(p), mgmtPersonPage(p));
   // Site pages (About, For Authors, For Reviewers, Search): content/pages overrides the built-in copies in build/pages.
@@ -1214,8 +1238,10 @@ async function main() {
   write(path.join(DIST, 'rss.xml'), rss(pub, site.name, BASE + '/', site.description));
   write(path.join(DIST, 'search/index.json'), JSON.stringify(pub.map(a => ({ t: strip(a.title), a: (a.authors || []).map(fullName).join(', '), j: a.journal, jc: a.j.code, ty: a.type, d: a.published, k: (a.keywords || []).join(', '), s: abstractText(a).slice(0, 400), u: a.path, doi: a.doi || '', v: a.volume || '', i: a.issue || '', pd: a.previousDoi || '' }))));
   write(path.join(DIST, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map(u => `<url><loc>${esc(u)}</loc></url>`).join('\n')}\n${pub.map(a => `<url><loc>${esc(a.pdfUrl)}</loc></url>`).join('\n')}\n</urlset>`);
+  // The technical handbook: unlisted (not in menus or the sitemap) and noindex. Written last, because it audits every built page.
+  write(path.join(DIST, 'handbook/index.html'), handbookPage({ ROOT, DIST, BASE, site, layout, esc, urls, journals }));
   write(path.join(DIST, 'robots.txt'), `User-agent: *\nAllow: /\nDisallow: /portal/\nDisallow: /jsam/\nDisallow: /_print/\nDisallow: /proofs/\n\nSitemap: ${BASE}/sitemap.xml\n`);
-  write(path.join(DIST, '_headers'), `/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n/journals/*/articlepdf/*\n  Content-Type: application/pdf\n  Cache-Control: public, max-age=86400\n/portal/*\n  X-Robots-Tag: noindex\n  Cache-Control: no-cache\n/jsam/*\n  X-Robots-Tag: noindex\n  Cache-Control: no-cache\n/_print/*\n  X-Robots-Tag: noindex\n/proofs/*\n  X-Robots-Tag: noindex\n  Cache-Control: no-store\n/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n`);
+  write(path.join(DIST, '_headers'), `/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n/journals/*/articlepdf/*\n  Content-Type: application/pdf\n  Cache-Control: public, max-age=86400\n/portal/*\n  X-Robots-Tag: noindex\n  Cache-Control: no-cache\n/jsam/*\n  X-Robots-Tag: noindex\n  Cache-Control: no-cache\n/handbook/*\n  X-Robots-Tag: noindex, nofollow\n/_print/*\n  X-Robots-Tag: noindex\n/proofs/*\n  X-Robots-Tag: noindex\n  Cache-Control: no-store\n/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n`);
   // Old-site redirects (e.g. IJBMRS back issues) live in content/redirects.txt
   const red = readText(path.join(CONTENT, 'redirects.txt'));
   write(path.join(DIST, '_redirects'), `/journals/:j/currentissue /journals/:j/currentissue/ 301\n${red}`);

@@ -332,3 +332,11 @@ Admin → Letters & email → **Signatories**: add the **President of ACRI** and
 
 ### Organisation map (/organisation/)
 A public, clickable chart of ACRI Journals: ACRI and its President, the Controller of Journals with the editorial office, the Strategist, the management team, the independent Ethics Committee and JSAM, every journal and its editorial team, and reviewers and authors. Clicking a box opens what the role does, who appoints it, who it reports to, its term, and who holds it now (JSAM members are not named). The responsibilities come from `ROLE_DUTIES` in `apps-script/10_Team.gs` (the same text as the agreements and Letters of Appointment); the other boxes are described in `build/org.mjs`. Linked from the footer and the Management page.
+
+## Platform overview and technical handbook
+
+- **/platform/** — "How ACRI Journals works": the public, plain-language overview. It is in the header menu ("How it works") and in the sitemap.
+- **/handbook/** — the technical handbook: architecture, services, repository map, every AES module, every sheet and column, every API action, every setting (names only), roles, workflows, email templates, triggers, the deploy pipeline and a step-by-step rebuild-from-zero runbook, plus SEO tools (links to Search Console, Bing, Rich Results, PageSpeed and a page-by-page audit of the built site). The reference parts are generated from the code at every build (`build/handbook.mjs`), so they never go out of date.
+  - It is **unlisted**: not in any menu, not in the sitemap, `noindex` meta and `X-Robots-Tag: noindex, nofollow` header. It is deliberately **not** listed in robots.txt, which would advertise it. Anyone with the link can still open it, so never put secrets in it.
+  - If this project's history is ever lost, give the content of /handbook/ to a developer or an AI assistant to continue from there.
+- Search-engine verification: add `"googleSiteVerification": "<code>"` and/or `"bingSiteVerification": "<code>"` to `config/site.json` to put the meta tag on every page.
