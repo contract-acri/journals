@@ -1,5 +1,5 @@
 {
-  "updated": "2026-11-30T05:12:25.321Z",
+  "updated": "2026-11-30T07:10:44.797Z",
   "members": [
     {
       "role": "Chair",
@@ -16,6 +16,24 @@
           "journal": "ijbmrs",
           "code": "IJBMRS",
           "role": "Senior Editor"
+        }
+      ]
+    },
+    {
+      "role": "Member Secretary",
+      "name": "Prashant Pareek, PhD",
+      "plainName": "Prashant Pareek",
+      "designation": "Associate Professor",
+      "department": "Management",
+      "affiliation": "Shanti Business School",
+      "country": "India",
+      "photo": "/assets/people/ubf72a4e83ad64416.jpg?v=mx2t9q9d",
+      "orcid": "",
+      "boards": [
+        {
+          "journal": "ijbmrs",
+          "code": "IJBMRS",
+          "role": "Editor-in-Chief"
         }
       ]
     },
@@ -70,24 +88,6 @@
           "journal": "ijbmrs",
           "code": "IJBMRS",
           "role": "Editorial Board Member"
-        }
-      ]
-    },
-    {
-      "role": "Member",
-      "name": "Prashant Pareek, PhD",
-      "plainName": "Prashant Pareek",
-      "designation": "Associate Professor",
-      "department": "Management",
-      "affiliation": "Shanti Business School",
-      "country": "India",
-      "photo": "/assets/people/ubf72a4e83ad64416.jpg?v=mx2t9q9d",
-      "orcid": "",
-      "boards": [
-        {
-          "journal": "ijbmrs",
-          "code": "IJBMRS",
-          "role": "Editor-in-Chief"
         }
       ]
     },
