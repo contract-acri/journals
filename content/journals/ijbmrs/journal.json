@@ -41,6 +41,31 @@
   },
   "board": [
     {
+      "key": "eic",
+      "role": "Editor-in-Chief",
+      "group": "Editors-in-Chief",
+      "photo": "/assets/people/ubf72a4e83ad64416.jpg?v=mx2t9q9d",
+      "bio": "Dr. Prashant Pareek is an Associate Professor of Marketing at Shanti Business School,\nAhmedabad and Research Fellow at INTI International University, Malaysia. The author of\nnine books, and a three-time TEDx speaker. He holds a Ph.D. in Marketing Management, UGC\nNET qualified, and is an executive alumnus of IIM Indore. He is an AIMA Accredited\nManagement Teacher and a Certified Management Teacher (CMT) with MTC Global®. His\nteaching career spans premier management institutes including Shanti Business School,\nAURO University, Amity Global Business School, Gujarat Law Society, and Gujarat\nTechnological University. where he has taught Marketing Management, Brand Management,\nIntegrated Marketing Communication, Digital Marketing, and Universal Human Values in\nManagement. His pedagogy is deliberately built around case-based learning, storytelling, and\nexperiential methods — an approach he has taken beyond his own classroom into faculty\ndevelopment programmes at IIT Mandi, Sushant University, and Amity University, and into\ninvited sessions at IIM Ahmedabad, Parul University, and Mewar University.\nDr. Pareek has published in Scopus, ABDC, ESCI/Web of Science, and UGC-CARE listed\njournals,He has presented at more than twenty national and international conferences,\nincluding at IIM Shillong, IIM Nagpur, IIM Jammu, and IIM Ranchi, MSA University in\nEgypt, and Eudoxia Research University. Several of these papers have earned Best Paper\nhonours.\nHis books move fluidly between the boardroom and the epic. Legacy and Logo examines the\nart of branding in Indian family businesses, and Brand Magic, co-authored with Prof. Alan\nD'Souza, decodes how iconic brands are built. Alongside these sit Mystic Tales from Shiv\nMahapuran, Folk Tales from Vrundavan, and the Hindi collection Pauranik Divya Kathayen\n— currently being adapted into audio format for visually impaired students. He writes\nregularly for Policy Circle, Market Express, and Rajasthan Patrika, and has appeared on\nDoordarshan.",
+      "name": "Prashant Pareek, PhD",
+      "plainName": "Prashant Pareek",
+      "designation": "Associate Professor",
+      "department": "Management",
+      "affiliation": "Shanti Business School",
+      "address": "Shanti Business School is off Sardar Patel Ring Road, opposite Vraj Gardens, Shela, Ahmedabad, Gujarat 380058",
+      "email": "",
+      "profile": "https://shantibschool.edu.in/faculties/69",
+      "country": "India",
+      "orcid": "",
+      "since": "2025",
+      "slug": "prashant-pareek",
+      "scholar": "",
+      "linkedin": "",
+      "website": "",
+      "interests": [],
+      "message": ""
+    },
+    {
+      "key": "senior",
       "role": "Senior Editor",
       "group": "Senior Editors",
       "photo": "/assets/people/u82b172d8fa724ca4.jpg?v=mwui9wf6",
@@ -64,6 +89,7 @@
       "message": ""
     },
     {
+      "key": "board",
       "role": "Editorial Board Member",
       "group": "Editorial Board",
       "photo": "/assets/people/u1ee8f06202d6445c.jpg?v=mwu2uvsh",
@@ -97,6 +123,7 @@
       "message": ""
     },
     {
+      "key": "board",
       "role": "Editorial Board Member",
       "group": "Editorial Board",
       "photo": "",
@@ -120,6 +147,7 @@
       "message": ""
     },
     {
+      "key": "board",
       "role": "Editorial Board Member",
       "group": "Editorial Board",
       "photo": "/assets/people/u98892e8c928946b7.jpg?v=mwvdu9ui",
@@ -146,6 +174,7 @@
       "message": ""
     },
     {
+      "key": "board",
       "role": "Editorial Board Member",
       "group": "Editorial Board",
       "photo": "/assets/people/ua8cc4329d83543e7.jpg?v=mwuanuhp",
