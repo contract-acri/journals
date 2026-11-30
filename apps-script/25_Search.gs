@@ -20,7 +20,7 @@ function search_insights(p, u) {
   need_(isGrowth_(u), 'Not allowed.');
   const out = { ok: true, site: gscSite_(), siteSearch: siteSearchSummary_() };
   const days = [7, 28, 90].indexOf(Number(p.days)) >= 0 ? Number(p.days) : 28;
-  const end = addDays_(today_(), -2), start = addDays_(end, -(days - 1)), pStart = addDays_(start, -days), pEnd = addDays_(start, -1);
+  const end = addDaysTo_(today_(), -2), start = addDaysTo_(end, -(days - 1)), pStart = addDaysTo_(start, -days), pEnd = addDaysTo_(start, -1);
   out.range = { start: start, end: end, days: days };
   const key = 'gsc:' + out.site + ':' + start + ':' + days, cache = CacheService.getScriptCache(), hit = !p.fresh && cache.get(key);
   if (hit) { out.google = JSON.parse(hit); return out; }
@@ -54,9 +54,9 @@ function public_searchLog(p) {
   return { ok: true };
 }
 function siteSearchSummary_() {
-  const m = today_().slice(0, 7), pm = addDays_(m + '-01', -1).slice(0, 7), rows = all_('SearchTerms');
+  const m = today_().slice(0, 7), pm = addDaysTo_(m + '-01', -1).slice(0, 7), rows = all_('SearchTerms');
   const top = (mon) => rows.filter(r => r.month === mon).sort((a, b) => b.count - a.count).slice(0, 30).map(r => ({ term: r.term, count: Number(r.count), zero: Number(r.zero || 0) }));
   return { month: m, thisMonth: top(m), lastMonth: top(pm), lastMonthName: pm, noResults: rows.filter(r => r.month >= pm && Number(r.zero) > 0).sort((a, b) => b.zero - a.zero).slice(0, 20).map(r => ({ term: r.term, count: Number(r.zero) })) };
 }
 /** Daily: keep 13 months of search terms. */
-function searchTermsTick() { const cut = addDays_(today_(), -396).slice(0, 7); purgeRows_('SearchTerms', r => String(r.month) < cut); }
+function searchTermsTick() { const cut = addDaysTo_(today_(), -396).slice(0, 7); purgeRows_('SearchTerms', r => String(r.month) < cut); }

@@ -1881,7 +1881,7 @@ function team_appoint(p, u) {
   need_(canAppoint_(u, p.journal, p.role), p.journal === NETWORK ? 'Only an admin can appoint the management team, the Strategist or the Controller of Journals.' : 'Only an admin can appoint an Editor-in-Chief. EICs can appoint other roles in their journal.');
   need_(p.start && p.end && p.end > p.start, 'Enter a valid term (start and end dates).');
   if (p.role === 'fellow') {
-    need_(p.end <= addDays_(p.start, 366), 'An Editorial Fellowship lasts at most one year. It can be renewed.');
+    need_(p.end <= addDaysTo_(p.start, 366), 'An Editorial Fellowship lasts at most one year. It can be renewed.');
     if (p.minor) need_(p.consent, 'For a student under 18, confirm that you have the written consent of a parent or guardian and of the school (keep the forms on file).');
   }
   const j = journalRow_(p.journal), email = normEmail_(p.email);
@@ -4676,7 +4676,7 @@ const CONF_FEEDBACK_AFTER = 14, CONF_DELETE_AFTER = 28;
 const CONF_MODES = { 'in-person': 'In person', online: 'Online', hybrid: 'In person and online' };
 const CONF_CATEGORIES = ['Participant', 'Student', 'Faculty / researcher', 'Presenter', 'Guest'];
 
-function addDays_(iso, n) { const d = new Date(String(iso).slice(0, 10) + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
+function addDaysTo_(iso, n) { const d = new Date(String(iso).slice(0, 10) + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
 function confDates_(c) { const a = String(c.start || '').slice(0, 10), b = String(c.end || c.start || '').slice(0, 10); return a === b || !b ? fmtD_(a) : fmtD_(a) + ' to ' + fmtD_(b); }
 function confRow_(idOrSlug) { const c = all_('Conferences').find(x => x.id === idOrSlug || x.slug === idOrSlug); need_(c, 'Conference not found.'); return c; }
 function confEnd_(c) { return String(c.end || c.start).slice(0, 10); }
@@ -4686,8 +4686,8 @@ function confPhase_(c) {
   if (c.status !== 'published') return c.status || 'draft';
   if (t < String(c.start).slice(0, 10)) return 'upcoming';
   if (t <= end) return 'live';
-  if (t < addDays_(end, CONF_FEEDBACK_AFTER)) return 'ended';
-  if (t < addDays_(end, CONF_DELETE_AFTER)) return 'feedback';
+  if (t < addDaysTo_(end, CONF_FEEDBACK_AFTER)) return 'ended';
+  if (t < addDaysTo_(end, CONF_DELETE_AFTER)) return 'feedback';
   return 'closing';
 }
 function confRegs_(c) { return where_('ConfRegs', r => r.confId === c.id); }
@@ -4733,7 +4733,7 @@ function conf_get(p, u) {
   const fb = where_('ConfFeedback', f => f.confId === c.id);
   const end = confEnd_(c);
   return { ok: true, conf: c, phase: confPhase_(c), regs: regs, papers: papers, feedback: Object.assign(npsOf_(fb), { comments: fb.map(f => ({ nps: f.nps, rating: f.rating, liked: f.liked, improve: f.improve })) }),
-    timeline: { feedback: addDays_(end, CONF_FEEDBACK_AFTER), deletion: addDays_(end, CONF_DELETE_AFTER) }, published: confPublished_(c), certDrafts: where_('Certs', x => x.confId === c.id && x.status === 'draft').length };
+    timeline: { feedback: addDaysTo_(end, CONF_FEEDBACK_AFTER), deletion: addDaysTo_(end, CONF_DELETE_AFTER) }, published: confPublished_(c), certDrafts: where_('Certs', x => x.confId === c.id && x.status === 'draft').length };
 }
 function conf_save(p, u) {
   need_(isOffice_(u), 'Not allowed.');
@@ -4802,7 +4802,7 @@ function conf_register(p) {
 }
 function confRegLink_(r) { return siteUrl_() + '/conferences/my/?t=' + encodeURIComponent(r.token); }
 function confConfirmMail_(c, r) {
-  mailTemplate_(r.status === 'waitlist' ? 'conf_waitlist' : 'conf_registered', r.email, { name: r.name, conf: c.name, id: r.id, when: confDates_(c), where: c.mode === 'online' ? 'Online' : [c.venue, c.city].filter(String).join(', '), mode: CONF_MODES[c.mode], online: c.mode !== 'in-person' ? c.onlineInfo : '', link: confRegLink_(r), page: siteUrl_() + '/conferences/' + c.slug + '/', deleteOn: fmtD_(addDays_(confEnd_(c), CONF_DELETE_AFTER)) }, {});
+  mailTemplate_(r.status === 'waitlist' ? 'conf_waitlist' : 'conf_registered', r.email, { name: r.name, conf: c.name, id: r.id, when: confDates_(c), where: c.mode === 'online' ? 'Online' : [c.venue, c.city].filter(String).join(', '), mode: CONF_MODES[c.mode], online: c.mode !== 'in-person' ? c.onlineInfo : '', link: confRegLink_(r), page: siteUrl_() + '/conferences/' + c.slug + '/', deleteOn: fmtD_(addDaysTo_(confEnd_(c), CONF_DELETE_AFTER)) }, {});
 }
 function confPromote_(c) {
   const cap = Number(c.capacity) || 0; if (!cap) return;
@@ -4816,7 +4816,7 @@ function conf_reg(p) {
   const r = confRegByToken_(p.t), c = confRow_(r.confId), ph = confPhase_(c);
   const done = where_('ConfFeedback', f => f.regId === r.id).length > 0;
   return { ok: true, conf: { name: c.name, slug: c.slug, when: confDates_(c), where: c.mode === 'online' ? 'Online' : [c.venue, c.city].filter(String).join(', ') }, name: r.name, id: r.id, status: r.status,
-    canCancel: (r.status === 'registered' || r.status === 'waitlist') && today_() < String(c.start).slice(0, 10), feedback: { open: !!r.feedbackAt && ph === 'feedback' && r.status !== 'cancelled', done: done, closes: fmtD_(addDays_(confEnd_(c), CONF_DELETE_AFTER - 1)) } };
+    canCancel: (r.status === 'registered' || r.status === 'waitlist') && today_() < String(c.start).slice(0, 10), feedback: { open: !!r.feedbackAt && ph === 'feedback' && r.status !== 'cancelled', done: done, closes: fmtD_(addDaysTo_(confEnd_(c), CONF_DELETE_AFTER - 1)) } };
 }
 function conf_cancel(p) {
   const r = confRegByToken_(p.t), c = confRow_(r.confId);
@@ -4923,7 +4923,7 @@ function conf_drafts(p, u) {
 }
 function confSendFeedback_(c) {
   const t0 = Date.now(), link = (r) => confRegLink_(r);
-  const closes = fmtD_(addDays_(confEnd_(c), CONF_DELETE_AFTER - 1));
+  const closes = fmtD_(addDaysTo_(confEnd_(c), CONF_DELETE_AFTER - 1));
   const todo = confRegs_(c).filter(r => r.status === 'registered' && !r.feedbackAt);
   for (const r of todo) {
     if (Date.now() - t0 > 240000) return false; // continue tomorrow (Apps Script time limit)
@@ -4965,8 +4965,8 @@ function conferencesTick() {
         if (anyone) confDrafts_(c);
         else if (!(c.details || {}).attendanceAsked) { mailTemplate_('conf_mark_attendance', controllerEmail_(), { conf: c.name, link: portalUrl_('admin/conferences?id=' + c.id) }, {}); update_('Conferences', 'id', c.id, { details: Object.assign({}, c.details || {}, { attendanceAsked: true }) }); }
       }
-      if (t >= addDays_(end, CONF_FEEDBACK_AFTER) && !c.feedbackSentAt && t < addDays_(end, CONF_DELETE_AFTER)) { if (confSendFeedback_(c)) update_('Conferences', 'id', c.id, { feedbackSentAt: now_() }); }
-      if (t >= addDays_(end, CONF_DELETE_AFTER)) confPurge_(c);
+      if (t >= addDaysTo_(end, CONF_FEEDBACK_AFTER) && !c.feedbackSentAt && t < addDaysTo_(end, CONF_DELETE_AFTER)) { if (confSendFeedback_(c)) update_('Conferences', 'id', c.id, { feedbackSentAt: now_() }); }
+      if (t >= addDaysTo_(end, CONF_DELETE_AFTER)) confPurge_(c);
     } catch (e) { console.error('conference', c.id, e); }
   });
 }
@@ -5006,7 +5006,7 @@ function search_insights(p, u) {
   need_(isGrowth_(u), 'Not allowed.');
   const out = { ok: true, site: gscSite_(), siteSearch: siteSearchSummary_() };
   const days = [7, 28, 90].indexOf(Number(p.days)) >= 0 ? Number(p.days) : 28;
-  const end = addDays_(today_(), -2), start = addDays_(end, -(days - 1)), pStart = addDays_(start, -days), pEnd = addDays_(start, -1);
+  const end = addDaysTo_(today_(), -2), start = addDaysTo_(end, -(days - 1)), pStart = addDaysTo_(start, -days), pEnd = addDaysTo_(start, -1);
   out.range = { start: start, end: end, days: days };
   const key = 'gsc:' + out.site + ':' + start + ':' + days, cache = CacheService.getScriptCache(), hit = !p.fresh && cache.get(key);
   if (hit) { out.google = JSON.parse(hit); return out; }
@@ -5040,12 +5040,12 @@ function public_searchLog(p) {
   return { ok: true };
 }
 function siteSearchSummary_() {
-  const m = today_().slice(0, 7), pm = addDays_(m + '-01', -1).slice(0, 7), rows = all_('SearchTerms');
+  const m = today_().slice(0, 7), pm = addDaysTo_(m + '-01', -1).slice(0, 7), rows = all_('SearchTerms');
   const top = (mon) => rows.filter(r => r.month === mon).sort((a, b) => b.count - a.count).slice(0, 30).map(r => ({ term: r.term, count: Number(r.count), zero: Number(r.zero || 0) }));
   return { month: m, thisMonth: top(m), lastMonth: top(pm), lastMonthName: pm, noResults: rows.filter(r => r.month >= pm && Number(r.zero) > 0).sort((a, b) => b.zero - a.zero).slice(0, 20).map(r => ({ term: r.term, count: Number(r.zero) })) };
 }
 /** Daily: keep 13 months of search terms. */
-function searchTermsTick() { const cut = addDays_(today_(), -396).slice(0, 7); purgeRows_('SearchTerms', r => String(r.month) < cut); }
+function searchTermsTick() { const cut = addDaysTo_(today_(), -396).slice(0, 7); purgeRows_('SearchTerms', r => String(r.month) < cut); }
 
 // ===== 26_Fellows.gs =====
 /** Editorial Fellows: students who learn editorial work by assisting the editors of a journal.

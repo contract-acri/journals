@@ -12,6 +12,11 @@ const head = `/**
  */
 `;
 const files = fs.readdirSync(dir).filter(f => f.endsWith('.gs')).sort();
+// Apps Script keeps only the LAST function or top-level const of a given name across all files, silently.
+// Refuse to build if two files define the same name.
+const seen = {}, dups = [];
+files.forEach(f => [...fs.readFileSync(path.join(dir, f), 'utf8').matchAll(/^(?:function|const|let|var) ([A-Za-z0-9_$]+)/gm)].forEach(m => { if (seen[m[1]]) dups.push(`${m[1]} (${seen[m[1]]} and ${f})`); else seen[m[1]] = f; }));
+if (dups.length) { console.error('Duplicate names, which Apps Script would silently overwrite:\n  ' + dups.join('\n  ')); process.exit(1); }
 const body = files.map(f => `// ===== ${f} =====\n` + fs.readFileSync(path.join(dir, f), 'utf8') + '\n').join('');
 fs.writeFileSync(path.join(ROOT, 'apps-script-single/Code.gs'), head + '\n' + body);
 console.log(`apps-script-single/Code.gs: ${files.length} files, AES ${ver}`);

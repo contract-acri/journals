@@ -221,7 +221,7 @@ function team_appoint(p, u) {
   need_(canAppoint_(u, p.journal, p.role), p.journal === NETWORK ? 'Only an admin can appoint the management team, the Strategist or the Controller of Journals.' : 'Only an admin can appoint an Editor-in-Chief. EICs can appoint other roles in their journal.');
   need_(p.start && p.end && p.end > p.start, 'Enter a valid term (start and end dates).');
   if (p.role === 'fellow') {
-    need_(p.end <= addDays_(p.start, 366), 'An Editorial Fellowship lasts at most one year. It can be renewed.');
+    need_(p.end <= addDaysTo_(p.start, 366), 'An Editorial Fellowship lasts at most one year. It can be renewed.');
     if (p.minor) need_(p.consent, 'For a student under 18, confirm that you have the written consent of a parent or guardian and of the school (keep the forms on file).');
   }
   const j = journalRow_(p.journal), email = normEmail_(p.email);
