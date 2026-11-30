@@ -201,5 +201,10 @@
       ],
       "message": ""
     }
-  ]
+  ],
+  "join": {
+    "board": "link",
+    "reviewer": "link",
+    "fellow": "link"
+  }
 }
