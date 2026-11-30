@@ -81,5 +81,10 @@
   ],
   "jsamStatus": "notice",
   "jsamSince": "2026-11-29",
-  "jsamRef": "ACRIJ/2026/JSAM/002"
+  "jsamRef": "ACRIJ/2026/JSAM/002",
+  "join": {
+    "board": "public",
+    "reviewer": "closed",
+    "fellow": "closed"
+  }
 }
