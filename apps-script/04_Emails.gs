@@ -74,5 +74,8 @@ function mailTemplate_(key, to, data, ctx) {
   data.accent = data.accent || (j ? j.accent : '#0B2545');
   const [subject, inner] = TEMPLATES[key](data);
   const snd = senderFor_(key, j);
+  // Optional per-message overrides: replies go to whoever signed the message; a personal sender name.
+  if (ctx.replyTo) snd.replyTo = ctx.replyTo;
+  if (ctx.fromName) snd.fromName = ctx.fromName;
   sendMail_(to, subject, emailShell_(data.accent, j ? j.name : '', inner), Object.assign(snd, { cc: ctx.cc, attachments: ctx.attachments }));
 }

@@ -11,7 +11,7 @@ const PUBLIC = {
   // Anyone can check that a letter, certificate or committee decision with an ACRIJ reference number is genuine.
   'public.verify': public_verify,
   // Conferences: live status, registration without an account, the registrant's own link (cancel, feedback). Site search terms.
-  'conf.info': conf_info, 'conf.register': conf_register, 'conf.reg': conf_reg, 'conf.cancel': conf_cancel, 'conf.feedback': conf_feedback, 'public.searchLog': public_searchLog,
+  'conf.info': conf_info, 'conf.register': conf_register, 'conf.reg': conf_reg, 'conf.cancel': conf_cancel, 'conf.feedback': conf_feedback, 'public.searchLog': public_searchLog, 'public.joinApply': public_joinApply, 'public.joinInfo': public_joinInfo,
 };
 const PRIVATE = {
   'auth.logout': (p, u) => auth_logout(p), 'auth.me': auth_me, 'auth.profile': auth_profile,
@@ -47,6 +47,7 @@ const PRIVATE = {
   'conf.open': conf_open, 'conf.paperSubmit': conf_paperSubmit, 'conf.paperFile': conf_paperFile, 'conf.paperDecide': conf_paperDecide, 'conf.paperForward': conf_paperForward,
   'search.insights': search_insights,
   // Editorial Fellows: editors assign and read; the fellow works only on their own tasks
+  'join.list': join_list, 'join.get': join_get, 'join.cv': join_cv, 'join.update': join_update, 'join.accept': join_accept, 'join.settings': join_settings, 'join.invite': join_invite, 'join.inviteUpdate': join_inviteUpdate,
   'fellow.forSub': fellow_forSub, 'fellow.assign': fellow_assign, 'fellow.cancel': fellow_cancel, 'fellow.list': fellow_list, 'fellow.get': fellow_get, 'fellow.file': fellow_file, 'fellow.save': fellow_save, 'fellow.decline': fellow_decline,
 };
 
@@ -82,7 +83,7 @@ function aesCode_(m) {
     [/expired on|link (has )?expired|reset link has expired/i, 'AES-LINK-410'], [/link is invalid|invalid or has|already been used|has been replaced/i, 'AES-LINK-404'],
     [/GitHub 401|GitHub 403|Bad credentials/i, 'AES-GH-401'], [/GitHub 404/i, 'AES-GH-404'], [/GitHub (409|422)/i, 'AES-GH-409'], [/GitHub \d{3}/i, 'AES-GH-500'],
     [/Search Console: .*(cannot see|permission)/i, 'AES-GSC-403'], [/Search Console/i, 'AES-GSC-500'],
-    [/already registered|already sent your feedback|already cancelled|already issued|Only drafts|Only issued|Only accepted|can no longer be changed|is archived|has already started|not open\b|not accepting papers|Registration (is|has) closed|Registration opens|is not published yet|have not been issued yet|already has this manuscript|is not an active Editorial Fellow|is an author of the manuscript|can no longer be changed|withdrawn this task|fellowship with this journal is not active|lasts at most one year|consent of a parent/i, 'AES-VAL-409'],
+    [/already registered|already sent your feedback|already cancelled|already issued|Only drafts|Only issued|Only accepted|can no longer be changed|is archived|has already started|not open\b|not accepting papers|Registration (is|has) closed|Registration opens|is not published yet|have not been issued yet|already has this manuscript|is not an active Editorial Fellow|is an author of the manuscript|can no longer be changed|withdrawn this task|fellowship with this journal is not active|lasts at most one year|consent of a parent|already applied for this position|already been decided|not taking applications|Too many applications|Attach your CV|at least \d+ characters|Students under 18|Choose the position|invitation link is not valid|already has an open invitation|no longer open|can sign as|can send an invitation signed|has no Editor-in-Chief yet|Set up the President/i, 'AES-VAL-409'],
     [/Zenodo (401|403)/i, 'AES-ZEN-401'], [/Zenodo (400|422)/i, 'AES-ZEN-400'], [/Zenodo 404|PDF could not be found/i, 'AES-ZEN-404'], [/Zenodo/i, 'AES-ZEN-500'],
     [/not live yet|wait for the (website )?build|site build/i, 'AES-SITE-424'],
     [/ZeptoMail 401|BREVO_KEY|ZEPTO_TOKEN|unauthori[sz]ed/i, 'AES-MAIL-401'], [/ZeptoMail 4\d\d|sender|not verified/i, 'AES-MAIL-422'], [/daily (email )?(quota|limit)|Service invoked too many times for one day: email/i, 'AES-MAIL-429'],

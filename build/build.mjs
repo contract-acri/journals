@@ -192,7 +192,7 @@ function footer() {
     <div><a class="brand" href="/" aria-label="ACRI Journals">${WORDMARK}</a>
       <p style="margin:16px 0 0;max-width:320px">${esc(site.description)}</p></div>
     <div><h5>Journals</h5>${OWN.map(j => `<a href="/journals/${j.slug}/">${esc(j.code)}</a>`).join('')}${HOSTED.length ? '<a href="/journals/#hosted">Hosted journals</a>' : ''}<a href="/start-a-journal/">Start a journal</a></div>
-    <div><h5>Publish</h5><a href="/for-authors/">For Authors</a><a href="/for-authors/#template">Manuscript template</a><a href="/portal/#/submit">Submit a manuscript</a><a href="/for-reviewers/">For Reviewers</a></div>
+    <div><h5>Publish</h5><a href="/for-authors/">For Authors</a><a href="/for-authors/#template">Manuscript template</a><a href="/portal/#/submit">Submit a manuscript</a><a href="/for-reviewers/">For Reviewers</a><a href="/join/">Join an editorial team</a></div>
     <div><h5>Policies</h5><a href="/policies/privacy/">Privacy</a><a href="/policies/terms/">Terms of use</a><a href="/policies/open-access/">Open access</a><a href="/policies/peer-review/">Peer review</a><a href="/policies/ethics/">Publication ethics</a><a href="/policies/jsam/">JSAM</a><a href="/policies/">All policies →</a><a href="${POLICY_PDF}">Download all (PDF)</a></div>
     <div><h5>Network</h5><a href="/about/">About ACRI Journals</a><a href="/organisation/">Organisation</a><a href="/conferences/">Conferences</a><a href="/management/">Management</a><a href="/ethics-committee/">Ethics Committee</a><a href="/start-a-journal/">Start a journal</a><a href="/how-it-works/">How it works</a><a href="/aes/">AES editorial system</a><a href="/one/">ACRI One</a><a href="/partners/">Partners</a><a href="/search/">Search</a><a href="/verify/">Verify a document</a><a href="/rss.xml">RSS</a><a href="/contact/">Contact</a><a href="/one/">Sign in</a><a href="https://www.acriverse.acriindia.org">ACRIVERSE</a></div>
   </div>
@@ -725,7 +725,7 @@ function boardPage(j) {
     const nm = u ? `<a class="pname" href="${u}">${esc(p.name)}</a>` : esc(p.name);
     return `<div class="person${p.photo ? ' has-photo' : ''}">${p.photo ? (u ? `<a href="${u}" tabindex="-1" aria-hidden="true">` : '') + `<img class="pph" src="${esc(p.photo)}" alt="${esc(p.name)}" loading="lazy" width="84" height="84">` + (u ? '</a>' : '') : ''}<span class="role">${esc(p.role)}</span><b>${nm}</b>${p.designation ? `<span>${esc(p.designation)}${p.department ? ', ' + esc(p.department) : ''}</span>` : ''}<span>${esc(p.affiliation || '')}</span>${p.address ? `<span class="lbl">Institutional address</span><span>${esc(p.address)}</span>` : ''}${p.email ? `<span><a href="mailto:${esc(p.email)}">${esc(p.email)}</a></span>` : ''}${p.profile ? `<span><a href="${esc(p.profile)}" rel="noopener">Institutional profile ↗</a></span>` : ''}${p.orcid ? `<span><a class="orcidl" href="https://orcid.org/${esc(p.orcid)}" rel="noopener" title="ORCID iD">${ORCID}${esc(p.orcid)}</a></span>` : ''}${p.since ? `<span>Serving since ${esc(p.since)}</span>` : ''}${p.bio ? `<p class="pbio">${esc(short(p.bio, 240))}</p>` : ''}${u ? `<a class="pmore" href="${u}">View full profile →</a>` : ''}</div>`;
   };
-  return layout({ j, title: 'Editorial Board', canonical: BASE + `/journals/${j.slug}/editorial-board/`, body: `<div class="wrap page"><div class="page-h"><span class="kicker">${esc(j.code)}</span><h1>Editorial Board</h1><p>The editors set the journal's direction, handle manuscripts and uphold its standards of review. Every editor has agreed to serve, signs the <a href="/policies/editorial-independence/">ACRI Journals Editorial Agreement</a> and serves a fixed term. The board is reviewed at least once a year.</p></div>
+  return layout({ j, title: 'Editorial Board', canonical: BASE + `/journals/${j.slug}/editorial-board/`, body: `<div class="wrap page"><div class="page-h"><span class="kicker">${esc(j.code)}</span><h1>Editorial Board</h1><p>The editors set the journal's direction, handle manuscripts and uphold its standards of review. Every editor has agreed to serve, signs the <a href="/policies/editorial-independence/">ACRI Journals Editorial Agreement</a> and serves a fixed term. The board is reviewed at least once a year.</p>${Object.values(joinOpen(j)).some(Boolean) ? `<p><a class="btn btn-ghost" href="/journals/${j.slug}/join/">Join the editorial team →</a></p>` : ''}</div>
   ${keys.map(r => `<section class="toc-sec"><h2>${esc(r)}</h2><div class="board" style="margin-top:18px">${groups[r].map(card).join('')}</div></section>`).join('') || '<p class="meta">The editorial board is being appointed.</p>'}
   <section class="toc-sec"><h2>Editorial office</h2><div class="prose" style="margin-top:14px;font-size:16px">${esc(pubInfo(j).name)}${j.partner && pubInfo(j).address ? ', ' + esc(pubInfo(j).address) : ''}. To reach the journal office or the Editor-in-Chief, use the <a href="/contact/?journal=${j.slug}">contact form</a>.</div></section>
   </div>` });
@@ -888,6 +888,7 @@ function aesPage() {
 </div></div></section>
 <section class="sec" style="border:0"><div class="wrap" style="max-width:920px"><div class="sec-h"><div><span class="kicker">Release notes</span><h2>Versions</h2></div></div>
 <table class="aes-err"><tbody>
+<tr><td><code>AES 2.4</code></td><td><b>November 2026</b><p>Join the editorial team: every journal has a public application page for Editorial Board Members, reviewers and Editorial Fellows, with CV upload and safeguards for students under 18. Applications are reviewed in AES; accepting sends the normal appointment, or adds a reviewer to the journal's reviewer pool shown to editors. Personal invitations signed by the Editor-in-Chief, the Editorial Office or the President of ACRI, optionally appointing on reply; each position can be on the website, on a private link only, or closed. Unsuccessful applications are deleted after 12 months.</p></td></tr>
 <tr><td><code>AES 2.3</code></td><td><b>November 2026</b><p>Editorial Fellows: students appointed to each journal (up to a year; under 18 only with parent and school consent) who assist editors on anonymised manuscripts with a checklist, summary, notes and reviewer suggestions, with no access to authors, reviews or decisions. Listed on each Editorial Board page and in the organisation map.</p></td></tr>
 <tr><td><code>AES 2.2</code></td><td><b>November 2026</b><p>Conferences: public pages with registration, waiting lists, a call for papers through the portal and accepted papers forwarded to a journal; automatic feedback (NPS) 14 days after a conference and deletion of all personal data after 28 days. Certificates of peer review, publication, participation and presentation on the letterhead, prepared as drafts and issued by the office after a preview. Search insights from Google Search Console and the site's own search box.</p></td></tr>
 <tr><td><code>AES 2.1</code></td><td><b>November 2026</b><p>The ACRI Research Ethics Committee (reviewers and editors can ask for its go-ahead; researchers can apply for approval of a study), JSAM with its own portal at /jsam/, the Strategist and Controller of Journals roles, President and Controller signatures on letterheads, and document verification at /verify/.</p></td></tr>
@@ -1147,6 +1148,69 @@ function organisationPage() {
   return layout({ title: 'Organisation', canonical: BASE + '/organisation/', desc: 'How ACRI Journals is organised: the President, the Controller of Journals, the Strategist, the committees, the journals and their editors, and what each role does.', body });
 }
 
+// ---------------------------------------------------------------- /journals/<slug>/join/: apply to join the editorial team
+const JOIN_ROLES = { board: 'Editorial Board Member', reviewer: 'Reviewer', fellow: 'Editorial Fellow (student)' };
+const JOIN_WHO = {
+  board: 'Researchers and senior practitioners with a doctorate or equivalent experience, a record of publications or professional work in the journal\'s field, and time to review a few manuscripts a year and advise the journal.',
+  reviewer: 'Faculty members, researchers, doctoral students and experienced practitioners in the journal\'s field who can give a fair, careful expert opinion on manuscripts.',
+  fellow: 'School students (normally from Class 9), and undergraduate and postgraduate students who want to learn how research is checked and published, working under an editor on anonymised manuscripts.',
+};
+// Each position: 'public' (on the website), 'link' (hidden; only with the journal's private link or an invitation) or 'closed'.
+const joinModes = (j) => { const o = j.join || {}; return Object.fromEntries(Object.keys(JOIN_ROLES).map(k => { const v = o[k]; return [k, v === false ? 'closed' : v === true || v == null ? 'public' : v]; })); };
+const joinOpen = (j) => Object.fromEntries(Object.entries(joinModes(j)).map(([k, v]) => [k, v === 'public']));
+function joinPage(j) {
+  currentTab = 'board';
+  const D = roleDuties(ROOT), modes = joinModes(j), open = joinOpen(j), any = Object.values(open).some(Boolean);
+  const duties = { board: D.board, fellow: D.fellow, reviewer: { summary: 'gives an independent expert opinion on manuscripts.', duties: ['Review only manuscripts within your expertise, and declare any conflict of interest.', 'Keep every manuscript confidential and never upload it to AI tools.', 'Write a fair, specific and courteous report within the agreed time.', 'Accept or decline invitations promptly; you can pause invitations at any time.'] } };
+  const card = (k) => `<div class="jn-card${open[k] ? '' : ' off'}" data-role-card="${k}" ${modes[k] === 'link' ? 'hidden' : ''}><div class="jn-top"><h3>${esc(JOIN_ROLES[k])}</h3><span class="jn-tag">${open[k] ? 'Applications open' : 'Not open now'}</span></div><p class="jn-sum">${esc(String((duties[k] || {}).summary || '').replace(/^./, c => c.toUpperCase()))}</p><p class="meta"><b>Who should apply:</b> ${esc(JOIN_WHO[k])}</p><details><summary>What the role involves</summary><ul>${((duties[k] || {}).duties || []).map(x => `<li>${esc(x)}</li>`).join('')}</ul></details></div>`;
+  const f = (n, label, extra = '', type = 'text', cls = '') => `<label class="${cls}">${label}<input name="${n}" type="${type}" ${extra}></label>`;
+  const form = `<p class="meta" id="jn-none" ${any ? 'hidden' : ''}>${esc(j.code)} is not taking applications at the moment. Please check again later.</p><section class="jn-form" id="apply" ${any ? '' : 'hidden'}><h2>Apply</h2><div class="jn-inv" id="jn-inv" hidden></div>
+  <form id="jf" data-journal="${esc(j.slug)}" novalidate><fieldset><legend>Position</legend><div class="jn-roles">${Object.keys(JOIN_ROLES).filter(k => modes[k] !== 'closed' || true).map(k => `<label class="jn-r" data-role-opt="${k}" ${open[k] ? '' : 'hidden'}><input type="radio" name="role" value="${k}" ${k === Object.keys(JOIN_ROLES).find(x => open[x]) ? 'checked' : ''}> ${esc(JOIN_ROLES[k])}</label>`).join('')}</div></fieldset>
+  <fieldset><legend>About you</legend><div class="jn-g">${f('given', 'First name *', 'required autocomplete="given-name"')}${f('family', 'Last name *', 'required autocomplete="family-name"')}${f('email', 'Email *', 'required autocomplete="email"', 'email')}${f('phone', 'Phone <small>(optional)</small>', 'autocomplete="tel"', 'tel')}
+    ${f('institution', '<span data-t="inst">Institution or organisation</span> *', 'required autocomplete="organization"')}${f('country', 'Country', 'value="India" autocomplete="country-name"')}
+    <span data-for="board reviewer" class="jn-g2">${f('designation', 'Current position <span data-req="board">*</span>', 'placeholder="e.g. Associate Professor"')}${f('department', 'Department')}${f('degree', 'Highest degree <span data-req="board">*</span>', 'placeholder="e.g. PhD in Management"')}${f('orcid', 'ORCID iD', 'placeholder="0000-0000-0000-0000"')}${f('profileUrl', 'Institutional profile or Google Scholar link <span data-req="board">*</span>', 'placeholder="https://…"', 'url')}${f('instEmail', 'Institutional email', '', 'email')}</span>
+    <span data-for="fellow" class="jn-g2">${f('level', 'Class or year of study *', 'placeholder="e.g. Class 11 · BBA 2nd year · MA 1st year"')}<label class="jn-chk"><input type="checkbox" name="minor"> I am under 18</label></span></div></fieldset>
+  <fieldset data-for="fellow" data-minor><legend>For students under 18</legend><p class="meta">We need a parent or guardian and a teacher at your school to know about your application. We will contact them before any appointment.</p><div class="jn-g">${f('guardianName', 'Parent or guardian\'s name *')}${f('guardianEmail', 'Parent or guardian\'s email *', '', 'email')}${f('schoolContact', 'Teacher or coordinator at your school *')}${f('schoolContactEmail', 'Their email *', '', 'email')}</div><label class="jn-chk"><input type="checkbox" name="guardianAgrees"> My parent or guardian knows about and agrees to this application.</label></fieldset>
+  <fieldset><legend>Your work and interest</legend>
+    <label><span data-t="exp">Areas of expertise</span> * <small>(separate with commas)</small><input name="expertise" required placeholder="e.g. organisational behaviour, HR analytics, survey methods"></label>
+    <div class="jn-g" data-for="board reviewer">${f('experience', 'Years of research or professional experience', 'inputmode="numeric"')}${f('publications', 'Number of peer-reviewed publications', 'inputmode="numeric"')}</div>
+    <label>Why do you want to join, and what would you bring? * <small data-hint>(at least 150 characters)</small><textarea name="statement" rows="6" required></textarea></label>
+    <label data-for="board reviewer">CV (PDF, up to 5 MB) <span data-req="board">*</span><input name="cv" type="file" accept="application/pdf,.pdf"></label>
+    ${f('heard', 'How did you hear about us? <small>(optional)</small>')}
+    <input name="website2" tabindex="-1" autocomplete="off" class="jn-hp" aria-hidden="true"></fieldset>
+  <label class="jn-chk jn-decl"><input type="checkbox" name="declare" required> The information I have given is accurate. I understand that the editors decide on applications at their discretion, that there is no fee, and that if my application is not accepted it is deleted with my CV 12 months after the last contact (<a href="/policies/editorial-team-applications/" target="_blank">how applications are handled</a>).</label>
+  <button class="btn btn-accent" type="submit">Send application</button><div class="jn-msg" role="status"></div></form></section>`;
+  const script = `<script>(()=>{const f=document.getElementById('jf'),api=window.ACRIJ_API||document.documentElement.dataset.api,msg=f.querySelector('.jn-msg');
+  const sync=()=>{const r=(f.querySelector('[name=role]:checked')||{}).value,m=f.minor.checked;f.querySelectorAll('[data-for]').forEach(x=>x.hidden=!x.dataset.for.split(' ').includes(r)||(x.hasAttribute('data-minor')&&!m));f.querySelectorAll('[data-req]').forEach(x=>x.hidden=x.dataset.req!==r);
+    f.querySelector('[data-t=inst]').textContent=r==='fellow'?'School, college or university':'Institution or organisation';f.querySelector('[data-t=exp]').textContent=r==='fellow'?'Subjects that interest you':'Areas of expertise';f.querySelector('[data-hint]').textContent=window.__jnInv?'(optional)':'(at least '+(r==='board'?150:80)+' characters)';f.querySelectorAll('[data-req=board]').forEach(x=>{if(window.__jnInv&&x.closest('label')&&x.closest('label').querySelector('[name=cv]'))x.hidden=true})};
+  f.addEventListener('change',sync);sync();
+  const Q=new URLSearchParams(location.search),K=Q.get('k')||'',I=Q.get('i')||'';
+  if(K||I)fetch(api,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'public.joinInfo',journal:f.dataset.journal,k:K,i:I})}).then(x=>x.json()).then(r=>{
+    if(!r.ok){msg.className='jn-msg err';msg.textContent=r.error;document.getElementById('apply').hidden=false;document.getElementById('jn-none').hidden=true;return}
+    r.roles.forEach(k=>{const o=f.querySelector('[data-role-opt="'+k+'"]'),c=document.querySelector('[data-role-card="'+k+'"]');if(o)o.hidden=false;if(c)c.hidden=false});
+    if(r.roles.length){document.getElementById('apply').hidden=false;document.getElementById('jn-none').hidden=true}
+    const pick=r.invite?r.invite.role:(f.querySelector('[name=role]:checked:not([hidden])')||{}).value||r.roles[0];const rb=f.querySelector('[name=role][value="'+pick+'"]');if(rb)rb.checked=true;
+    if(r.invite){window.__jnInv=true;const v=r.invite,n=String(v.name).replace(/^(dr|prof|professor|mr|mrs|ms|shri|smt)[.]? /i,'').trim().split(' ').filter(Boolean),box=document.getElementById('jn-inv');box.hidden=false;box.innerHTML='<b>You have been invited</b> by '+String(v.by).replace(/[<>&]/g,'')+(v.byTitle?', '+String(v.byTitle).replace(/[<>&]/g,''):'')+' to join as <b>'+String(v.roleLabel).replace(/[<>&]/g,'')+'</b>. Please check your details below and send them. A CV is optional for invited members.';
+      f.given.value=f.given.value||n.slice(0,-1).join(' ')||n[0];f.family.value=f.family.value||(n.length>1?n[n.length-1]:'');f.email.value=v.email;f.querySelectorAll('[name=role]').forEach(x=>{if(x.value!==v.role)x.closest('label').hidden=true});}
+    sync();}).catch(()=>{});
+  const b64=(file)=>new Promise((ok,no)=>{const rd=new FileReader();rd.onload=()=>ok(String(rd.result).split(',')[1]);rd.onerror=no;rd.readAsDataURL(file)});
+  f.addEventListener('submit',async e=>{e.preventDefault();const btn=f.querySelector('button[type=submit]');btn.disabled=true;msg.className='jn-msg';msg.textContent='Sending…';
+    try{const d={};new FormData(f).forEach((v,k)=>{if(k!=='cv'&&k!=='role')d[k]=v});['minor','guardianAgrees','declare'].forEach(k=>d[k]=!!f[k].checked);
+      const file=f.cv.files[0];if(file&&file.size>5*1048576)throw new Error('Your CV must be smaller than 5 MB.');
+      const body={action:'public.joinApply',journal:f.dataset.journal,role:f.querySelector('[name=role]:checked').value,details:d,website2:f.website2.value,key:K,invite:I};if(file)body.cv={name:file.name,data:await b64(file)};
+      const r=await fetch(api,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(body)}).then(x=>x.json());
+      msg.className='jn-msg '+(r.ok?'ok':'err');msg.textContent=r.ok?r.message:(r.error||'Something went wrong.');if(r.ok){f.reset();sync();msg.scrollIntoView({block:'center'})}}
+    catch(err){msg.className='jn-msg err';msg.textContent=err.message||'Could not reach the server. Please try again.'}btn.disabled=false});})();</script>`;
+  return layout({ j, title: 'Join the editorial team', canonical: BASE + `/journals/${j.slug}/join/`, desc: `Apply to join ${j.name} (${j.code}) as an Editorial Board Member, a reviewer or, for students, an Editorial Fellow.`, body: `<div class="wrap page jn"><div class="page-h"><span class="kicker">${esc(j.code)}</span><h1>Join the editorial team</h1><p>${esc(j.name)} welcomes researchers, practitioners and students who want to help publish good research. Read about each position, then apply below. There is no fee to apply.</p></div>
+  <div class="jn-cards">${Object.keys(JOIN_ROLES).map(card).join('')}</div>${form}
+  <p class="meta" style="margin-top:28px">See the current <a href="/journals/${j.slug}/editorial-board/">editorial board</a> · <a href="/policies/editorial-team-applications/">how applications are handled</a> · <a href="/policies/student-editors/">Editorial Fellows</a></p></div>${script}` });
+}
+function joinNetworkPage() {
+  const J = journals.filter(j => j.jsamStatus !== 'delisted');
+  const row = (j) => { const o = joinOpen(j); return `<a class="jn-j" href="/journals/${j.slug}/join/"><b>${esc(j.name)}</b><span class="meta">${esc(j.code)}${j.partner ? ' · hosted journal' : ''}</span><span class="jn-open">${Object.keys(JOIN_ROLES).filter(k => o[k]).map(k => esc(JOIN_ROLES[k].replace(' (student)', ''))).join(' · ') || 'Not taking applications now'}</span></a>`; };
+  return layout({ title: 'Join an editorial team', canonical: BASE + '/join/', desc: 'Apply to join an ACRI journal as an Editorial Board Member, a peer reviewer or, for students, an Editorial Fellow.', body: `<div class="wrap page jn"><div class="page-h"><span class="kicker">ACRI Journals</span><h1>Join an editorial team</h1><p>Every ACRI journal welcomes applications from researchers, practitioners and students: as an <b>Editorial Board Member</b>, a <b>reviewer</b>, or, for school and university students, an <b>Editorial Fellow</b>. Choose a journal to read about each position and apply.</p></div><div class="jn-list">${J.map(row).join('')}</div></div>` });
+}
+
 // ---------------------------------------------------------------- /platform/: how the whole platform works, in plain words (public, in the menu)
 function platformPage() {
   const own = journals.filter(j => !j.partner && j.jsamStatus !== 'delisted');
@@ -1212,6 +1276,7 @@ async function main() {
   page('/ethics-committee/', ethicsCommitteePage());
   page('/organisation/', organisationPage());
   page('/platform/', platformPage());
+  page('/join/', joinNetworkPage());
   for (const [p, html, inMap] of conferencePages({ list: CONFS, BASE, site, layout, esc, journals }).pages) page(p, html, inMap);
   for (const j of HOSTED) { page(`/journals/${j.slug}/login/`, hostEntry(j, 'login')); page(`/journals/${j.slug}/submit/`, hostEntry(j, 'submit')); }
   for (const p of MGMT) if (p.slug) page(mgmtUrl(p), mgmtPersonPage(p));
@@ -1229,6 +1294,7 @@ async function main() {
     page(b + '/online-first/', onlineFirst(j));
     page(b + '/archive/', archivePage(j));
     page(b + '/editorial-board/', boardPage(j));
+    page(b + '/join/', joinPage(j));
     for (const p of boardOf(j)) if (p.slug && !(MGMT.length && p.group === 'Publisher & journal management')) page(personUrl(j, p), personPage(j, p));
     page(b + '/about/', journalAbout(j));
     page(b + '/for-authors/', journalAuthors(j));

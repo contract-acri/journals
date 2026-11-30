@@ -23,7 +23,7 @@
  */
 
 /** AES: the ACRI Editorial System. Bump the version with every code update. */
-const AES = { NAME: 'AES', FULL: 'ACRI Editorial System', VERSION: '2.3.0' };
+const AES = { NAME: 'AES', FULL: 'ACRI Editorial System', VERSION: '2.4.0' };
 
 const CFG = {
   APP: 'ACRI Journals',
@@ -86,6 +86,10 @@ const SCHEMA = {
   ConfPapers: ['id', 'confId', 'userId', 'title', 'abstract', 'authors', 'track', 'fileId', 'fileName', 'status', 'note', 'subId', 'created', 'updated'],
   // Work given to Editorial Fellows on a manuscript: the editor's brief, and the fellow's checklist, summary, notes and reviewer suggestions.
   FellowTasks: ['id', 'subId', 'journal', 'fellowId', 'assignedBy', 'task', 'status', 'checklist', 'summary', 'notes', 'reviewers', 'reason', 'created', 'updated', 'submittedAt'],
+  // Applications to join a journal's editorial team (board, reviewer, fellow). Not accepted: deleted 12 months after the last change.
+  BoardApps: ['id', 'journal', 'role', 'status', 'name', 'email', 'details', 'cvFileId', 'note', 'created', 'updated', 'handledBy', 'appointmentId', 'userId'],
+  // Personal invitations to join an editorial team (the person completes the Join form from their link). Deleted after 12 months.
+  BoardInvites: ['id', 'journal', 'role', 'name', 'email', 'token', 'signer', 'signerName', 'signerTitle', 'signerEmail', 'message', 'auto', 'termDays', 'by', 'status', 'created', 'expires', 'answeredAt', 'appId'],
   ConfFeedback: ['id', 'confId', 'regId', 'nps', 'rating', 'liked', 'improve', 'created'],
   // What visitors type into the site's search box: one row per term per month, counts only (no visitor data).
   SearchTerms: ['id', 'term', 'month', 'count', 'zero', 'last'],

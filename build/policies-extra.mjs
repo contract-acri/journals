@@ -167,6 +167,7 @@ export function extraPolicies(site) {
 <tr><td>JSAM cases and the JSAM log</td><td>Permanently</td><td>The JSAM Administrator and members</td></tr>
 <tr><td>Appointments, agreements, letters and certificates</td><td>Permanently</td><td>The person, and the office</td></tr>
 <tr><td>Conference registrations, attendance, conference papers and feedback</td><td>28 days after the conference ends (then only totals are kept; see <a href="/policies/conferences/">Conferences and Events</a>)</td><td>The office</td></tr>
+<tr><td>Applications to join an editorial team that are not accepted, with CVs</td><td>12 months after the last change</td><td>The journal and the office</td></tr>
 <tr><td>Words typed into the website's search box (counts only, no visitor data)</td><td>13 months</td><td>The office and the Strategist</td></tr>
 <tr><td>Email logs</td><td>3 years (entries about a conference: 28 days after it ends)</td><td>The office</td></tr>
 <tr><td>Security and access logs</td><td>At least 180 days</td><td>The administrators</td></tr>
@@ -251,6 +252,18 @@ export function extraPolicies(site) {
 <h2>6. When the fellowship ends</h2><p>Access to all tasks ends with the fellowship. A fellow who breaks these rules loses their appointment, and the matter is handled under the <a href="/policies/editor-code-of-conduct/">Code of Conduct for Editors and Board Members</a>.</p>
 <h2>7. Student reviewers</h2><ul><li>School and college journals may invite students as reviewers of work by other students, always alongside at least one adult reviewer, after training on confidentiality, fairness and giving feedback.</li>
 <li>An adult editor remains responsible for every decision.</li></ul>`},
+
+{ slug: 'editorial-team-applications', group: 'People & conduct', title: 'Applications to Join an Editorial Team', summary: 'How we receive, assess and decide applications to join a journal as a board member, reviewer or Editorial Fellow.', html: `
+<p>Every journal on ACRI Journals has a <b>Join the editorial team</b> page where anyone can apply to become an Editorial Board Member, a reviewer or, for students, an Editorial Fellow. Each journal decides which positions are open at any time. There is no fee to apply.</p>
+<p>A journal may also show a position only to people who have its <b>private application link</b>, or close it. The editors may also <b>invite</b> someone personally: the invitation, signed by the Editor-in-Chief, the Editorial Office or the President of ACRI, carries a personal link to the same form, valid for a limited time. Invited people may be appointed as soon as they reply, if the editor chose so when inviting.</p>
+<h2>1. Who decides</h2><p>Applications go to the journal's Editor-in-Chief, its Senior Editors and, for hosted journals, the Journal Admin; the journal office can also see them. They are judged on expertise, experience, integrity and the needs of the journal, not on the applicant's identity, institution's prestige, nationality, religion, caste or gender. The editors decide at their discretion, and do not have to give reasons.</p>
+<h2>2. What happens next</h2><ul><li>Every applicant receives an acknowledgement with an application number.</li>
+<li>Applications may be shortlisted, and the editors may ask for more information or a conversation.</li>
+<li><b>Board members and Editorial Fellows</b> who are accepted receive the normal appointment: the agreement setting out their duties, which they sign online, and a Letter of Appointment. Their term starts when they sign. Students under 18 are appointed only with the written consent of a parent or guardian and of their school (see <a href="/policies/student-editors/">Editorial Fellows</a>).</li>
+<li><b>Reviewers</b> who are accepted join the journal's reviewer pool, and editors invite them to review manuscripts in their field.</li>
+<li>Applicants who are not accepted are told by email, and may apply again later.</li></ul>
+<h2>3. Your information</h2><p>We use the information in an application only to assess it. It is seen only by the people in section 1. If an application is not accepted, it is <b>deleted, with the CV, 12 months after the last change</b>. Invitations are deleted 12 months after they were sent. If it is accepted, the details needed for the role move to the person's ACRI One account, and the CV is deleted after 12 months.</p>
+<h2>4. Honesty</h2><p>Applicants must give accurate information. False or misleading claims, for example about degrees, positions or publications, lead to the application being declined or the appointment being ended.</p>` },
 
 { slug: 'certificates-and-recognition', group: 'People & conduct', title: 'Certificates and Recognition', summary: 'The certificates ACRI Journals issues, and what they mean.', html: `
 <ul><li><b>Certificate of Publication</b>: for each author of a published article.</li>
