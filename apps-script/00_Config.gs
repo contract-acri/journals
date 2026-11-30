@@ -23,7 +23,7 @@
  */
 
 /** AES: the ACRI Editorial System. Bump the version with every code update. */
-const AES = { NAME: 'AES', FULL: 'ACRI Editorial System', VERSION: '2.2.0' };
+const AES = { NAME: 'AES', FULL: 'ACRI Editorial System', VERSION: '2.3.0' };
 
 const CFG = {
   APP: 'ACRI Journals',
@@ -61,7 +61,7 @@ const SCHEMA = {
   Issues: ['journal', 'volume', 'issue', 'year', 'label', 'title', 'status', 'pdf'],
   Subscribers: ['email', 'status', 'token', 'journals', 'created'],
   EmailLog: ['ts', 'to', 'subject', 'status', 'detail'],
-  Appointments: ['id', 'userId', 'journal', 'role', 'title', 'start', 'end', 'status', 'token', 'agreementVersion', 'signedAt', 'signedName', 'signMeta', 'agreementFileId', 'showOnSite', 'order', 'reminded', 'endedAt', 'endReason', 'certificateFileId', 'renewalOf', 'createdBy', 'created', 'expires', 'transfer', 'message', 'letterRef', 'letterFileId'],
+  Appointments: ['id', 'userId', 'journal', 'role', 'title', 'start', 'end', 'status', 'token', 'agreementVersion', 'signedAt', 'signedName', 'signMeta', 'agreementFileId', 'showOnSite', 'order', 'reminded', 'endedAt', 'endReason', 'certificateFileId', 'renewalOf', 'createdBy', 'created', 'expires', 'transfer', 'message', 'letterRef', 'letterFileId', 'level', 'minor', 'consent'],
   Contacts: ['email', 'name', 'list', 'status', 'token', 'source', 'consent', 'tags', 'created', 'updated', 'lastSent', 'sentCount'],
   Campaigns: ['id', 'journal', 'name', 'subject', 'preheader', 'preset', 'content', 'sender', 'audience', 'status', 'scheduledAt', 'createdBy', 'created', 'updated', 'stats', 'sentAt'],
   Queue: ['id', 'campaignId', 'email', 'name', 'token', 'status', 'error', 'ts'],
@@ -84,6 +84,8 @@ const SCHEMA = {
   Conferences: ['id', 'slug', 'name', 'short', 'theme', 'description', 'start', 'end', 'venue', 'city', 'mode', 'onlineInfo', 'regOpen', 'regClose', 'capacity', 'fee', 'papers', 'paperDeadline', 'journal', 'contactEmail', 'status', 'details', 'stats', 'created', 'createdBy', 'updated', 'draftsAt', 'feedbackSentAt', 'purgedAt'],
   ConfRegs: ['id', 'confId', 'name', 'email', 'phone', 'institution', 'category', 'status', 'attended', 'token', 'created', 'feedbackAt'],
   ConfPapers: ['id', 'confId', 'userId', 'title', 'abstract', 'authors', 'track', 'fileId', 'fileName', 'status', 'note', 'subId', 'created', 'updated'],
+  // Work given to Editorial Fellows on a manuscript: the editor's brief, and the fellow's checklist, summary, notes and reviewer suggestions.
+  FellowTasks: ['id', 'subId', 'journal', 'fellowId', 'assignedBy', 'task', 'status', 'checklist', 'summary', 'notes', 'reviewers', 'reason', 'created', 'updated', 'submittedAt'],
   ConfFeedback: ['id', 'confId', 'regId', 'nps', 'rating', 'liked', 'improve', 'created'],
   // What visitors type into the site's search box: one row per term per month, counts only (no visitor data).
   SearchTerms: ['id', 'term', 'month', 'count', 'zero', 'last'],
@@ -119,6 +121,8 @@ const ROLES = {
   senior: { label: 'Senior Editor', plural: 'Senior Editors', rank: 2 },
   editor: { label: 'Editor', plural: 'Editors', rank: 3 },
   board: { label: 'Editorial Board Member', plural: 'Editorial Board', rank: 4 },
+  // Students who learn editorial work under an editor. Limited access: only the manuscripts assigned to them, anonymised, and no decisions.
+  fellow: { label: 'Editorial Fellow', plural: 'Editorial Fellows', rank: 5 },
   mgmt: { label: 'Management Team', plural: 'Management team', rank: 0 },
   strategist: { label: 'Strategist', plural: 'Management team', rank: 0.2 },
   controller: { label: 'Controller of Journals', plural: 'Management team', rank: 0.1 },

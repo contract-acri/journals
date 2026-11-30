@@ -355,3 +355,10 @@ A public, clickable chart of ACRI Journals: ACRI and its President, the Controll
 **Conferences** (Admin → Conferences): create, publish (the page appears at /conferences/<slug>/ after the site build), see registrations, mark attendance, export CSV, accept papers and send them to the linked journal as draft submissions. Automatic: certificate drafts the day after; feedback email at +14 days; deletion of all personal data at +28 days (totals, NPS and published papers remain). Authors submit papers at /portal/#/conferences.
 
 **Search insights** (Admin, Controller, Strategist → Search insights): Google searches, clicks, landing pages, opportunities, countries, devices; and what visitors type in the site's search box.
+
+## AES 2.3: Editorial Fellows
+
+Students can be appointed to any journal as **Editorial Fellows** (Admin → Editorial team → role "Editorial Fellow (student)"). Editors-in-Chief, the Controller of Journals and the admin can appoint them.
+- Term: up to one year, renewable. For students under 18, tick "under 18" and confirm the written consent of a parent and the school (keep the forms). Under-18 fellows appear on the website with name, level and school only.
+- On a manuscript page, editors use the **Editorial Fellows** panel to ask a fellow to assist and to read their notes. The fellow sees only the anonymised manuscript and figures, and returns an 8-point checklist, a summary, notes and reviewer suggestions (portal → My fellowship tasks). Fellows cannot open any other editorial screen, never see authors or reviews, and take no part in decisions or in the committees.
+- After pasting the new Code.gs, run `setup()` once (adds the FellowTasks sheet and three columns to Appointments).

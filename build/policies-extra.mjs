@@ -7,7 +7,7 @@ export function extraPolicies(site) {
 
 // ================================================================== Research integrity
 { slug: 'insider-submissions', group: 'Research integrity', title: 'Submissions by Editors, Staff and the Publisher\'s Leadership', summary: 'How we handle manuscripts written by people who work for the journal or the publisher.', html: `
-<p>People who run a journal or its publisher may also be researchers. Their manuscripts are welcome, but they must be handled so that nobody could think they received special treatment. This policy applies to manuscripts in which any author is an editor or board member of the journal, a member of the editorial office, the Controller of Journals, the Strategist, a member of the management team, the President of ACRI, a JSAM or Ethics Committee member, or an employee of the publishing institution of a hosted journal ("insiders").</p>
+<p>People who run a journal or its publisher may also be researchers. Their manuscripts are welcome, but they must be handled so that nobody could think they received special treatment. This policy applies to manuscripts in which any author is an editor, board member or Editorial Fellow of the journal, a member of the editorial office, the Controller of Journals, the Strategist, a member of the management team, the President of ACRI, a JSAM or Ethics Committee member, or an employee of the publishing institution of a hosted journal ("insiders").</p>
 <h2>1. Submission</h2><ul><li>Insiders submit through AES like any other author. Manuscripts are never added to a journal or the website outside AES.</li>
 <li>The author declares the insider role in the conflict-of-interest statement.</li></ul>
 <h2>2. Handling</h2><ul><li>The manuscript is handled by an editor who does not report to the author, and decided by the Editor-in-Chief. If the author is the Editor-in-Chief, a Senior Editor or an editor from another ACRI journal, named by the Controller of Journals, acts as Editor-in-Chief for that manuscript.</li>
@@ -186,7 +186,7 @@ export function extraPolicies(site) {
 
 // ================================================================== People and conduct
 { slug: 'editor-code-of-conduct', group: 'People & conduct', title: 'Code of Conduct for Editors and Board Members', summary: 'How everyone with an editorial role is expected to behave.', html: `
-<p>This code applies to Editors-in-Chief, Senior Editors, Editors, Editorial Board Members and Journal Admins, alongside the duties in their Letter of Appointment and the signed agreement.</p>
+<p>This code applies to Editors-in-Chief, Senior Editors, Editors, Editorial Board Members, Editorial Fellows and Journal Admins, alongside the duties in their Letter of Appointment and the signed agreement.</p>
 <ul><li><b>Fairness:</b> judge manuscripts only on their merit, never on the authors' identity, institution, nationality, religion, caste, gender or politics.</li>
 <li><b>Confidentiality:</b> keep manuscripts, reviews, reviewer identities and editorial discussion confidential, during and after your term. Do not upload them to AI tools.</li>
 <li><b>Conflicts:</b> declare any conflict of interest and step aside from the manuscript. Your own manuscripts follow the <a href="/policies/insider-submissions/">insider submissions policy</a>.</li>
@@ -232,12 +232,25 @@ export function extraPolicies(site) {
 <li><b>Contact:</b> editors and reviewers never contact a student author privately; all contact is through AES or the school. See <a href="/policies/child-safeguarding/">Child Safeguarding</a>.</li>
 <li>A student may ask for their name to be removed from an article they published as a minor when they turn 18; we handle this like a name change.</li></ul>` },
 
-{ slug: 'student-editors', group: 'People & conduct', title: 'Student Editors and Reviewers', summary: 'How students can take part in running a school or college journal.', html: `
-<ul><li>School and college journals may appoint students as Student Editors, Associate Editors or reviewers, to learn how research is published.</li>
-<li>Students work under an adult editor, who remains responsible for every decision. Students do not make the final decision on any manuscript.</li>
-<li>Student reviewers review only work by other students, alongside at least one adult reviewer, and receive training on confidentiality, fairness and giving feedback.</li>
-<li>Students under 18 are appointed only with the consent of a parent and the school, and are protected under the <a href="/policies/child-safeguarding/">child safeguarding policy</a>.</li>
-<li>Student roles are shown with a student title on the editorial board page (for example, Student Editor), and students receive a certificate for their service.</li></ul>` },
+{ slug: 'student-editors', group: 'People & conduct', title: 'Editorial Fellows and Student Reviewers', summary: 'How students learn editorial work at ACRI Journals as Editorial Fellows, and when students may review.', html: `
+<p>ACRI Journals wants students to see from the inside how research is checked and published. Every journal, including hosted school and college journals, may appoint students as <b>Editorial Fellows</b>. This policy sets the rules that protect authors, the integrity of peer review and the students themselves.</p>
+<h2>1. Who can be an Editorial Fellow</h2><ul><li>School students (normally from Class 9), and undergraduate and postgraduate students.</li>
+<li>Fellows are appointed by the Editor-in-Chief or the Controller of Journals, through AES, for <b>up to one year</b>, renewable. Like every member of an editorial team, each fellow signs an agreement listing their duties, and receives a Letter of Appointment and, at the end, a certificate of service.</li>
+<li><b>Students under 18</b> are appointed only with the written consent of a parent or guardian <b>and</b> of their school. The person appointing them confirms this in AES and keeps the forms. The <a href="/policies/child-safeguarding/">Child Safeguarding policy</a> applies.</li></ul>
+<h2>2. What fellows do</h2><ul><li>Work only on the manuscripts an editor assigns to them, and only in AES.</li>
+<li>For each manuscript, complete the editor's checklist (scope, structure, anonymity, references, figures, ethics statement, language, signs of copied text), write a short neutral summary, add notes for the editor, and suggest possible reviewers.</li>
+<li>Take part in the training the journal offers on confidentiality, fairness and research ethics.</li></ul>
+<h2>3. What fellows cannot do</h2><ul><li>Fellows see an <b>anonymised copy</b> only: never the authors' names, institutions, cover letter, declarations, the identity of reviewers, the reviews or the editors' discussion.</li>
+<li>Fellows <b>do not peer review</b> in place of reviewers, do not count as reviewers, and <b>take no part in any decision</b>. The editor alone decides what to do with their notes.</li>
+<li>Fellows never contact authors or reviewers about a manuscript.</li>
+<li>Fellows are not members of the ACRI Research Ethics Committee or of JSAM.</li></ul>
+<h2>4. Confidentiality and conflicts of interest</h2><ul><li>Everything about a manuscript is confidential, during and after the fellowship: it may not be shared, copied, discussed, uploaded to AI tools or used for the fellow's own work.</li>
+<li>A fellow who knows or may know the authors, or has any other conflict of interest, steps aside from the task in AES; the editor is told at once. A fellow is never given a manuscript they wrote or co-wrote.</li>
+<li>Manuscripts written by a fellow are handled under the policy on <a href="/policies/insider-submissions/">Submissions by Editors, Staff and the Publisher's Leadership</a>.</li></ul>
+<h2>5. On the website</h2><p>Fellows are listed on their journal's Editorial Board page under "Editorial Fellows". For fellows under 18, only their name, level of study and school are shown: no photograph, biography, email address or profile page.</p>
+<h2>6. When the fellowship ends</h2><p>Access to all tasks ends with the fellowship. A fellow who breaks these rules loses their appointment, and the matter is handled under the <a href="/policies/editor-code-of-conduct/">Code of Conduct for Editors and Board Members</a>.</p>
+<h2>7. Student reviewers</h2><ul><li>School and college journals may invite students as reviewers of work by other students, always alongside at least one adult reviewer, after training on confidentiality, fairness and giving feedback.</li>
+<li>An adult editor remains responsible for every decision.</li></ul>`},
 
 { slug: 'certificates-and-recognition', group: 'People & conduct', title: 'Certificates and Recognition', summary: 'The certificates ACRI Journals issues, and what they mean.', html: `
 <ul><li><b>Certificate of Publication</b>: for each author of a published article.</li>

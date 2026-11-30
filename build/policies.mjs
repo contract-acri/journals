@@ -104,6 +104,7 @@ export function policies(site) {
 
 { slug: 'peer-review', group: 'Publishing', title: 'Peer Review Policy', summary: 'Double-blind review by at least two independent experts.', html: `
 <h2>Model</h2><p>Research articles, reviews and case studies undergo <b>double-blind peer review</b>: authors and reviewers do not know each other's identities. Editorials, perspectives and book reviews may be reviewed only by the editors, and this is stated on the article.</p>
+<p>Editors may ask an <b>Editorial Fellow</b> (a student learning editorial work) to check an anonymised copy of a manuscript and send them notes. Fellows are not reviewers, are not counted among the two reviewers, and take no part in decisions (see <a href="/policies/student-editors/">Editorial Fellows</a>).</p>
 <h2>Process</h2><ol>
 <li>The editorial office runs a technical check: completeness, anonymisation, formatting and similarity screening.</li>
 <li>The Editor-in-Chief or a Senior Editor screens the manuscript for scope and quality and may decline it without review.</li>

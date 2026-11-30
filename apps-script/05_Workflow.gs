@@ -275,6 +275,7 @@ function dash(p, u) {
     const leads = js.filter(j => isLead_(u, j) && !isAdmin_(u));
     if (leads.length) out.jsamNotices = all_('JsamCases').filter(c => c.kind === 'monitoring' && c.status === 'open' && leads.indexOf(c.journal) >= 0 && where_('JsamLog', l => l.caseId === c.id && l.letterFileId).length).length;
   } catch (e) { console.error(e); }
+  try { const ft = where_('FellowTasks', t => t.fellowId === u.id && t.status === 'assigned').length; if (ft || (u.roles.fellow || []).length) out.fellowTasks = ft; } catch (e) { }
   return out;
 }
 

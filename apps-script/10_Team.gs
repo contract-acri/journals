@@ -17,6 +17,7 @@ function boardFor_(slug, extra) {
 }
 /** What the website shows for one person (board or management). */
 function memberCard_(a, u) {
+  if (a.role === 'fellow' && String(a.minor) === 'true') return { key: a.role, role: roleLabel_(a), group: ROLES[a.role].plural, photo: '', bio: '', name: (u.given + ' ' + u.family).trim(), plainName: (u.given + ' ' + u.family).trim(), designation: a.level || '', department: '', affiliation: u.affiliation || '', address: '', email: '', profile: '', country: '', orcid: '', since: String(a.start || '').slice(0, 4), slug: '', scholar: '', linkedin: '', website: '', interests: [], message: '' };
   const mail = u.instEmail || (PERSONAL_MAIL.test(u.email || '') ? '' : u.email); const off = String(u.pageOff) === 'true';
       return { key: a.role, role: roleLabel_(a), group: ROLES[a.role].plural, photo: u.photo || '', bio: u.bio || '', name: (u.given + ' ' + u.family).trim() + (u.degrees ? ', ' + u.degrees : ''), plainName: (u.given + ' ' + u.family).trim(), designation: u.designation || '', department: u.department || '', affiliation: u.affiliation || '', address: u.instAddress || '', email: String(u.showEmail) === 'true' ? (mail || '') : '', profile: u.profileUrl || '', country: u.country || '', orcid: u.orcid || '', since: String(a.start || '').slice(0, 4), slug: off ? '' : personSlug_(u), scholar: u.scholarUrl || '', linkedin: u.linkedinUrl || '', website: u.website || '', interests: Array.isArray(u.subjects) ? u.subjects : String(u.subjects || '').split(/[;,]/).map(x => x.trim()).filter(Boolean), message: a.message || '' };
 }
@@ -71,6 +72,15 @@ const ROLE_DUTIES = {
     'Recommend reviewers, authors and topics, and promote the journal in your community.',
     'Serve as a member of the ACRI Research Ethics Committee and of JSAM while your appointment lasts.',
     'Declare any conflict of interest and step aside where you have one.'] },
+  fellow: { summary: 'learns editorial work by assisting the editors, under their supervision.', duties: [
+    'Work only on the manuscripts an editor assigns to you, and only in AES.',
+    'Read each assigned manuscript and complete the editor\'s checklist: scope, structure, anonymity, references, figures, ethics statement and language.',
+    'Write a short, neutral summary of the manuscript and notes for the editor, and suggest suitable reviewers where asked.',
+    'Keep everything about manuscripts strictly confidential: do not share, copy, discuss or use them, during or after your fellowship.',
+    'Never contact authors or reviewers about a manuscript; all communication goes through the editors.',
+    'Tell the editor at once, and decline the task, if you know or may know the authors, or have any other conflict of interest.',
+    'Understand that you do not review manuscripts in place of peer reviewers and do not take part in any decision.',
+    'Follow the Code of Conduct and the policy on Editorial Fellows, and take part in the training the journal offers.'] },
   jadmin: { summary: 'runs the hosted journal\'s administration for the publishing institution.', duties: [
     'Keep the journal\'s details, editorial team and issues up to date in AES.',
     'Make sure the journal has a qualified Editor-in-Chief and an editorial board of at least five members.',
@@ -210,6 +220,10 @@ function team_appoint(p, u) {
   if (p.role === 'mgmt') need_(String(p.title || '').trim(), 'Enter the title shown on the website, e.g. Chairperson, Managing Director or Head of Operations.');
   need_(canAppoint_(u, p.journal, p.role), p.journal === NETWORK ? 'Only an admin can appoint the management team, the Strategist or the Controller of Journals.' : 'Only an admin can appoint an Editor-in-Chief. EICs can appoint other roles in their journal.');
   need_(p.start && p.end && p.end > p.start, 'Enter a valid term (start and end dates).');
+  if (p.role === 'fellow') {
+    need_(p.end <= addDays_(p.start, 366), 'An Editorial Fellowship lasts at most one year. It can be renewed.');
+    if (p.minor) need_(p.consent, 'For a student under 18, confirm that you have the written consent of a parent or guardian and of the school (keep the forms on file).');
+  }
   const j = journalRow_(p.journal), email = normEmail_(p.email);
   need_(/@/.test(email), 'Enter an email.');
   return withLock_(() => {
@@ -224,7 +238,7 @@ function team_appoint(p, u) {
     const prof = {}; ['designation', 'department', 'affiliation', 'instAddress', 'instEmail', 'profileUrl', 'country', 'degrees', 'orcid'].forEach(k => { if (p[k]) prof[k] = p[k]; });
     if (prof.instEmail) instEmailOk_(prof.instEmail);
     if (Object.keys(prof).length) update_('Users', 'id', x.id, prof);
-    const a = insert_('Appointments', { id: uid_('A'), userId: x.id, journal: p.journal, role: p.role, title: p.title || '', start: p.start, end: p.end, status: 'pending', token: token_(), agreementVersion: AGREEMENT_VERSION, showOnSite: p.showOnSite !== false, order: p.order || '', reminded: '', renewalOf: p.renewalOf || '', createdBy: u.id, created: now_(), expires: new Date(Date.now() + days * 864e5).toISOString(), transfer: !!p.transfer });
+    const a = insert_('Appointments', { id: uid_('A'), userId: x.id, journal: p.journal, role: p.role, title: p.title || '', start: p.start, end: p.end, status: 'pending', token: token_(), agreementVersion: AGREEMENT_VERSION, level: p.role === 'fellow' ? String(p.level || '') : '', minor: p.role === 'fellow' && !!p.minor, consent: p.role === 'fellow' && p.minor ? 'Parent/guardian and school consent confirmed by ' + u.email + ' on ' + today_() : '', showOnSite: p.showOnSite !== false, order: p.order || '', reminded: '', renewalOf: p.renewalOf || '', createdBy: u.id, created: now_(), expires: new Date(Date.now() + days * 864e5).toISOString(), transfer: !!p.transfer });
     sendAppointment_(a, x, j, setPw);
     return { ok: true, id: a.id };
   });

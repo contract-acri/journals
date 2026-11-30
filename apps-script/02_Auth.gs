@@ -107,7 +107,7 @@ function session_(token) {
 
 /** Editorial roles come ONLY from active, signed, in-term appointments. Admin is a user flag. */
 function effectiveRoles_(u) {
-  const r = { admin: !!(u.roles && u.roles.admin), eic: [], senior: [], editor: [], board: [], jadmin: [], strategist: [], controller: [] };
+  const r = { admin: !!(u.roles && u.roles.admin), eic: [], senior: [], editor: [], board: [], jadmin: [], strategist: [], controller: [], fellow: [] };
   const today = today_();
   all_('Appointments').forEach(a => {
     if (a.userId !== u.id || a.status !== 'active') return;
@@ -132,6 +132,8 @@ function isEic_(u, j) { return isAdmin_(u) || ((u.roles.eic || []).indexOf(j) >=
 function isLead_(u, j) { return isEic_(u, j) || ((u.roles.jadmin || []).indexOf(j) >= 0); }
 function isSenior_(u, j) { return isEic_(u, j) || ((u.roles.senior || []).indexOf(j) >= 0); }
 function isBoard_(u, j) { return isSenior_(u, j) || ((u.roles.editor || []).indexOf(j) >= 0) || ((u.roles.board || []).indexOf(j) >= 0); }
+/** Editorial Fellow of this journal (deliberately NOT part of isBoard_: fellows get no general editorial access). */
+function isFellow_(u, j) { return ((u.roles.fellow || []).indexOf(j) >= 0); }
 function need_(cond, msg) { if (!cond) throw new Error(msg || 'You do not have permission to do this.'); }
 
 function auth_me(p, u) {

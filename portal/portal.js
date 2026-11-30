@@ -80,7 +80,7 @@
   const isOffice = () => isAdmin() || isController();
   const isGrowth = () => isOffice() || isStrategist();
   const FREQ = ['Monthly', 'Bi-monthly', 'Quarterly', 'Triannual', 'Biannual', 'Annual', 'Continuous publication'];
-  const ROLE_LABEL = { eic: 'Editor-in-Chief', senior: 'Senior Editor', editor: 'Editor', board: 'Editorial Board Member' };
+  const ROLE_LABEL = { eic: 'Editor-in-Chief', senior: 'Senior Editor', editor: 'Editor', board: 'Editorial Board Member', fellow: 'Editorial Fellow (student)' };
   const NET_ROLE_LABEL = { mgmt: 'Management team', strategist: 'Strategist', controller: 'Controller of Journals' };
   const NET = '_network';
 
@@ -124,6 +124,7 @@
       if (p0 === '') return await vDash(q);
       if (p0 === 'submit') return await vSubmit(q);
       if (p0 === 'ms') return await vMs(parts[1], q);
+      if (p0 === 'fellow') return parts[1] ? await vFellowTask(parts[1]) : await vFellowList();
       if (p0 === 'admin') return await vAdmin(parts[1] || 'overview', q);
       if (p0 === 'profile') return await vProfile();
       if (p0 === 'tools') return await vTools(q);
@@ -196,6 +197,7 @@
     app.innerHTML = '<div class="loading">Loading your dashboard…</div>';
     const d = await api('dash'); S.journals = d.journals; setSession(S.token, d.user);
     const banners = (d.ethicsOpen ? `<div class="msg info" style="display:flex;justify-content:space-between;align-items:center;gap:12px"><span>The Ethics Committee has <b>${d.ethicsOpen} open case${d.ethicsOpen > 1 ? 's' : ''}</b>.</span><a class="btn btn-primary" href="#/ethics">Open the Ethics Committee</a></div>` : '') + (d.jsamNotices ? `<div class="msg err" style="display:flex;justify-content:space-between;align-items:center;gap:12px"><span>JSAM has sent <b>${d.jsamNotices} notice${d.jsamNotices > 1 ? 's' : ''}</b> about your journal.</span><a class="btn btn-primary" href="#/jsam-notice">Read and reply</a></div>` : '');
+    const fellowBanner = d.fellowTasks !== undefined ? `<div class="msg info" style="display:flex;justify-content:space-between;align-items:center;gap:12px"><span>Editorial Fellow: ${d.fellowTasks ? `<b>${d.fellowTasks} task${d.fellowTasks > 1 ? 's' : ''}</b> waiting for you.` : 'no tasks waiting right now.'}</span><a class="btn btn-ghost" href="#/fellow">My fellowship tasks</a></div>` : '';
     const tabs = [['author', 'My submissions', d.author]];
     if (d.reviews?.length) tabs.push(['reviews', 'My reviews', d.reviews]);
     if (d.editor) tabs.push(['editor', 'Handling', d.editor]);
@@ -210,7 +212,7 @@
       return `<table class="list"><thead><tr><th>Manuscript</th><th>Journal</th><th>Status</th><th>Updated</th></tr></thead><tbody>${rows.map(s => `<tr class="click" data-go="${s.status === 'draft' ? 'submit?id=' + esc(s.id) : 'ms/' + esc(s.id)}"><td><div class="t">${esc(s.title)}</div><div class="meta">${s.status === 'draft' ? 'Draft' : esc(s.id)} · ${esc(s.type || '')}${s.version > 1 ? ' · v' + s.version : ''}${k !== 'author' && s.author ? ' · ' + esc(s.author) : ''}</div></td><td>${esc(jn(s.journal))}</td><td>${st(s.status, s.statusLabel)}</td><td class="meta">${fmt(s.updated)}</td></tr>`).join('')}</tbody></table>`;
     };
     app.innerHTML = `<div class="page-h" style="display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap"><div><span class="kicker">Dashboard</span><h1 style="font:600 30px var(--serif);margin:6px 0 0">Welcome, ${esc(d.user.given || d.user.name)}</h1></div><a class="btn btn-primary" href="#/submit">+ New submission</a></div>
-      ${banners}${d.newMessages ? `<div class="msg info" style="display:flex;justify-content:space-between;align-items:center;gap:12px"><span>You have <b>${d.newMessages} new message${d.newMessages > 1 ? 's' : ''}</b> from the website contact form.</span><a class="btn btn-primary" href="#/admin/messages">Open messages</a></div>` : ''}
+      ${banners}${fellowBanner}${d.newMessages ? `<div class="msg info" style="display:flex;justify-content:space-between;align-items:center;gap:12px"><span>You have <b>${d.newMessages} new message${d.newMessages > 1 ? 's' : ''}</b> from the website contact form.</span><a class="btn btn-primary" href="#/admin/messages">Open messages</a></div>` : ''}
       ${(d.pendingAgreements || []).map(a => `<div class="msg info" style="display:flex;justify-content:space-between;align-items:center;gap:12px"><span>You have been appointed <b>${esc(a.role)}</b> of ${esc((d.journals.find(j => j.slug === a.journal) || {}).code || a.journal)}. Please sign the Editorial Agreement to activate your access.</span><a class="btn btn-primary" href="#/agreement?token=${esc(a.token)}">Review & sign</a></div>`).join('')}
       <div class="panel"><div class="tabs">${tabs.map(([k, l, r]) => `<button data-tab="${k}" class="${k === cur ? 'on' : ''}">${l}<span class="n">${r.length}</span></button>`).join('')}</div>${table(cur, (tabs.find(t => t[0] === cur) || tabs[0])[2])}</div>`;
     $$('[data-tab]').forEach(b => b.onclick = () => go('?tab=' + b.dataset.tab));
@@ -436,7 +438,7 @@
           <div data-p="rev" hidden>${revHtml || '<div class="empty">Reviewer comments appear here after the editor\'s decision.</div>'}</div>
           ${staff ? `<div data-p="decl" hidden><dl class="kv">${[['Contributions', d.contributions], ['Conflicts', d.conflicts], ['Funding', d.funding], ['Ethics', d.ethicsStatement], ['Data sharing', d.dataSharing], ['AI use', d.aiUse], ['Suggested reviewers', d.suggested], ['Preprint', d.preprint]].map(([k, v]) => `<dt>${k}</dt><dd style="white-space:pre-wrap">${esc(v || '—')}</dd>`).join('')}</dl></div>` : ''}
         </div>
-      </div><aside class="side">${A.join('')}<div class="panel"><h3>History</h3><ul class="tl">${hist || '<li>No activity yet.</li>'}</ul></div></aside></div>`;
+      </div><aside class="side">${A.join('')}<div id="fellowp"></div><div class="panel"><h3>History</h3><ul class="tl">${hist || '<li>No activity yet.</li>'}</ul></div></aside></div>`;
 
     // bindings
     $$('[data-t]').forEach(b => b.onclick = () => { $$('[data-t]').forEach(x => x.classList.toggle('on', x === b)); $$('[data-p]').forEach(p => p.hidden = p.dataset.p !== b.dataset.t); });
@@ -454,6 +456,7 @@
     act('#ecrefb', () => api('ec.refer', { id, reason: $('#ecref').value }).then(r => toast(r.message)));
     act('#withdraw', () => { const r = prompt('Reason for withdrawing (sent to the editorial office):'); if (r === null) throw new Error('Cancelled'); return api('sub.withdraw', { id, reason: r }); });
     act('#finalsub', () => api('sub.final', { id }));
+    if (staff) fellowPanel(id);
     act('#papprove', () => api('sub.proof', { id, approve: true }));
     act('#pcorr', () => api('sub.proof', { id, approve: false, note: $('#pnote').value }).then(() => toast('Corrections sent')));
     act('#reserve', () => api('prod.reserve', { id }));
@@ -766,6 +769,9 @@
       <p class="meta" style="margin-top:-4px">ISSN India and indexing services need these details on the board page for every member: designation, institution, full address, institutional email and profile link.</p>
       <div class="row3"><div class="f"><label>Institution</label><input name="affiliation"></div><div class="f"><label>Term starts</label><input name="start" type="date" value="${today}"></div><div class="f"><label>Term ends</label><input name="end" type="date" value="${plus2}"></div></div>
       <div class="row3"><div class="f"><label>Link valid for</label><select name="days">${[[1, '24 hours'], [3, '3 days'], [7, '7 days'], [14, '14 days'], [30, '30 days']].map(([d, l]) => `<option value="${d}" ${d === 7 ? 'selected' : ''}>${l}</option>`).join('')}</select></div></div>
+      ${isNet ? '' : `<div id="fwx" class="panel" style="border:1px solid var(--line);margin:6px 0 12px" hidden><b>Editorial Fellow (student)</b><p class="meta" style="margin:4px 0 8px">Fellows assist the editors on manuscripts given to them: anonymised copies only, no decisions, no contact with authors. A fellowship lasts up to one year and can be renewed.</p>
+        <div class="row2"><div class="f"><label>Level</label><input name="level" placeholder="e.g. Class 11 student · BBA student · MA student"></div><div class="f"><label>&nbsp;</label><label class="chk"><input type="checkbox" name="minor"> The student is under 18</label></div></div>
+        <label class="chk" id="fwc" hidden><input type="checkbox" name="consent"> <span>I have the written consent of a parent or guardian <b>and</b> of the school, and will keep the forms on file. (On the website, under-18 fellows are shown with name, level and school only.)</span></label></div>`}
       <label class="chk"><input type="checkbox" name="show" checked> Show on the ${isNet ? 'management' : "journal's editorial board"} page once signed</label><p class="meta"><b>Only the email and role are required.</b> The person fills in their own name, photo, designation, institution, address, profile link and reviewing preferences from their personal link. Anything you enter here is pre-filled for them to check.</p>
       <button class="btn btn-primary">Send appointment & agreement</button></form>`}
       <div ${isNet ? 'hidden' : ''}><h3 style="margin-top:32px">Bring across your existing editorial board</h3>
@@ -781,7 +787,8 @@ board,,Asha,Mehta,asha.mehta@university.edu,PhD,Professor,Department of Manageme
     $('[name=j]').onchange = (e) => go('admin/team?j=' + e.target.value);
     $$('[data-copy]').forEach(b => b.onclick = async () => { try { await navigator.clipboard.writeText(b.dataset.copy); toast('Link copied. Share it only with this person.'); } catch { prompt('Copy this personal link:', b.dataset.copy); } });
     if (isNet) { const rs = $('#apf').elements.role; rs.onchange = () => { $('#tlreq').hidden = rs.value !== 'mgmt'; $('#apf').elements.title.placeholder = rs.value === 'mgmt' ? 'e.g. President, Chairperson, Head of Operations' : rs.value === 'controller' ? 'Controller of Journals, ACRI (optional)' : 'Strategist, ACRI Journals (optional)'; }; }
-    $('#apf').onsubmit = (e) => { e.preventDefault(); const f = e.target, v = (k) => f[k] ? f[k].value : ''; run(e.submitter, async () => { await api('team.appoint', { journal: cur, role: v('role'), title: v('title'), email: v('email'), given: v('given'), family: v('family'), degrees: v('degrees'), affiliation: v('affiliation'), designation: v('designation'), department: v('department'), country: v('country'), instEmail: v('instEmail'), profileUrl: v('profileUrl'), instAddress: v('instAddress'), start: v('start'), end: v('end'), showOnSite: f.show.checked, days: v('days') }); toast(isNet ? 'Invitation sent' : 'Appointment sent for signature'); vAdmin('team', { j: cur }); }); };
+    if (!isNet) { const F = $('#apf').elements, sync = () => { const fw = F.role.value === 'fellow'; $('#fwx').hidden = !fw; $('#fwc').hidden = !(fw && F.minor.checked); if (fw && F.start.value) { const d = new Date(F.start.value); d.setFullYear(d.getFullYear() + 1); d.setDate(d.getDate() - 1); F.end.value = d.toISOString().slice(0, 10); } }; F.role.addEventListener('change', sync); F.minor.addEventListener('change', sync); }
+    $('#apf').onsubmit = (e) => { e.preventDefault(); const f = e.target, v = (k) => f[k] ? f[k].value : ''; run(e.submitter, async () => { await api('team.appoint', { journal: cur, role: v('role'), title: v('title'), email: v('email'), given: v('given'), family: v('family'), degrees: v('degrees'), affiliation: v('affiliation'), designation: v('designation'), department: v('department'), country: v('country'), instEmail: v('instEmail'), profileUrl: v('profileUrl'), instAddress: v('instAddress'), start: v('start'), end: v('end'), showOnSite: f.show.checked, days: v('days'), level: v('level'), minor: !!(f.minor && f.minor.checked), consent: !!(f.consent && f.consent.checked) }); toast(isNet ? 'Invitation sent' : 'Appointment sent for signature'); vAdmin('team', { j: cur }); }); };
     $$('[data-op]').forEach(b => b.onclick = () => run(b, async () => {
       const id = b.closest('[data-a]').dataset.a, a = rows.find(x => x.id === id), op = b.dataset.op;
       if (op === 'resend') { const d = prompt('Send a new link valid for how many days? (1, 3, 7, 14 or 30)', '7'); if (!d) return; await api('team.resend', { id, days: Number(d) }); }
@@ -1426,6 +1433,55 @@ board,,Asha,Mehta,asha.mehta@university.edu,PhD,Professor,Department of Manageme
   }
   async function tJsamAdmin(box) {
     box.innerHTML = `<div class="msg info"><b>JSAM</b>, the Journal Standards, Admissions and Monitoring Committee, admits new journals and can issue a notice of concern, place a journal under review, pause its submissions, suspend, reinstate or delist it. Published articles are never removed. JSAM has its own portal and its own sign-in: only the JSAM Administrator takes actions, and members' names are private.</div><a class="btn btn-primary" href="/jsam/" target="_blank">Open JSAM ↗</a> <span class="meta" style="margin-left:8px">You will be asked to sign in to JSAM.</span>`;
+  }
+
+  // ================================================================ Editorial Fellows
+  const FV = { yes: 'Yes', no: 'No', unsure: 'Not sure' };
+  /** Editors: the fellows panel on the manuscript page (assign, read their notes). Silent for everyone else. */
+  async function fellowPanel(id) {
+    const box = $('#fellowp'); if (!box) return;
+    let r; try { r = await api('fellow.forSub', { id }); } catch (e) { return; }
+    const pill = (t) => t.status === 'submitted' ? st('accepted', 'notes sent') : t.status === 'declined' ? st('rejected', 'stepped aside') : st('draft', 'working');
+    const notes = (t) => t.status !== 'submitted' ? (t.status === 'declined' ? `<div class="meta">${esc(t.reason)}</div>` : '') : `<details style="margin-top:6px"><summary class="meta">Read the notes</summary>
+      <ul style="padding-left:18px;margin:8px 0">${r.checks.map(([k, l]) => `<li><b>${esc(FV[t.checklist[k]] || '—')}</b> · ${esc(l)}</li>`).join('')}</ul>
+      <div class="meta">Summary</div><p style="white-space:pre-wrap;margin:2px 0 8px">${esc(t.summary)}</p>${t.notes ? `<div class="meta">Notes</div><p style="white-space:pre-wrap;margin:2px 0 8px">${esc(t.notes)}</p>` : ''}
+      ${t.reviewers.length ? `<div class="meta">Suggested reviewers</div><ul style="padding-left:18px;margin:4px 0">${t.reviewers.map(v => `<li>${esc(v.name)}${v.email ? ` <a href="#" data-fr="${esc(v.email)}">${esc(v.email)}</a>` : ''}${v.expertise ? ` <span class="meta">· ${esc(v.expertise)}</span>` : ''}</li>`).join('')}</ul>` : ''}</details>`;
+    box.innerHTML = `<div class="panel"><h3>Editorial Fellows</h3><p class="meta" style="margin-top:-6px">Students who assist the editors. They see only an anonymised copy and never take part in the decision.</p>
+      ${r.tasks.map(t => `<div style="border-top:1px solid var(--line);padding:8px 0"><div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(t.fellow)}</b>${pill(t)}</div>${notes(t)}${t.status === 'assigned' ? `<button class="mini" data-fx="${t.id}">Withdraw</button>` : ''}</div>`).join('')}
+      ${r.eligible.length ? `<div style="border-top:1px solid var(--line);padding-top:8px"><select id="fsel" class="inp">${r.eligible.map(x => `<option value="${x.id}">${esc(x.name)}${x.affiliation ? ' · ' + esc(x.affiliation) : ''}</option>`).join('')}</select><textarea id="ftask" class="inp" rows="2" style="margin-top:6px" placeholder="What should they do? (default: complete the checklist, write a summary, suggest up to three reviewers)"></textarea><button class="btn btn-ghost" id="fass" style="margin-top:6px">Ask to assist</button></div>` : (r.tasks.length ? '' : '<p class="meta">This journal has no Editorial Fellows yet (Admin → Editorial team → role "Editorial Fellow").</p>')}</div>`;
+    $('#fass')?.addEventListener('click', (e) => run(e.target, async () => { const x = await api('fellow.assign', { id, fellowId: $('#fsel').value, task: $('#ftask').value }); toast(x.message); fellowPanel(id); }));
+    $$('[data-fx]', box).forEach(b => b.onclick = () => run(b, async () => { if (!confirm('Withdraw this task? The fellow loses access to the manuscript.')) return; await api('fellow.cancel', { taskId: b.dataset.fx }); fellowPanel(id); }));
+    $$('[data-fr]', box).forEach(a => a.onclick = (e) => { e.preventDefault(); const f = $('#rvemail'); if (f) { f.value = a.dataset.fr; f.focus(); toast('Email copied into the invite form.'); } });
+  }
+  async function vFellowList() {
+    const r = await api('fellow.list');
+    const L = { assigned: ['draft', 'To do'], submitted: ['accepted', 'Sent to the editor'], declined: ['rejected', 'Stepped aside'] };
+    app.innerHTML = `<div class="page-h"><span class="kicker">Editorial Fellow</span><h1 style="font:600 30px var(--serif);margin:6px 0 0">My fellowship tasks</h1></div>
+      <div class="msg info">As an Editorial Fellow you assist the editors on the manuscripts they give you. You see an anonymised copy only. Everything about a manuscript is <b>confidential</b>: never share, copy or discuss it, and never contact the authors. If you know or might know who wrote it, step aside from the task.</div>
+      <div class="panel">${r.items.length ? `<table class="list"><thead><tr><th>Manuscript</th><th>Journal</th><th>Status</th><th>Given</th></tr></thead><tbody>${r.items.map(t => `<tr class="click" data-go="fellow/${t.id}"><td><div class="t">${esc(t.title)}</div><div class="meta">${esc(t.subId)}</div></td><td>${esc(String(t.journal).toUpperCase())}</td><td>${st(...(L[t.status] || ['draft', t.status]))}</td><td class="meta">${fmt(t.created)}</td></tr>`).join('')}</tbody></table>` : '<div class="empty">No tasks yet. Your editor will send you manuscripts to work on.</div>'}</div>`;
+    $$('[data-go]').forEach(t => t.onclick = () => go(t.dataset.go));
+  }
+  async function vFellowTask(taskId) {
+    const r = await api('fellow.get', { taskId }), t = r.task, m = r.ms, open = t.status === 'assigned';
+    const ab = m.abstract || '', absHtml = typeof ab === 'string' ? `<p style="white-space:pre-wrap">${esc(ab)}</p>` : (ab.sections || []).map(x => `<p>${x.heading ? `<b>${esc(x.heading)}</b> ` : ''}${esc(x.text)}</p>`).join('');
+    const rv = (t.reviewers || []).concat([{}, {}, {}]).slice(0, 3);
+    app.innerHTML = `<p><a href="#/fellow">← My fellowship tasks</a></p><div class="page-h"><span class="kicker">${esc(m.code)} · Editorial Fellow task · ${esc(m.stage)}</span><h1 style="font:600 28px/1.25 var(--serif);margin:6px 0 0">${esc(m.title)}</h1><p class="meta">${esc(m.id)} · ${esc(m.type || '')} · version ${esc(m.version)}</p></div>
+      <div class="grid2" style="gap:20px;align-items:start;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)"><div>
+        <div class="panel"><h3 style="margin-top:0">From ${esc(t.assignedBy)}</h3><p style="white-space:pre-wrap">${esc(t.task)}</p></div>
+        <div class="panel"><h3 style="margin-top:0">Abstract</h3>${absHtml}${(m.keywords || []).length ? `<p class="meta">Keywords: ${m.keywords.map(esc).join(', ')}</p>` : ''}</div>
+        <div class="panel"><h3 style="margin-top:0">Files (anonymised)</h3>${m.files.length ? m.files.map(f => `<div class="file" style="display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid var(--line)"><span>${esc(f.kindLabel)} · ${esc(f.name)}</span><span><button class="mini" data-ff="${f.id}" data-pdf="1">PDF</button> <button class="mini" data-ff="${f.id}">Original</button></span></div>`).join('') : '<p class="meta">No files.</p>'}</div>
+      </div><div>
+        <form id="ftf" class="panel"><h3 style="margin-top:0">Your notes for the editor</h3>${open ? '' : `<div class="msg ${t.status === 'submitted' ? 'ok' : 'info'}">${t.status === 'submitted' ? 'Sent to the editor on ' + fmt(t.submittedAt) + '. Thank you!' : 'You stepped aside from this task.'}</div>`}
+          ${r.checks.map(([k, l]) => `<div style="padding:8px 0;border-top:1px solid var(--line)"><div style="font-size:14px;margin-bottom:4px">${esc(l)}</div>${Object.entries(FV).map(([v, lb]) => `<label class="chk" style="display:inline-flex;margin-right:14px"><input type="radio" name="c_${k}" value="${v}" ${t.checklist[k] === v ? 'checked' : ''} ${open ? '' : 'disabled'}> ${lb}</label>`).join('')}</div>`).join('')}
+          <div class="f"><label>Summary <small>(what the paper studies, how, and what it finds, in your own words)</small></label><textarea name="summary" rows="5" class="inp" ${open ? '' : 'disabled'}>${esc(t.summary)}</textarea></div>
+          <div class="f"><label>Notes for the editor <small>(anything they should look at)</small></label><textarea name="notes" rows="4" class="inp" ${open ? '' : 'disabled'}>${esc(t.notes)}</textarea></div>
+          <div class="f"><label>Suggested reviewers <small>(experts with no link to the topic's authors)</small></label>${rv.map((x, i) => `<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px"><input class="inp" data-rn="${i}" placeholder="Name" value="${esc(x.name || '')}" ${open ? '' : 'disabled'}><input class="inp" data-re="${i}" type="email" placeholder="Email" value="${esc(x.email || '')}" ${open ? '' : 'disabled'}><input class="inp" data-rx="${i}" placeholder="Expertise" style="grid-column:1/-1" value="${esc(x.expertise || '')}" ${open ? '' : 'disabled'}></div>`).join('')}</div>
+          ${open ? `<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-ghost" data-sv="0">Save</button><button class="btn btn-primary" data-sv="1">Send to the editor</button><span style="flex:1"></span><button type="button" class="btn btn-ghost" id="fdec">Step aside (conflict)</button></div>` : ''}
+        </form></div></div>`;
+    $$('[data-ff]').forEach(b => b.onclick = () => run(b, async () => { const f = await api('fellow.file', { taskId, fileId: b.dataset.ff, pdf: !!b.dataset.pdf }); download(f.name, f.mime, f.data); }));
+    const collect = () => { const F = $('#ftf').elements, checklist = {}; r.checks.forEach(([k]) => { const c = $(`[name=c_${k}]:checked`); if (c) checklist[k] = c.value; }); return { taskId, checklist, summary: F.summary.value, notes: F.notes.value, reviewers: [0, 1, 2].map(i => ({ name: $(`[data-rn="${i}"]`).value, email: $(`[data-re="${i}"]`).value, expertise: $(`[data-rx="${i}"]`).value })) }; };
+    $$('[data-sv]').forEach(b => b.onclick = (e) => { e.preventDefault(); run(b, async () => { const sub = b.dataset.sv === '1'; if (sub && !confirm('Send your notes to the editor? You cannot change them afterwards.')) return; const x = await api('fellow.save', Object.assign(collect(), { submit: sub })); toast(x.message); if (sub) vFellowTask(taskId); }); });
+    $('#fdec')?.addEventListener('click', (e) => run(e.target, async () => { const reason = prompt('Why are you stepping aside? (for example: I may know the authors). The editor will be told.'); if (!reason) return; const x = await api('fellow.decline', { taskId, reason }); toast(x.message); go('fellow'); }));
   }
 
   // ================================================================ AES 2.2: certificates, conferences, search insights

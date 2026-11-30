@@ -162,6 +162,7 @@ ${T([
   ['Editor / Senior Editor', 'Appointment (signed)', 'Handle assigned manuscripts, invite reviewers, recommend, refer to the Ethics Committee.'],
   ['Editor-in-Chief', 'Appointment (admin only)', 'Decide on manuscripts, appoint the team of the journal (except EICs), journal admin screens.'],
   ['Journal Admin', 'Appointment (hosted journals)', 'Journal settings, issues, team, JSAM notices of their journal. No decisions.'],
+  ['Editorial Fellow (student)', 'Appointment (signed), up to one year; under 18 only with parent and school consent', 'Only the manuscripts an editor assigns, as an anonymised copy (manuscript and figures): checklist, summary, notes, reviewer suggestions (fellow.*). Not a board member: no editorial screens, no decisions, no committees.'],
   ['Board member', 'Appointment (signed)', 'Review, recommend; automatically a member of the Ethics Committee and JSAM.'],
   ['Controller of Journals', 'Management appointment (admin)', 'The office: technical check, production, publication, issues, teams (not EICs), indexing, email, letters, Ethics Committee admin. No Settings, People, decisions or JSAM actions. Default signatory.'],
   ['Strategist', 'Management appointment (admin)', 'Growth: statistics, indexing, partners, campaigns, hosting pipeline. No manuscripts.'],
