@@ -55,5 +55,10 @@
   "order": 99,
   "serialStart": {},
   "editorialEmail": "controller@journals.acriindia.org",
-  "board": []
+  "board": [],
+  "join": {
+    "board": "public",
+    "reviewer": "closed",
+    "fellow": "closed"
+  }
 }
