@@ -1,5 +1,5 @@
 {
-  "updated": "2026-11-30T07:10:44.797Z",
+  "updated": "2026-12-05T03:57:57.489Z",
   "members": [
     {
       "role": "Chair",
@@ -57,14 +57,14 @@
     },
     {
       "role": "Member",
-      "name": "Dr Malay Patel, PhD",
-      "plainName": "Dr Malay Patel",
+      "name": "Jaimine Vaishnav, PhD",
+      "plainName": "Jaimine Vaishnav",
       "designation": "Associate Professor",
-      "department": "Management",
-      "affiliation": "Unitedworld Institute of Management, Karnavati University",
+      "department": "School of Management and Entrepreneurship",
+      "affiliation": "ATLAS SkillTech University",
       "country": "India",
-      "photo": "/assets/people/u98892e8c928946b7.jpg?v=mwvdu9ui",
-      "orcid": "0000-0001-8237-242X",
+      "photo": "/assets/people/u1ee8f06202d6445c.jpg?v=mwu2uvsh",
+      "orcid": "0009-0003-9582-3420",
       "boards": [
         {
           "journal": "ijbmrs",
@@ -75,14 +75,14 @@
     },
     {
       "role": "Member",
-      "name": "Jaimine Vaishnav, PhD",
-      "plainName": "Jaimine Vaishnav",
+      "name": "Malay Patel, PhD",
+      "plainName": "Malay Patel",
       "designation": "Associate Professor",
-      "department": "School of Management and Entrepreneurship",
-      "affiliation": "ATLAS SkillTech University",
+      "department": "Management",
+      "affiliation": "Unitedworld Institute of Management, Karnavati University",
       "country": "India",
-      "photo": "/assets/people/u1ee8f06202d6445c.jpg?v=mwu2uvsh",
-      "orcid": "0009-0003-9582-3420",
+      "photo": "/assets/people/u98892e8c928946b7.jpg?v=mwvdu9ui",
+      "orcid": "0000-0001-8237-242X",
       "boards": [
         {
           "journal": "ijbmrs",
