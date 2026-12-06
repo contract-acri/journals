@@ -438,7 +438,7 @@
           <div data-p="rev" hidden>${revHtml || '<div class="empty">Reviewer comments appear here after the editor\'s decision.</div>'}</div>
           ${staff ? `<div data-p="decl" hidden><dl class="kv">${[['Contributions', d.contributions], ['Conflicts', d.conflicts], ['Funding', d.funding], ['Ethics', d.ethicsStatement], ['Data sharing', d.dataSharing], ['AI use', d.aiUse], ['Suggested reviewers', d.suggested], ['Preprint', d.preprint]].map(([k, v]) => `<dt>${k}</dt><dd style="white-space:pre-wrap">${esc(v || '—')}</dd>`).join('')}</dl></div>` : ''}
         </div>
-      </div><aside class="side">${A.join('')}<div id="fellowp"></div><div class="panel"><h3>History</h3><ul class="tl">${hist || '<li>No activity yet.</li>'}</ul></div></aside></div>`;
+      </div><aside class="side">${A.join('')}<div id="sefp"></div><div id="fellowp"></div><div class="panel"><h3>History</h3><ul class="tl">${hist || '<li>No activity yet.</li>'}</ul></div></aside></div>`;
 
     // bindings
     $$('[data-t]').forEach(b => b.onclick = () => { $$('[data-t]').forEach(x => x.classList.toggle('on', x === b)); $$('[data-p]').forEach(p => p.hidden = p.dataset.p !== b.dataset.t); });
@@ -456,7 +456,7 @@
     act('#ecrefb', () => api('ec.refer', { id, reason: $('#ecref').value }).then(r => toast(r.message)));
     act('#withdraw', () => { const r = prompt('Reason for withdrawing (sent to the editorial office):'); if (r === null) throw new Error('Cancelled'); return api('sub.withdraw', { id, reason: r }); });
     act('#finalsub', () => api('sub.final', { id }));
-    if (staff) fellowPanel(id);
+    if (staff) { fellowPanel(id); sefPanel(s); }
     act('#papprove', () => api('sub.proof', { id, approve: true }));
     act('#pcorr', () => api('sub.proof', { id, approve: false, note: $('#pnote').value }).then(() => toast('Corrections sent')));
     act('#reserve', () => api('prod.reserve', { id }));
@@ -575,8 +575,8 @@
     const adm = isAdmin(), ctl = !adm && isController(), strat = !adm && !ctl && isStrategist();
     if (!adm && !ctl && !strat && !eicOf().length) return go('');
     // Admin: everything. Controller of Journals: the office (no People, Settings or JSAM). Strategist: growth only.
-    const T = adm ? [['overview', 'Overview'], ['growth', 'Growth'], ['search', 'Search insights'], ['manuscripts', 'Manuscripts'], ['import', 'Import submission'], ['hosting', 'Hosted journals'], ['team', 'Editorial team'], ['applications', 'Applications'], ['journals', 'Journals'], ['issues', 'Issues'], ['backissues', 'Back issues'], ['indexing', 'ISSN & indexing'], ['email', 'Email & campaigns'], ['messages', 'Messages'], ['letters', 'Letters & email'], ['certificates', 'Certificates'], ['conferences', 'Conferences'], ['partners', 'Partners'], ['ethics', 'Ethics Committee'], ['jsam', 'JSAM'], ['users', 'People'], ['settings', 'Settings']]
-      : ctl ? [['overview', 'Overview'], ['growth', 'Growth'], ['search', 'Search insights'], ['manuscripts', 'Manuscripts'], ['import', 'Import submission'], ['hosting', 'Hosted journals'], ['team', 'Editorial team'], ['applications', 'Applications'], ['journals', 'Journals'], ['issues', 'Issues'], ['backissues', 'Back issues'], ['indexing', 'ISSN & indexing'], ['email', 'Email & campaigns'], ['messages', 'Messages'], ['letters', 'Letters & email'], ['certificates', 'Certificates'], ['conferences', 'Conferences'], ['partners', 'Partners'], ['ethics', 'Ethics Committee']]
+    const T = adm ? [['overview', 'Overview'], ['growth', 'Growth'], ['search', 'Search insights'], ['manuscripts', 'Manuscripts'], ['import', 'Import submission'], ['hosting', 'Hosted journals'], ['team', 'Editorial team'], ['applications', 'Applications'], ['journals', 'Journals'], ['issues', 'Issues'], ['backissues', 'Back issues'], ['indexing', 'ISSN & indexing'], ['email', 'Email & campaigns'], ['messages', 'Messages'], ['letters', 'Letters & email'], ['sef', 'Send securely'], ['certificates', 'Certificates'], ['conferences', 'Conferences'], ['partners', 'Partners'], ['ethics', 'Ethics Committee'], ['jsam', 'JSAM'], ['users', 'People'], ['settings', 'Settings']]
+      : ctl ? [['overview', 'Overview'], ['growth', 'Growth'], ['search', 'Search insights'], ['manuscripts', 'Manuscripts'], ['import', 'Import submission'], ['hosting', 'Hosted journals'], ['team', 'Editorial team'], ['applications', 'Applications'], ['journals', 'Journals'], ['issues', 'Issues'], ['backissues', 'Back issues'], ['indexing', 'ISSN & indexing'], ['email', 'Email & campaigns'], ['messages', 'Messages'], ['letters', 'Letters & email'], ['sef', 'Send securely'], ['certificates', 'Certificates'], ['conferences', 'Conferences'], ['partners', 'Partners'], ['ethics', 'Ethics Committee']]
       : strat ? [['growth', 'Growth'], ['search', 'Search insights'], ['indexing', 'ISSN & indexing'], ['hosting', 'Hosting pipeline'], ['email', 'Email & campaigns'], ['partners', 'Partners']]
       : [...(jadminOf().length ? [['journals', 'Journal settings'], ['issues', 'Issues']] : []), ['messages', 'Messages'], ['team', 'Editorial team'], ['applications', 'Applications'], ['indexing', 'ISSN & indexing'], ['email', 'Email & campaigns'], ['jsamn', 'JSAM notices']];
     if (tab === 'jsamn') return go('jsam-notice');
@@ -587,7 +587,7 @@
     const AJ = (adm || ctl || strat) ? await api('adm.journals') : null; S.admitted = AJ ? AJ.admitted || [] : [];
     const J = AJ ? AJ.items : jadminOf().length ? (await api('adm.journals')).items.concat((await api('public.journals')).journals.filter(j => eicOf().includes(j.slug) && !jadminOf().includes(j.slug))) : (await api('public.journals')).journals.filter(j => eicOf().includes(j.slug));
     const jsel = (name, val, withNet) => `<select name="${name}" class="inp" style="width:auto">${withNet ? `<option value="network" ${val === 'network' ? 'selected' : ''}>All journals (network)</option>` : ''}${J.map(j => `<option value="${j.slug}" ${val === j.slug ? 'selected' : ''}>${esc(j.code)}</option>`).join('')}</select>`;
-    const T2 = { overview: tOverview, manuscripts: tManuscripts, users: tUsers, team: tTeam, journals: tJournals, issues: tIssues, backissues: tBack, email: tEmail, partners: tPartners, indexing: tIndexing, messages: tMessages, settings: tSettings, letters: tLetters, import: tImport, hosting: tHosting, growth: tGrowth, ethics: tEthicsAdmin, jsam: tJsamAdmin, certificates: tCerts, conferences: tConfs, search: tSearch, applications: tApps };
+    const T2 = { overview: tOverview, manuscripts: tManuscripts, users: tUsers, team: tTeam, journals: tJournals, issues: tIssues, backissues: tBack, email: tEmail, partners: tPartners, indexing: tIndexing, messages: tMessages, settings: tSettings, letters: tLetters, import: tImport, hosting: tHosting, growth: tGrowth, ethics: tEthicsAdmin, jsam: tJsamAdmin, certificates: tCerts, conferences: tConfs, search: tSearch, applications: tApps, sef: tSef };
     await T2[tab](box, q, J, jsel);
   }
 
@@ -1433,6 +1433,107 @@ board,,Asha,Mehta,asha.mehta@university.edu,PhD,Professor,Department of Manageme
   }
   async function tJsamAdmin(box) {
     box.innerHTML = `<div class="msg info"><b>JSAM</b>, the Journal Standards, Admissions and Monitoring Committee, admits new journals and can issue a notice of concern, place a journal under review, pause its submissions, suspend, reinstate or delist it. Published articles are never removed. JSAM has its own portal and its own sign-in: only the JSAM Administrator takes actions, and members' names are private.</div><a class="btn btn-primary" href="/jsam/" target="_blank">Open JSAM ↗</a> <span class="meta" style="margin-left:8px">You will be asked to sign in to JSAM.</span>`;
+  }
+
+  // ================================================================ Send securely through SEF (Secure Exchange of Files)
+  // The browser encrypts the message text and every file with AES-256-GCM in SEF's format (the same as SEF's js/crypto.js);
+  // AES relays only ciphertext to SEF, and SEF emails each recipient a personal secure link.
+  const SEFC = (() => {
+    const CHUNK = 4194304, te = new TextEncoder(), sub = crypto.subtle;
+    const b64u = (b) => { b = b instanceof Uint8Array ? b : new Uint8Array(b); let s = ''; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000)); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+    const rand = (n) => crypto.getRandomValues(new Uint8Array(n));
+    const civ = (base, i) => { const iv = new Uint8Array(12); iv.set(base, 0); new DataView(iv.buffer).setUint32(8, i, false); return iv; };
+    return {
+      CHUNK, b64u, rand,
+      key: (raw) => sub.importKey('raw', raw, { name: 'AES-GCM' }, false, ['encrypt']),
+      async text(k, t) { const iv = rand(12), ct = new Uint8Array(await sub.encrypt({ name: 'AES-GCM', iv, additionalData: te.encode('sef:text') }, k, te.encode(t))); const o = new Uint8Array(12 + ct.length); o.set(iv); o.set(ct, 12); return b64u(o); },
+      async chunk(k, base, i, last, data) { return new Uint8Array(await sub.encrypt({ name: 'AES-GCM', iv: civ(base, i), additionalData: te.encode('sef:' + i + ':' + (last ? 1 : 0)) }, k, data)); },
+    };
+  })();
+  const b64ToBytes = (s) => { const b = atob(s), o = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) o[i] = b.charCodeAt(i); return o; };
+  /** The "Send securely" window. files: the manuscript's files to offer (optional). */
+  function sefDialog({ subId = '', files = [], subject = '', office = false, onSent }) {
+    const extra = []; // { name, mime, bytes } from uploads or registered documents
+    const ov = document.createElement('div'); ov.className = 'sef-ov';
+    ov.innerHTML = `<div class="sef-box" role="dialog" aria-modal="true" aria-label="Send securely through SEF"><div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start"><div><span class="kicker">SEF · Secure Exchange of Files</span><h3 style="margin:4px 0 0;font:600 22px var(--serif)">Send securely</h3></div><button class="mini" data-x>Close</button></div>
+      <p class="meta">Files are encrypted in this browser before they leave it. SEF emails each recipient a personal link from sef@journals.acriindia.org; they confirm their email with a Secure Token (and, if you ask, a quick identity check) to open the files.</p>
+      <form id="sff"><div class="f"><label>Recipients * <small>(one per line: Name &lt;email&gt; or just the email; up to 50)</small></label><textarea name="to" rows="3" class="inp" placeholder="Dr Asha Mehta <asha@university.edu>"></textarea></div>
+      <div class="f"><label>Subject *</label><input name="subject" class="inp" value="${esc(subject)}"></div>
+      <div class="f"><label>Message <small>(encrypted too)</small></label><textarea name="body" rows="3" class="inp"></textarea></div>
+      ${files.length ? `<div class="f"><label>Files from this manuscript</label>${files.map(f => `<label class="chk"><input type="checkbox" name="mf" value="${esc(f.id)}" data-n="${esc(f.name)}"> <span>${esc(f.label || f.name)}</span></label>`).join('')}</div>` : ''}
+      ${office ? `<div class="f"><label>A registered document <small>(letter, certificate or decision, by its reference number)</small></label><div style="display:flex;gap:6px"><input id="sfref" class="inp" placeholder="ACRIJ/2026/EC/004"><button type="button" class="btn btn-ghost" id="sfaddref">Add</button></div></div>` : ''}
+      <div class="f"><label>Files from your computer</label><input type="file" name="up" multiple class="inp"></div>
+      <div id="sfextra" class="meta"></div>
+      <div class="row3"><div class="f"><label>Kind</label><select name="cls" class="inp"><option value="work">Work file</option><option value="secret">Confidential (view only, 7 days at most)</option></select></div><div class="f"><label>Expires after</label><select name="days" class="inp">${[3, 7, 14, 30].map(d => `<option value="${d}" ${d === 14 ? 'selected' : ''}>${d} days</option>`).join('')}</select></div><div class="f"><label>&nbsp;</label><label class="chk"><input type="checkbox" name="dl" checked> <span>Allow download</span></label></div></div>
+      <label class="chk"><input type="checkbox" name="verify" checked> <span>Ask recipients for an identity check (location and a live photo) before they open the files</span></label>
+      <div id="sfprog" class="meta" style="margin-top:10px"></div>
+      <button class="btn btn-primary" style="margin-top:10px">Encrypt and send</button></form></div>`;
+    document.body.appendChild(ov);
+    const close = () => ov.remove(); $('[data-x]', ov).onclick = close; ov.addEventListener('click', (e) => { if (e.target === ov) close(); });
+    const F = $('#sff', ov).elements, prog = $('#sfprog', ov);
+    const showExtra = () => { $('#sfextra', ov).innerHTML = extra.map((x, i) => `<div>📄 ${esc(x.name)} <a href="#" data-rm="${i}">remove</a></div>`).join(''); $$('[data-rm]', ov).forEach(a => a.onclick = (e) => { e.preventDefault(); extra.splice(+a.dataset.rm, 1); showExtra(); }); };
+    F.cls.onchange = () => { const s = F.cls.value === 'secret'; F.dl.checked = !s; F.dl.disabled = s; F.verify.checked = s || F.verify.checked; F.verify.disabled = s; if (s && +F.days.value > 7) F.days.value = '7'; };
+    $('#sfaddref', ov)?.addEventListener('click', (e) => run(e.target, async () => { const r = await api('sef.doc', { ref: $('#sfref', ov).value }); extra.push({ name: r.name, mime: r.mime, bytes: b64ToBytes(r.data) }); $('#sfref', ov).value = ''; showExtra(); if (!F.subject.value) F.subject.value = r.subject || r.name; }));
+    $('#sff', ov).onsubmit = (e) => { e.preventDefault(); run(e.submitter, async () => {
+      const recipients = F.to.value.split(/\n|;/).map(l => l.trim()).filter(Boolean).map(l => { const m = l.match(/^(.*?)\s*<([^>]+)>$/); return m ? { name: m[1].replace(/^"|"$/g, '').trim(), email: m[2].trim() } : { name: '', email: l.replace(/,$/, '') }; });
+      if (!recipients.length) throw new Error('Add at least one recipient.');
+      const picked = $$('[name=mf]:checked', ov).map(c => ({ id: c.value, name: c.dataset.n }));
+      for (const f of [...(F.up.files || [])]) { if (f.size > 300 * 1048576) throw new Error(f.name + ' is larger than 300 MB.'); extra.push({ name: f.name, mime: f.type || 'application/octet-stream', bytes: new Uint8Array(await f.arrayBuffer()) }); }
+      F.up.value = '';
+      if (!picked.length && !extra.length && !confirm('Send a message without files?')) return;
+      const raw = SEFC.rand(32), key = await SEFC.key(raw);
+      prog.textContent = 'Creating the secure message…';
+      const c = await api('sef.create', { subId, subject: F.subject.value, bodyEnc: await SEFC.text(key, F.body.value || ''), recipients, classification: F.cls.value, expiresDays: +F.days.value, allowDownload: F.dl.checked, requireVerify: F.verify.checked, fileNames: picked.map(p => p.name).concat(extra.map(x => x.name)) });
+      const all = picked.map(p => ({ from: p })).concat(extra.map(x => ({ x })));
+      let n = 0;
+      for (const it of all) {
+        n++;
+        let name, mime, bytes;
+        if (it.from) { prog.textContent = `File ${n} of ${all.length}: fetching ${it.from.name}…`; const r = await api('file.get', { fileId: it.from.id }); name = r.name; mime = r.mime; bytes = b64ToBytes(r.data); }
+        else ({ name, mime, bytes } = it.x);
+        const base = SEFC.rand(8), chunks = Math.max(1, Math.ceil(bytes.length / SEFC.CHUNK));
+        const reg = await api('sef.file', { id: c.id, nameEnc: await SEFC.text(key, name), typeEnc: await SEFC.text(key, mime || 'application/octet-stream'), size: bytes.length, ivBase: SEFC.b64u(base) });
+        for (let i = 0; i < chunks; i++) {
+          prog.textContent = `File ${n} of ${all.length}: encrypting and uploading ${name}${chunks > 1 ? ` (part ${i + 1} of ${chunks})` : ''}…`;
+          const enc = await SEFC.chunk(key, base, i, i === chunks - 1, bytes.subarray(i * SEFC.CHUNK, Math.min((i + 1) * SEFC.CHUNK, bytes.length)));
+          await api('sef.part', { id: c.id, fileId: reg.fileId, n: i + 1, bin: SEFC.b64u(enc) });
+        }
+        await api('sef.complete', { id: c.id, fileId: reg.fileId });
+      }
+      prog.textContent = 'Sending…';
+      const s = await api('sef.send', { id: c.id, linkKey: SEFC.b64u(raw) });
+      raw.fill(0);
+      toast(s.message); close(); onSent && onSent();
+    }).catch(() => { prog.textContent = ''; }); };
+  }
+  const SEFST = { sent: ['published', 'Sent'], draft: ['draft', 'Not sent'], expired: ['withdrawn', 'Expired'], revoked: ['rejected', 'Withdrawn'] };
+  function sefList(box, items, refresh) {
+    box.innerHTML = items.length ? items.map(m => `<div style="border-top:1px solid var(--line);padding:8px 0"><div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start"><b>${esc(m.subject)}</b><span style="flex-shrink:0">${st(...(SEFST[m.status] || ['draft', m.status]))}</span></div><div class="meta">To ${esc(m.recipients.map(r => r.name || r.email).join(', '))} · ${m.files.length} file${m.files.length === 1 ? '' : 's'}${m.classification === 'secret' ? ' · confidential' : ''} · ${fmt(m.sentAt || m.created)}${m.by ? ' · by ' + esc(m.by) : ''}</div>
+      ${m.status === 'sent' ? `<div style="margin-top:4px"><button class="mini" data-ss="${m.id}">Who has opened it?</button> <button class="mini danger" data-sr="${m.id}">Withdraw</button></div><div data-sso="${m.id}"></div>` : ''}</div>`).join('') : '<p class="meta">Nothing sent through SEF yet.</p>';
+    $$('[data-ss]', box).forEach(b => b.onclick = () => run(b, async () => { const r = await api('sef.status', { id: b.dataset.ss }); $(`[data-sso="${b.dataset.ss}"]`, box).innerHTML = `<ul style="margin:6px 0;padding-left:18px">${r.recipients.map(x => `<li>${esc(x.name || x.email)}: ${x.openedAt ? 'opened ' + fmt(x.openedAt) : x.joinedAt ? 'verified, not opened yet' : 'not opened yet'}${x.checks ? ' · identity checked' : ''}</li>`).join('')}</ul>`; }));
+    $$('[data-sr]', box).forEach(b => b.onclick = () => run(b, async () => { if (!confirm('Withdraw this message? The links stop working and SEF deletes the files.')) return; const r = await api('sef.revoke', { id: b.dataset.sr }); toast(r.message); refresh(); }));
+  }
+  /** Manuscript page: send its files securely, and see what was sent. Silent for anyone without editorial access. */
+  async function sefPanel(s) {
+    const box = $('#sefp'); if (!box) return;
+    let r; try { r = await api('sef.list', { subId: s.id }); } catch (e) { return; }
+    const files = (s.files || []).map(f => ({ id: f.id, name: f.name, label: 'v' + f.version + ' · ' + (KIND[f.kind] || f.kind) + ' · ' + f.name }));
+    box.innerHTML = `<div class="panel"><h3>Send securely</h3><p class="meta" style="margin-top:-6px">Encrypted delivery through ACRI SEF, with expiry, withdrawal and a record of who opened it.</p>${r.configured ? `<button class="btn btn-ghost" id="sefgo">Send files securely…</button>` : '<p class="meta">SEF is not set up yet (Admin → Settings → Secure file sending).</p>'}<div id="sefl" style="margin-top:8px"></div></div>`;
+    const refresh = async () => sefList($('#sefl'), (await api('sef.list', { subId: s.id })).items, refresh);
+    sefList($('#sefl'), r.items, refresh);
+    $('#sefgo')?.addEventListener('click', () => sefDialog({ subId: s.id, files, subject: s.id + ' · ' + String(s.title || '').slice(0, 120), office: S.user.roles && (S.user.roles.admin || (S.user.roles.controller || []).length), onSent: refresh }));
+  }
+  /** Admin → Send securely: the office sends any document or file, checks the connection, and sees everything sent. */
+  async function tSef(box) {
+    const r = await api('sef.list');
+    box.innerHTML = `<div class="msg info">Send any file securely through <b>ACRI SEF</b>: manuscripts, letters, certificates and decisions (by reference number), or files from your computer. Everything is encrypted in your browser; SEF emails each recipient a personal link that expires. Editors can also send a manuscript's files from its page.</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">${r.configured ? '<button class="btn btn-primary" id="sefnew">Send securely…</button>' : ''}<button class="btn btn-ghost" id="sefping">Check the connection</button><span id="sefpo" class="meta" style="align-self:center"></span></div>
+      ${r.configured ? '' : '<div class="msg err">Add the SEF API key in Admin → Settings → Secure file sending (SEF). ACRI SEF issues it once, through a confidential SEF message.</div>'}
+      <div class="panel" style="border:1px solid var(--line)"><h3 style="margin-top:0">Sent from AES</h3><div id="sefl"></div></div>`;
+    const refresh = async () => sefList($('#sefl', box), (await api('sef.list')).items, refresh);
+    sefList($('#sefl', box), r.items, refresh);
+    $('#sefnew')?.addEventListener('click', () => sefDialog({ office: true, onSent: refresh }));
+    $('#sefping').onclick = (e) => run(e.target, async () => { const x = await api('sef.ping'), o = x.sef || {}; $('#sefpo').textContent = `Connected as ${o.organisation && (o.organisation.name || o.organisation) || 'ACRI Journals'} · scopes: ${(o.scopes || []).join(', ') || 'messages'}${o.rateLimit ? ' · ' + o.rateLimit + ' calls/hour' : ''}`; });
   }
 
   // ================================================================ Applications to join an editorial team

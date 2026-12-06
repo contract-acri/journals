@@ -1,7 +1,7 @@
 {
   "name": "AES",
   "fullName": "ACRI Editorial System",
-  "version": "2.0.0",
+  "version": "2.5.0",
   "groups": [
     { "id": "AUTH", "title": "Signing in and permissions", "codes": [
       { "code": "AES-AUTH-401", "title": "Session expired", "meaning": "You were signed out, usually after 12 hours or after signing in somewhere else.", "fix": "Sign in again. Your work that was already saved is safe." },
@@ -45,6 +45,15 @@
       { "code": "AES-NET-001", "title": "Cannot reach AES", "meaning": "Your connection dropped, or the server did not answer after three tries.", "fix": "Check your internet connection and click Try again." },
       { "code": "AES-UI-001", "title": "Page did not load completely", "meaning": "The page finished loading in an unexpected state, often after clicking away very quickly.", "fix": "AES reloads the page once automatically. If it repeats, click Try again or refresh with Ctrl+Shift+R." },
       { "code": "AES-CFG-001", "title": "Portal not connected", "meaning": "The portal does not know the address of the AES server.", "fix": "Set ACRIJ_API in /portal/index.html to the Apps Script web app URL." }
+    ]},
+    { "id": "GSC", "title": "Search insights", "codes": [
+      {"code": "AES-GSC-403", "title": "No access to Search Console", "meaning": "The Google account that runs AES is not a user of the website's property in Google Search Console, or AES has not been given the Search Console permission.", "fix": "In Search Console, add that account under Settings → Users and permissions, and make sure appsscript.json includes the webmasters.readonly permission; then run setup() once."},
+      {"code": "AES-GSC-500", "title": "Search Console problem", "meaning": "Google Search Console did not answer as expected.", "fix": "Try again later. The site's own search terms are still shown."}
+    ]},
+    { "id": "SEF", "title": "Secure file sending (SEF)", "codes": [
+      {"code": "AES-SEF-401", "title": "SEF not set up or key refused", "meaning": "There is no SEF API key in AES, the key was replaced, or ACRI SEF has disabled the organisation.", "fix": "Add or update the key in Admin → Settings → Secure file sending (SEF), or write to sef@journals.acriindia.org."},
+      {"code": "AES-SEF-502", "title": "SEF unavailable", "meaning": "SEF could not be reached or had a temporary problem.", "fix": "Try again in a few minutes. Nothing was sent if the message did not say it was sent."}
     ]}
+
   ]
 }

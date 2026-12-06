@@ -33,6 +33,7 @@ export function policies(site) {
 <li>Cloudflare: website hosting and delivery.</li>
 <li>GitHub: storage of published article content.</li>
 <li>Zoho ZeptoMail: service emails.</li>
+<li>ACRI SEF (Secure Exchange of Files): when the journal sends you files securely, they are encrypted before they leave our system; SEF stores only the encrypted files and your name and email, sends you the link, and records when you open it.</li>
 <li>Our newsletter email provider: campaign emails.</li>
 <li>Zenodo (CERN) and DataCite: DOIs and the archived article record.</li>
 </ul>

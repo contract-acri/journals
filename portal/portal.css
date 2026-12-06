@@ -158,3 +158,5 @@ body.jsam .ptag b{color:#C9A227}
 /* The hidden attribute always wins over layout classes such as .f */
 [hidden]{display:none!important}
 .mini.on{background:var(--navy);color:#fff;border-color:var(--navy)}
+.sef-ov{position:fixed;inset:0;background:rgba(11,37,69,.45);z-index:1000;display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:40px 16px}
+.sef-box{background:#fff;border-radius:14px;max-width:720px;width:100%;padding:22px;box-shadow:0 20px 60px rgba(0,0,0,.25)}

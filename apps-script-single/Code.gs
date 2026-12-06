@@ -1,5 +1,5 @@
 /**
- * AES · ACRI Editorial System (Google Apps Script) — version 2.4.0
+ * AES · ACRI Editorial System (Google Apps Script) — version 2.5.0
  * ONE FILE: paste into Code.gs (replace everything). Manifest: appsscript.json. Run setup() once,
  * set the Script Properties, then run syncJournalsFromRepo() and selfTest().
  */
@@ -30,7 +30,7 @@
  */
 
 /** AES: the ACRI Editorial System. Bump the version with every code update. */
-const AES = { NAME: 'AES', FULL: 'ACRI Editorial System', VERSION: '2.4.0' };
+const AES = { NAME: 'AES', FULL: 'ACRI Editorial System', VERSION: '2.5.0' };
 
 const CFG = {
   APP: 'ACRI Journals',
@@ -97,6 +97,8 @@ const SCHEMA = {
   BoardApps: ['id', 'journal', 'role', 'status', 'name', 'email', 'details', 'cvFileId', 'note', 'created', 'updated', 'handledBy', 'appointmentId', 'userId'],
   // Personal invitations to join an editorial team (the person completes the Join form from their link). Deleted after 12 months.
   BoardInvites: ['id', 'journal', 'role', 'name', 'email', 'token', 'signer', 'signerName', 'signerTitle', 'signerEmail', 'message', 'auto', 'termDays', 'by', 'status', 'created', 'expires', 'answeredAt', 'appId'],
+  // Messages sent from AES through SEF (Secure Exchange of Files). Only who/what/when: never keys or file contents.
+  SefMessages: ['id', 'subId', 'journal', 'subject', 'recipients', 'files', 'classification', 'expires', 'by', 'status', 'created', 'sentAt', 'delivered'],
   ConfFeedback: ['id', 'confId', 'regId', 'nps', 'rating', 'liked', 'improve', 'created'],
   // What visitors type into the site's search box: one row per term per month, counts only (no visitor data).
   SearchTerms: ['id', 'term', 'month', 'count', 'zero', 'last'],
@@ -160,7 +162,7 @@ function sh_(name) {
   if (!s) throw new Error('Missing sheet "' + name + '". Run setup() once.');
   return s;
 }
-const JSON_COLS = { authors: 1, affiliations: 1, declarations: 1, roles: 1, scores: 1, json: 1, flags: 1, keywords: 1, subject: 1, subjects: 1, journals: 1, content: 1, audience: 1, stats: 1, config: 1, tags: 1, signMeta: 1, files: 1, votes: 1, comments: 1, responses: 1, details: 1, checklist: 1, reviewers: 1 };
+const JSON_COLS = { authors: 1, affiliations: 1, declarations: 1, roles: 1, scores: 1, json: 1, flags: 1, keywords: 1, subject: 1, subjects: 1, journals: 1, content: 1, audience: 1, stats: 1, config: 1, tags: 1, signMeta: 1, files: 1, votes: 1, comments: 1, responses: 1, details: 1, checklist: 1, reviewers: 1, recipients: 1 };
 
 function decode_(k, v) {
   if (v === '' || v === null) return JSON_COLS[k] ? null : '';
@@ -1466,6 +1468,7 @@ const PRIVATE = {
   'conf.open': conf_open, 'conf.paperSubmit': conf_paperSubmit, 'conf.paperFile': conf_paperFile, 'conf.paperDecide': conf_paperDecide, 'conf.paperForward': conf_paperForward,
   'search.insights': search_insights,
   // Editorial Fellows: editors assign and read; the fellow works only on their own tasks
+  'sef.ping': sef_ping, 'sef.create': sef_create, 'sef.file': sef_file, 'sef.part': sef_part, 'sef.complete': sef_complete, 'sef.send': sef_send, 'sef.list': sef_list, 'sef.status': sef_status, 'sef.revoke': sef_revoke, 'sef.doc': sef_doc,
   'join.list': join_list, 'join.get': join_get, 'join.cv': join_cv, 'join.update': join_update, 'join.accept': join_accept, 'join.settings': join_settings, 'join.invite': join_invite, 'join.inviteUpdate': join_inviteUpdate,
   'fellow.forSub': fellow_forSub, 'fellow.assign': fellow_assign, 'fellow.cancel': fellow_cancel, 'fellow.list': fellow_list, 'fellow.get': fellow_get, 'fellow.file': fellow_file, 'fellow.save': fellow_save, 'fellow.decline': fellow_decline,
 };
@@ -1501,6 +1504,7 @@ function aesCode_(m) {
     [/Incorrect email or password/i, 'AES-AUTH-410'], [/verify your email/i, 'AES-AUTH-412'],
     [/expired on|link (has )?expired|reset link has expired/i, 'AES-LINK-410'], [/link is invalid|invalid or has|already been used|has been replaced/i, 'AES-LINK-404'],
     [/GitHub 401|GitHub 403|Bad credentials/i, 'AES-GH-401'], [/GitHub 404/i, 'AES-GH-404'], [/GitHub (409|422)/i, 'AES-GH-409'], [/GitHub \d{3}/i, 'AES-GH-500'],
+    [/SEF is not set up|SEF: Invalid API key|SEF: .*(disabled|scope)/i, 'AES-SEF-401'], [/SEF( could not| sent an unexpected|: (Temporary|request refused))/i, 'AES-SEF-502'], [/^SEF: /i, 'AES-VAL-409'],
     [/Search Console: .*(cannot see|permission)/i, 'AES-GSC-403'], [/Search Console/i, 'AES-GSC-500'],
     [/already registered|already sent your feedback|already cancelled|already issued|Only drafts|Only issued|Only accepted|can no longer be changed|is archived|has already started|not open\b|not accepting papers|Registration (is|has) closed|Registration opens|is not published yet|have not been issued yet|already has this manuscript|is not an active Editorial Fellow|is an author of the manuscript|can no longer be changed|withdrawn this task|fellowship with this journal is not active|lasts at most one year|consent of a parent|already applied for this position|already been decided|not taking applications|Too many applications|Attach your CV|at least \d+ characters|Students under 18|Choose the position|invitation link is not valid|already has an open invitation|no longer open|can sign as|can send an invitation signed|has no Editor-in-Chief yet|Set up the President/i, 'AES-VAL-409'],
     [/Zenodo (401|403)/i, 'AES-ZEN-401'], [/Zenodo (400|422)/i, 'AES-ZEN-400'], [/Zenodo 404|PDF could not be found/i, 'AES-ZEN-404'], [/Zenodo/i, 'AES-ZEN-500'],
@@ -2993,6 +2997,8 @@ const SETTINGS = [
   ['Email addresses', 'JSAM_EMAIL', 'JSAM address', 'email', 'JSAM notices and decisions come from here, e.g. jsam@journals.acriindia.org'],
   ['Committees', 'JSAM_ADMIN_EMAIL', 'JSAM Administrator', 'email', 'The ONE admin account that can take JSAM actions (admit, notice, pause, suspend, reinstate, delist). Blank = the first address in Admin emails.'],
   ['Committees', 'COMMITTEE_EMAIL_DEFAULT', 'New-case emails for new members', 'select', 'Whether newly added committee members get new-case emails until you change it', ['true', 'false']],
+  ['Secure file sending (SEF)', 'SEF_API_KEY', 'SEF API key', 'secret', 'The key ACRI SEF issued to ACRI Journals (starts with sefk_). Sent once through a confidential SEF message.'],
+  ['Secure file sending (SEF)', 'SEF_ENDPOINT', 'SEF API address', 'text', 'Leave empty to use the standard SEF address.'],
   ['Search', 'SEARCH_CONSOLE_SITE', 'Search Console property', 'text', 'sc-domain:acriindia.org.in for a domain property, or https://acriindia.org.in/ for a URL-prefix property. Blank = the domain of the website address.'],
   ['Zenodo (DOIs)', 'ZENODO_TOKEN', 'Zenodo token', 'secret', 'deposit:write and deposit:actions'],
   ['Zenodo (DOIs)', 'ZENODO_SANDBOX', 'Mode', 'select', 'false = real DOIs on zenodo.org', ['false', 'true']],
@@ -5406,4 +5412,123 @@ Object.assign(TEMPLATES, {
   join_invite_answered: d => [`Invitation accepted: ${d.name}, ${d.role}`, `<p><b>${esc_(d.name)}</b> has accepted the invitation to join <b>${esc_(d.journal)}</b> as ${esc_(d.role)} and sent their details.</p>${btn_(d.link, 'Complete the appointment', d.accent)}`],
   join_reviewer: d => [`Welcome to the ${d.journal} reviewer pool`, `<p>Dear ${esc_(d.name)},</p><p>Thank you for offering to review for <b>${esc_(d.journal)}</b>. You are now in the journal's pool of reviewers, and the editors will invite you to review manuscripts in your areas of expertise.</p>${d.setPw ? btn_(d.setPw, 'Set your password', d.accent) + '<p style="font-size:13px;color:#5E6875">With your ACRI One account you can set how often you are willing to review, and pause invitations at any time (Profile → Reviewing).</p>' : ''}<p>Please read the <a href="${d.guide}">guidance for reviewers</a>.</p>`],
 });
+
+// ===== 28_Sef.gs =====
+/** SEF · Secure Exchange of Files (sef.acriindia.org.in), through its partner API v1.
+ *
+ *  "Send securely" in AES: the office (any file or registered document) and the editors of a manuscript (its files)
+ *  send files to anyone as an SEF Secure Private Message. The SENDER'S BROWSER encrypts every file and the message
+ *  text with AES-256-GCM (WebCrypto, in SEF's format), so AES only relays ciphertext. AES holds the SEF API key
+ *  (setting SEF_API_KEY) and calls SEF on the sender's behalf; SEF stores the ciphertext and emails each recipient a
+ *  personal link from its own address, naming ACRI Journals as the sender. The message key passes through AES once,
+ *  when SEF is asked to send, and is never stored or logged here.
+ *
+ *  This is a narrow relay, not a general proxy: each call maps to one SEF endpoint, and only the person who created a
+ *  message can upload to it, send it, check it or withdraw it (the office can check and withdraw any). */
+
+const SEF_DEFAULT_ENDPOINT = 'https://script.google.com/macros/s/AKfycbzVn9bI7b4zXV3FiY2___C-vT-_yMFiLi0tRBaAqfguel6vFrmETnM3M9Bduwf1L0X9WQ/exec';
+const SEF_CHUNK = 4194304;
+const SEF_EDITORIAL = ['admin', 'office', 'eic', 'senior', 'editor'];
+
+function sefCall_(method, path, json, bin) {
+  const key = prop_('SEF_API_KEY', ''); need_(key, 'SEF is not set up yet: add the SEF API key in Admin → Settings → Secure file sending (SEF).');
+  const body = { apiKey: key, method: method, path: path }; if (json) body.json = json; if (bin) body.bin = bin;
+  let r, t;
+  for (let i = 0; i < 3; i++) {
+    try { r = UrlFetchApp.fetch(prop_('SEF_ENDPOINT', '') || SEF_DEFAULT_ENDPOINT, { method: 'post', contentType: 'text/plain;charset=utf-8', payload: JSON.stringify(body), followRedirects: true, muteHttpExceptions: true }); t = r.getContentText(); }
+    catch (e) { if (i === 2) throw new Error('SEF could not be reached. Please try again.'); Utilities.sleep(800 * (i + 1)); continue; }
+    let o = null; try { o = JSON.parse(t); } catch (e) { }
+    const st = o ? Number(o.status || 200) : r.getResponseCode();
+    if ((st === 429 || st >= 500) && i < 2) { Utilities.sleep(1500 * (i + 1)); continue; }
+    need_(o, 'SEF sent an unexpected reply (' + r.getResponseCode() + ').');
+    if (st >= 400) throw new Error('SEF: ' + (o.error || 'request refused (' + st + ').'));
+    return o;
+  }
+}
+function sefRow_(id, u, mine) {
+  const m = find_('SefMessages', 'id', id); need_(m, 'Message not found.');
+  need_(m.by === u.id || (!mine && isOffice_(u)), 'Not allowed.');
+  return m;
+}
+function sefCanSub_(u, subId) { const s = sub_(subId); need_(SEF_EDITORIAL.indexOf(roleFor_(s, u)) >= 0, 'Not allowed.'); return s; }
+
+/** Admin: check the key and what SEF allows (organisation, scopes, limits). */
+function sef_ping(p, u) {
+  need_(isOffice_(u), 'Not allowed.');
+  const o = sefCall_('GET', '/api/v1/ping');
+  return { ok: true, sef: o };
+}
+/** 1. Create the draft. The text arrives already encrypted (bodyEnc). */
+function sef_create(p, u) {
+  let s = null;
+  if (p.subId) s = sefCanSub_(u, p.subId); else need_(isOffice_(u), 'Only the journal office can send without a manuscript.');
+  const recips = [].concat(p.recipients || []).map(r => ({ name: String(r.name || '').replace(/[\r\n<>]/g, ' ').trim().slice(0, 100), email: normEmail_(r.email) })).filter(r => r.email);
+  need_(recips.length, 'Add at least one recipient.');
+  need_(recips.length <= 50, 'At most 50 recipients per message.');
+  need_(recips.every(r => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(r.email)), 'One of the email addresses is not valid.');
+  const subject = String(p.subject || '').trim().slice(0, 200); need_(subject, 'Add a subject.');
+  need_(/^[A-Za-z0-9_-]*$/.test(String(p.bodyEnc || '')), 'The message was not encrypted correctly. Reload the page and try again.');
+  const secret = p.classification === 'secret';
+  const days = Math.min(Math.max(Math.round(Number(p.expiresDays) || 14), 1), secret ? 7 : 30);
+  const o = sefCall_('POST', '/api/messages', { subject: subject, bodyEnc: String(p.bodyEnc || ''), recipients: recips, mode: 'personal', classification: secret ? 'secret' : 'work', expiresDays: days, allowDownload: p.allowDownload !== false, requireVerify: p.requireVerify !== false });
+  insert_('SefMessages', { id: o.id, subId: s ? s.id : '', journal: s ? s.journal : '', subject: subject, recipients: recips, files: [].concat(p.fileNames || []).map(String).slice(0, 50), classification: secret ? 'secret' : 'work', expires: new Date(Date.now() + days * 864e5).toISOString(), by: u.id, status: 'draft', created: now_() });
+  return { ok: true, id: o.id };
+}
+/** 2. Register a file (name and type arrive encrypted). */
+function sef_file(p, u) {
+  const m = sefRow_(p.id, u, true); need_(m.status === 'draft', 'This message has already been sent.');
+  const o = sefCall_('POST', '/api/messages/' + encodeURIComponent(m.id) + '/files', { nameEnc: p.nameEnc, typeEnc: p.typeEnc, size: Number(p.size), chunkSize: SEF_CHUNK, ivBase: p.ivBase, settings: p.settings || undefined });
+  return { ok: true, fileId: o.fileId, chunks: o.chunks };
+}
+/** 3. Upload one encrypted 4 MB part (base64url). */
+function sef_part(p, u) {
+  const m = sefRow_(p.id, u, true); need_(m.status === 'draft', 'This message has already been sent.');
+  need_(/^[A-Za-z0-9_-]+$/.test(String(p.bin || '')) && /^[A-Za-z0-9]+$/.test(String(p.fileId || '')), 'Bad upload.');
+  sefCall_('PUT', '/api/messages/' + encodeURIComponent(m.id) + '/files/' + p.fileId + '/parts/' + Number(p.n), null, p.bin);
+  return { ok: true };
+}
+function sef_complete(p, u) {
+  const m = sefRow_(p.id, u, true);
+  sefCall_('POST', '/api/messages/' + encodeURIComponent(m.id) + '/files/' + String(p.fileId).replace(/[^A-Za-z0-9]/g, '') + '/complete', {});
+  return { ok: true };
+}
+/** 4. Send: SEF emails each recipient their personal link. The key is passed through, never kept. */
+function sef_send(p, u) {
+  const m = sefRow_(p.id, u, true); need_(m.status === 'draft', 'This message has already been sent.');
+  need_(/^[A-Za-z0-9_-]{43}$/.test(String(p.linkKey || '')), 'Missing key.');
+  const o = sefCall_('POST', '/api/messages/' + encodeURIComponent(m.id) + '/send', { linkKey: p.linkKey });
+  update_('SefMessages', 'id', m.id, { status: 'sent', sentAt: now_(), delivered: Number(o.delivered || 0) });
+  if (m.subId) log_(m.subId, u.id, 'sef', 'Sent securely through SEF to ' + (m.recipients || []).map(r => r.name || r.email).join(', ') + ' (' + (m.files || []).length + ' file' + ((m.files || []).length === 1 ? '' : 's') + ')');
+  return { ok: true, delivered: o.delivered, failed: o.failed || [], message: 'Sent. SEF has emailed ' + (o.delivered || 0) + ' recipient' + (o.delivered === 1 ? '' : 's') + ' a personal secure link.' + ((o.failed || []).length ? ' Not delivered to: ' + o.failed.join(', ') + '.' : '') };
+}
+/** Messages sent from AES: for a manuscript (its editors and the office) or all (office). */
+function sef_list(p, u) {
+  let rows;
+  if (p.subId) { sefCanSub_(u, p.subId); rows = where_('SefMessages', m => m.subId === p.subId); }
+  else { need_(isOffice_(u), 'Not allowed.'); rows = all_('SefMessages'); }
+  const users = {}; all_('Users').forEach(x => users[x.id] = x);
+  return { ok: true, configured: !!prop_('SEF_API_KEY', ''), items: rows.filter(m => m.status !== 'draft' || m.by === u.id).map(m => ({ id: m.id, subId: m.subId, subject: m.subject, recipients: m.recipients || [], files: m.files || [], classification: m.classification, status: m.status === 'sent' && String(m.expires) < now_() ? 'expired' : m.status, by: users[m.by] ? nameOf_(users[m.by]) : '', created: m.created, sentAt: m.sentAt || '', expires: m.expires })).reverse().slice(0, 200) };
+}
+function sef_status(p, u) {
+  const m = sefRow_(p.id, u, false);
+  if (m.subId && m.by !== u.id) sefCanSub_(u, m.subId);
+  const o = sefCall_('GET', '/api/messages/' + encodeURIComponent(m.id) + '/status');
+  if (o.state && o.state !== m.status && ['expired', 'revoked'].indexOf(o.state) >= 0) update_('SefMessages', 'id', m.id, { status: o.state });
+  return { ok: true, state: o.state, recipients: (o.recipients || []).map(r => ({ name: r.name, email: r.email, joinedAt: r.joinedAt || '', openedAt: r.openedAt || '', checks: (r.identityChecks || r.checks || []).length || 0 })), files: o.files || [] };
+}
+function sef_revoke(p, u) {
+  const m = sefRow_(p.id, u, false); need_(m.status === 'sent' || m.status === 'draft', 'This message is no longer active.');
+  sefCall_('POST', '/api/messages/' + encodeURIComponent(m.id) + '/revoke', {});
+  update_('SefMessages', 'id', m.id, { status: 'revoked' });
+  if (m.subId) log_(m.subId, u.id, 'sef', 'Withdrew the SEF message "' + m.subject + '"');
+  return { ok: true, message: 'Withdrawn. The links no longer work and SEF has removed the files.' };
+}
+/** The office can attach any registered document (letter, certificate, decision) by its reference number. */
+function sef_doc(p, u) {
+  need_(isOffice_(u), 'Not allowed.');
+  const ref = String(p.ref || '').trim().toUpperCase();
+  const l = all_('Letters').find(x => String(x.ref).toUpperCase() === ref); need_(l && l.fileId, 'No document with reference ' + ref + '.');
+  const f = DriveApp.getFileById(l.fileId), b = f.getBlob();
+  return { ok: true, name: f.getName(), mime: b.getContentType() || 'application/pdf', data: Utilities.base64Encode(b.getBytes()), subject: l.subject || '' };
+}
 

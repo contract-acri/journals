@@ -23,7 +23,7 @@
  */
 
 /** AES: the ACRI Editorial System. Bump the version with every code update. */
-const AES = { NAME: 'AES', FULL: 'ACRI Editorial System', VERSION: '2.4.0' };
+const AES = { NAME: 'AES', FULL: 'ACRI Editorial System', VERSION: '2.5.0' };
 
 const CFG = {
   APP: 'ACRI Journals',
@@ -90,6 +90,8 @@ const SCHEMA = {
   BoardApps: ['id', 'journal', 'role', 'status', 'name', 'email', 'details', 'cvFileId', 'note', 'created', 'updated', 'handledBy', 'appointmentId', 'userId'],
   // Personal invitations to join an editorial team (the person completes the Join form from their link). Deleted after 12 months.
   BoardInvites: ['id', 'journal', 'role', 'name', 'email', 'token', 'signer', 'signerName', 'signerTitle', 'signerEmail', 'message', 'auto', 'termDays', 'by', 'status', 'created', 'expires', 'answeredAt', 'appId'],
+  // Messages sent from AES through SEF (Secure Exchange of Files). Only who/what/when: never keys or file contents.
+  SefMessages: ['id', 'subId', 'journal', 'subject', 'recipients', 'files', 'classification', 'expires', 'by', 'status', 'created', 'sentAt', 'delivered'],
   ConfFeedback: ['id', 'confId', 'regId', 'nps', 'rating', 'liked', 'improve', 'created'],
   // What visitors type into the site's search box: one row per term per month, counts only (no visitor data).
   SearchTerms: ['id', 'term', 'month', 'count', 'zero', 'last'],

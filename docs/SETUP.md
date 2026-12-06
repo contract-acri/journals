@@ -373,3 +373,15 @@ Students can be appointed to any journal as **Editorial Fellows** (Admin → Edi
 - Applications that are not accepted are deleted with their CV 12 months after the last change (daily job). Run `setup()` once after pasting the new Code.gs (adds the BoardApps sheet).
 - **Invite someone** (Admin → Applications): name, email, position, and who signs the email: the Editor-in-Chief (EIC or office), the Editorial Office, or the President of ACRI (admin and Controller only; set the President up in Letters & email → Signatories). Replies to the invitation go to whoever signed. The person gets a personal link (14–60 days) that opens the Join form filled in; a CV and statement are optional for them. Tick "appoint as soon as they reply" to send the appointment (or add the reviewer to the pool) automatically. Invitations can be resent or cancelled; they are deleted after 12 months.
 - **Positions** can each be *On the website*, *Private link only* (hidden; works with the journal's private link, which you copy from the same screen and can replace with "New link") or *Closed*. The private key is kept in Script Properties (JOINKEY_<journal>), never in the repository. Invitations work in every mode.
+
+## AES 2.5: Send securely through ACRI SEF
+
+1. Get an SEF API key for "ACRI Journals" from ACRI SEF (it arrives once, through a confidential SEF message).
+2. Admin → Settings → **Secure file sending (SEF)** → paste it into *SEF API key*. Leave *SEF API address* empty unless SEF tells you otherwise.
+3. Admin → **Send securely** → *Check the connection*.
+
+Then:
+- **Editors** (handling editor, Senior Editor, EIC) see **Send securely** on each manuscript page: pick the manuscript's files and/or add files from the computer, enter recipients (up to 50), choose work file or confidential, expiry, download and identity check, and send. The office can do the same from Admin → Send securely for anything, including registered letters, certificates and decisions by their reference number.
+- Encryption happens in the sender's browser (AES-256-GCM, SEF's format); AES and Google only ever relay ciphertext. SEF emails each recipient a personal link from sef@journals.acriindia.org naming ACRI Journals as sender.
+- Each message is listed where it was sent from, with **Who has opened it?** and **Withdraw** (the link stops working and SEF deletes the files). Sending and withdrawing are recorded in the manuscript's history (not visible to authors).
+- Run `setup()` once after pasting the new Code.gs (adds the SefMessages sheet).
