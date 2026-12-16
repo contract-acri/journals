@@ -1,0 +1,85 @@
+{
+  "id": "IJBMRS-2026-021",
+  "journal": "ijbmrs",
+  "type": "Original Research",
+  "subject": [
+    "Entrepreneurship",
+    "Economics"
+  ],
+  "title": "An Anatomical Study of Geopolitical Shocks and the Livelihoods of Mumbai's Street Vendors",
+  "authors": [
+    {
+      "given": "Jaimine",
+      "family": "Vaishnav",
+      "degrees": "PhD",
+      "orcid": "0009-0003-9582-3420",
+      "email": "jaimine.vaishnav@atlasuniversity.edu.in",
+      "affiliations": [
+        1
+      ],
+      "corresponding": true
+    }
+  ],
+  "affiliations": [
+    {
+      "id": 1,
+      "name": "ATLAS SkillTech University"
+    }
+  ],
+  "abstract": {
+    "structured": true,
+    "sections": [
+      {
+        "heading": "Importance",
+        "text": "Mumbai's street vendors are deeply embedded in urban economic systems but remain largely overlooked in discussions of geopolitical risks and policy responses. Global disruptions involving energy, trade, tariffs, climate and regulation can affect their input costs, customer purchasing power, business continuity and livelihoods. \n\nThis study is important because it extends geopolitical analysis beyond states and formal enterprises to informal micro-businesses that operate at the margins of global supply chains. It addresses an empirical and conceptual gap by examining how geopolitical shocks translate into street-level economic vulnerabilities, particularly among vendors with limited financial buffers, insecure regulatory status and restricted adaptive capacity."
+      },
+      {
+        "heading": "Objective",
+        "text": "The study aims to examine how geopolitical events and policy disruptions influence the livelihoods, income, operating costs, business continuity and coping strategies of street vendors in Mumbai. Specifically, it seeks to:\n\n- Examine the transmission of geopolitical shocks through energy, trade, trade agreements, climate and regulatory channels.\n\n- Assess variations in vulnerability among street vendors based on their exposure, sensitivity and adaptive capacity.\n\n- Investigate how fuel dependence, customer employment linkages, registration status, gender, migration and access to credit influence vendor vulnerability.\n\n- Develop and test a Geopolitical Exposure Index (GEI) for assessing vulnerability among informal micro-enterprises.\n\n- Identify policy interventions that strengthen resilience and livelihood security among street vendors."
+      },
+      {
+        "heading": "Design, Setting, and Participants",
+        "text": "The study adopts a pragmatic philosophy and sequential explanatory mixed-methods research design, combining quantitative survey research with qualitative interviews and focus group discussions.\n\nThe research is situated in Mumbai, Maharashtra, across selected vending environments including railway station precincts, established markets, residential and roadside vending clusters, and commercial and tourist areas.\n\nThe proposed quantitative phase will involve a survey of 600 street vendors using a stratified, multi-stage time-location sampling strategy, supplemented by respondent-driven recruitment for hard-to-reach groups. The qualitative phase will comprise 36 in-depth interviews with selected vendors, six focus group discussions involving approximately 6 to 8 participants each, and ten key-informant interviews involving relevant stakeholders such as vendor association representatives, municipal officials, LPG distributors, suppliers and researchers.\n\nThe study will include vendors operating across food and beverage, fresh produce, non-food goods and service categories, while accounting for gender, migration status, registration status and location-based diversity."
+      },
+      {
+        "heading": "Main Outcomes and Measures",
+        "text": "The study will examine the following primary and secondary outcome measures:\n\n- Economic outcomes: Changes in monthly net income, daily sales, working days lost and business continuity.\n- Energy-related exposure: Fuel dependence, LPG availability, fuel price changes, alternative fuel use and business disruptions.\n- Trade-related exposure: Imported input dependence, supplier price changes, credit conditions and indirect effects of tariff-related uncertainty.\n- Climate-related vulnerability: Working days lost due to heat, rainfall and flooding, stock spoilage, water damage and adaptive infrastructure.\n- Regulatory exposure: Evictions, fines, confiscation of goods, identity card status, registration and perceived protection under the Street Vendors Act.\n- Adaptive capacity: Savings, credit access, insurance, association membership, ability to substitute inputs, product diversification and coping mechanisms.\n\nThe study will construct a Geopolitical Exposure Index (GEI) using standardised energy, trade-linked, climate and regulatory exposure sub-scores, with adaptive capacity assessed separately."
+      },
+      {
+        "heading": "Results",
+        "text": "As this study is currently structured as a research design and proposed empirical investigation, the results are anticipated rather than empirically established.\n\nThe study anticipates that energy-related disruptions may represent the most immediate and measurable geopolitical exposure for street vendors, particularly those dependent on commercial LPG. Trade tariffs and trade agreements are expected to influence vendors indirectly through customer income, supply chain prices, imported inputs and credit conditions. Climate-related disruptions are anticipated to produce chronic livelihood stress through stock losses, reduced footfall and working-day disruptions.\n\nThe research further anticipates that vendors with thin profit margins, limited savings, insecure registration status, high input dependence and restricted access to institutional support may exhibit higher vulnerability. Differences in adaptive capacity are expected across gender, migration status, registration status and association membership.\n\nThese propositions will be empirically examined through quantitative and qualitative data analysis."
+      },
+      {
+        "heading": "Conclusions and Relevance",
+        "text": "The study conceptualises geopolitics as a livelihood-level phenomenon rather than exclusively a state-centric or corporate-level process. It proposes that geopolitical shocks travel through energy systems, trade networks, currency and supply chains, climate interactions and regulatory mechanisms to affect informal micro-enterprises.\n\nIts relevance lies in developing an interdisciplinary framework that connects international political economy, urban informality, livelihood vulnerability and resilience. The study could contribute to policy discussions concerning energy contingency planning, vendor-inclusive trade policy, urban climate adaptation, livelihood protection, municipal identification systems and implementation of the Street Vendors Act, 2014.\n\nBy positioning street vendors as actors exposed to global geopolitical disruptions, the research seeks to broaden the scope of geopolitical scholarship and support more inclusive urban economic policy."
+      }
+    ]
+  },
+  "keywords": [
+    "informal economy",
+    "street vendors",
+    "Mumbai",
+    "geopolitics",
+    "Strait of Hormuz",
+    "tariffs",
+    "climate vulnerability",
+    "mixed methods"
+  ],
+  "received": "2026-11-30",
+  "accepted": "2026-12-14T18:30:00.000Z",
+  "doi": "10.5281/zenodo.25212201",
+  "zenodo": 25212201,
+  "volume": "",
+  "issue": "",
+  "license": "CC-BY-4.0",
+  "previewToken": "y2fmytgyymytzdvims00mmqx",
+  "info": {
+    "contributions": "Solo authorship/research.",
+    "conflicts": "None reported.",
+    "funding": "None reported.",
+    "ethics": "",
+    "dataSharing": "",
+    "aiUse": "",
+    "acknowledgments": ""
+  }
+}
