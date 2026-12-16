@@ -1,6 +1,7 @@
 {
   "id": "IJBMRS-2026-021",
   "journal": "ijbmrs",
+  "status": "proof",
   "type": "Original Research",
   "subject": [
     "Entrepreneurship",
@@ -26,6 +27,11 @@
       "name": "ATLAS SkillTech University"
     }
   ],
+  "keyPoints": {
+    "question": "Through which channels do geopolitical events and policy disruptions affect the livelihoods of Mumbai’s street vendors, and what explains differences in their vulnerability?",
+    "findings": "This is a proposed empirical investigation, not a completed field study. It specifies a survey of 600 vendors, 36 in-depth interviews, six focus groups and 10 key-informant interviews to examine four exposure channels.",
+    "meaning": "The framework extends geopolitical analysis to informal micro-enterprises and provides a proposed basis for vendor-inclusive energy, trade, climate and urban policy."
+  },
   "abstract": {
     "structured": true,
     "sections": [
@@ -67,12 +73,12 @@
   ],
   "received": "2026-11-30",
   "accepted": "2026-12-14T18:30:00.000Z",
-  "doi": "10.5281/zenodo.25212201",
-  "zenodo": 25212201,
+  "published": "2026-12-16",
   "volume": "",
   "issue": "",
+  "doi": "10.5281/zenodo.25212201",
+  "zenodo": 25212201,
   "license": "CC-BY-4.0",
-  "previewToken": "y2fmytgyymytzdvims00mmqx",
   "info": {
     "contributions": "Solo authorship/research.",
     "conflicts": "None reported.",
@@ -81,5 +87,62 @@
     "dataSharing": "",
     "aiUse": "",
     "acknowledgments": ""
-  }
+  },
+  "references": [
+    {
+      "text": "Government of India. The Street Vendors (Protection of Livelihood and Regulation of Street Vending) Act, 2014. 2014."
+    },
+    {
+      "text": "Hart K. Informal income opportunities and urban employment in Ghana. J Mod Afr Stud. 1973;11(1):61-89."
+    },
+    {
+      "text": "Chen MA. The Informal Economy: Definitions, Theories and Policies. WIEGO Working Paper No. 1; 2012."
+    },
+    {
+      "text": "Roever S, Skinner C. Street vendors and cities. Environ Urban. 2016;28(2):359-374."
+    },
+    {
+      "text": "Bhowmik SK, ed. Street Vendors in the Global Urban Economy. Routledge; 2012."
+    },
+    {
+      "text": "Bayat A. Life as Politics: How Ordinary People Change the Middle East. Stanford University Press; 2013."
+    },
+    {
+      "text": "Chatterjee P. The Politics of the Governed: Reflections on Popular Politics in Most of the World. Columbia University Press; 2004."
+    },
+    {
+      "text": "Keohane RO, Nye JS. Power and Interdependence. Little, Brown; 1977."
+    },
+    {
+      "text": "Farrell H, Newman AL. Weaponized interdependence: How global economic networks shape state coercion. Int Secur. 2019;44(1):42-79."
+    },
+    {
+      "text": "Creswell JW, Plano Clark VL. Designing and Conducting Mixed Methods Research. 3rd ed. SAGE Publications; 2018."
+    },
+    {
+      "text": "Intergovernmental Panel on Climate Change. Climate Change 2014: Impacts, Adaptation, and Vulnerability. Cambridge University Press; 2014."
+    },
+    {
+      "text": "Heckathorn DD. Respondent-driven sampling: A new approach to the study of hidden populations. Soc Probl. 1997;44(2):174-199."
+    },
+    {
+      "text": "Cochran WG. Sampling Techniques. 3rd ed. Wiley; 1977."
+    }
+  ],
+  "figures": [
+    {
+      "n": 1,
+      "title": ""
+    },
+    {
+      "n": 2,
+      "title": ""
+    },
+    {
+      "n": 3,
+      "title": ""
+    }
+  ],
+  "previewToken": "y2fmytgyymytzdvims00mmqx",
+  "ingestedAt": "2026-12-16T08:51:49.914Z"
 }
