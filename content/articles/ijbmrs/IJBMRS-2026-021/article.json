@@ -1,7 +1,7 @@
 {
   "id": "IJBMRS-2026-021",
   "journal": "ijbmrs",
-  "status": "proof",
+  "status": "published",
   "type": "Original Research",
   "subject": [
     "Entrepreneurship",
@@ -74,8 +74,8 @@
   "received": "2026-11-30",
   "accepted": "2026-12-14T18:30:00.000Z",
   "published": "2026-12-16",
-  "volume": "",
-  "issue": "",
+  "volume": "2",
+  "issue": "6",
   "doi": "10.5281/zenodo.25212201",
   "zenodo": 25212201,
   "license": "CC-BY-4.0",
@@ -143,6 +143,6 @@
       "title": ""
     }
   ],
-  "previewToken": "y2fmytgyymytzdvims00mmqx",
-  "ingestedAt": "2026-12-16T08:51:49.914Z"
+  "ingestedAt": "2026-12-16T08:51:49.914Z",
+  "featured": true
 }
