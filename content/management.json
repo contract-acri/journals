@@ -1,7 +1,8 @@
 {
-  "updated": "2026-11-24T06:11:29.430Z",
+  "updated": "2026-12-22T07:56:52.029Z",
   "members": [
     {
+      "key": "mgmt",
       "role": "President",
       "group": "Management team",
       "photo": "/assets/people/u69371572df274e36.jpg?v=mwuaqxl9",
@@ -34,6 +35,37 @@
         "Innovation and Entrepreneurship",
         "Organisational Behaviour",
         "Strategic Management"
+      ],
+      "message": ""
+    },
+    {
+      "key": "controller",
+      "role": "Controller of Journals",
+      "group": "Management team",
+      "photo": "/assets/people/ud65ada56e8244514.jpg?v=mxyeu6ob",
+      "bio": "Manushi Choksi is an incoming BSBA student at Babson College, where she plans to concentrate in Entrepreneurship and Marketing, she was also Head Organizer of Udgam Model United Nations (UMUN) and co-founder of Since Us, a student-run event management company. Research interests include consumer psychology and branding, youth entrepreneurship, and participatory learning. She wants to center her research on education: how it can be reimagined, and how it can be used to change the world.",
+      "name": "Manushi Choksi",
+      "plainName": "Manushi Choksi",
+      "designation": "Student",
+      "department": "",
+      "affiliation": "",
+      "address": "",
+      "email": "",
+      "profile": "",
+      "country": "India",
+      "orcid": "",
+      "since": "2026",
+      "slug": "manushi-choksi",
+      "scholar": "",
+      "linkedin": "",
+      "website": "",
+      "interests": [
+        "consumer psychology",
+        "branding and advertising",
+        "youth entrepreneurship",
+        "participatory learning",
+        "Education: how it can be reimagined",
+        "and how it can be used to change the world"
       ],
       "message": ""
     }
