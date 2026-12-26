@@ -123,8 +123,13 @@ function cert_discard(p, u) {
 /** Issue one or more drafts: reference number, PDF, register (for /verify/) and email with the PDF attached. */
 function cert_issue(p, u) {
   need_(isOffice_(u), 'Not allowed.');
-  const ids = [].concat(p.ids || p.id || []).slice(0, 15), out = [];
+  const ids = [].concat(p.ids || p.id || []).slice(0, 15);
   need_(ids.length, 'Choose at least one certificate.');
+  return certIssueIds_(ids, u.email);
+}
+/** Issue drafts: reference number, PDF on the letterhead, register, email. by = the issuer's email or 'system'. */
+function certIssueIds_(ids, by) {
+  const out = [], u = { email: by };
   ids.forEach(id => {
     try {
       const c = certRow_(id); if (c.status !== 'draft') { out.push({ id: id, ok: false, error: 'Already issued.' }); return; }

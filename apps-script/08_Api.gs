@@ -11,7 +11,7 @@ const PUBLIC = {
   // Anyone can check that a letter, certificate or committee decision with an ACRIJ reference number is genuine.
   'public.verify': public_verify,
   // Conferences: live status, registration without an account, the registrant's own link (cancel, feedback). Site search terms.
-  'conf.info': conf_info, 'conf.register': conf_register, 'conf.reg': conf_reg, 'conf.cancel': conf_cancel, 'conf.feedback': conf_feedback, 'public.searchLog': public_searchLog, 'public.joinApply': public_joinApply, 'public.joinInfo': public_joinInfo,
+  'conf.info': conf_info, 'conf.register': conf_register, 'conf.reg': conf_reg, 'conf.cancel': conf_cancel, 'conf.feedback': conf_feedback, 'public.searchLog': public_searchLog, 'public.joinApply': public_joinApply, 'public.experience': public_experience, 'public.joinInfo': public_joinInfo,
 };
 const PRIVATE = {
   'auth.logout': (p, u) => auth_logout(p), 'auth.me': auth_me, 'auth.profile': auth_profile,
@@ -37,9 +37,10 @@ const PRIVATE = {
   // Ethics Committee (portal session)
   'ec.list': ec_list, 'ec.get': ec_get, 'ec.refer': ec_refer, 'ec.apply': ec_apply, 'ec.upload': ec_upload, 'ec.file': ec_file, 'ec.respond': ec_authorRespond,
   'ec.comment': ec_comment, 'ec.request': ec_requestDocs, 'ec.decide': ec_decide, 'ec.withdraw': ec_withdraw, 'ec.letter': ec_letter, 'ec.forSub': ec_forSub,
-  'com.members': com_members, 'com.setMember': com_setMember, 'growth.stats': growth_stats, 'office.sig': office_sigs,
+  'com.members': com_members, 'com.setMember': com_setMember, 'growth.stats': growth_stats, 'my.docs': my_docs, 'my.licence': my_licence, 'my.appointmentFile': my_appointmentFile, 'adm.actAs': adm_actAs, 'adm.actAsEnd': adm_actAsEnd, 'adm.actAsLog': adm_actAsLog,
+  'office.sig': office_sigs,
   // JSAM (JSAM session only, signed in on /jsam/), plus the journal's reply to a JSAM notice (portal session)
-  'jsam.dash': jsam_dash, 'jsam.get': jsam_get, 'jsam.open': jsam_open, 'jsam.comment': jsam_comment, 'jsam.act': jsam_act, 'jsam.file': jsam_file, 'jsam.record': jsam_record, 'jsam.members': jsam_members, 'jsam.setMember': jsam_setMember,
+  'jsam.dash': jsam_dash, 'jsam.get': jsam_get, 'jsam.open': jsam_open, 'jsam.comment': jsam_comment, 'jsam.act': jsam_act, 'jsam.file': jsam_file, 'jsam.record': jsam_record, 'jsam.askAuthors': jsam_askAuthors, 'jsam.members': jsam_members, 'jsam.setMember': jsam_setMember,
   'jnotice.list': jsam_notices, 'jnotice.respond': jsam_journalRespond,
   // Certificates (drafts → preview → issue), conferences, search insights
   'certs.list': cert_list, 'certs.preview': cert_preview, 'certs.update': cert_update, 'certs.discard': cert_discard, 'certs.issue': cert_issue, 'certs.resend': cert_resend, 'certs.revoke': cert_revoke, 'certs.file': cert_file, 'certs.make': cert_make, 'certs.mine': cert_mine,
@@ -57,6 +58,7 @@ function doPost(e) {
   // RFC 8058 one-click unsubscribe from mail clients: POST <exec>?lu=<token>
   if (e && e.parameter && e.parameter.lu) { try { oneClickUnsub_(e.parameter.lu); } catch (x) { } return json_({ ok: true }); }
   try {
+    ACT_ = null;
     p = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     const a = p.action;
     if (PUBLIC[a]) return json_(PUBLIC[a](p));
@@ -64,6 +66,7 @@ function doPost(e) {
       const u = session_(p.token);
       // A JSAM session (signed in on /jsam/) can only be used for JSAM. The portal session cannot take JSAM actions.
       if (u._scope === 'jsam' && !/^(jsam\.|auth\.(me|logout))/.test(a)) throw new Error('AUTH');
+      if (u._actor) actAsGuard_(a, p, u);
       return json_(PRIVATE[a](p, u));
     }
     return json_({ ok: false, error: 'Unknown action.' });
@@ -83,7 +86,7 @@ function aesCode_(m) {
     [/Incorrect email or password/i, 'AES-AUTH-410'], [/verify your email/i, 'AES-AUTH-412'],
     [/expired on|link (has )?expired|reset link has expired/i, 'AES-LINK-410'], [/link is invalid|invalid or has|already been used|has been replaced/i, 'AES-LINK-404'],
     [/GitHub 401|GitHub 403|Bad credentials/i, 'AES-GH-401'], [/GitHub 404/i, 'AES-GH-404'], [/GitHub (409|422)/i, 'AES-GH-409'], [/GitHub \d{3}/i, 'AES-GH-500'],
-    [/SEF is not set up|SEF: Invalid API key|SEF: .*(disabled|scope)/i, 'AES-SEF-401'], [/SEF( could not| sent an unexpected|: (Temporary|request refused))/i, 'AES-SEF-502'], [/^SEF: /i, 'AES-VAL-409'],
+    [/SEF is not set up|SEF: Invalid API key|SEF: .*(disabled|scope)/i, 'AES-SEF-401'], [/SEF( could not| sent an unexpected|: (Temporary|request refused))/i, 'AES-SEF-502'], [/^SEF: /i, 'AES-VAL-409'], [/SEF returned an unexpected|encrypted part could not be read|part number is not valid/i, 'AES-SEF-502'],
     [/Search Console: .*(cannot see|permission)/i, 'AES-GSC-403'], [/Search Console/i, 'AES-GSC-500'],
     [/already registered|already sent your feedback|already cancelled|already issued|Only drafts|Only issued|Only accepted|can no longer be changed|is archived|has already started|not open\b|not accepting papers|Registration (is|has) closed|Registration opens|is not published yet|have not been issued yet|already has this manuscript|is not an active Editorial Fellow|is an author of the manuscript|can no longer be changed|withdrawn this task|fellowship with this journal is not active|lasts at most one year|consent of a parent|already applied for this position|already been decided|not taking applications|Too many applications|Attach your CV|at least \d+ characters|Students under 18|Choose the position|invitation link is not valid|already has an open invitation|no longer open|can sign as|can send an invitation signed|has no Editor-in-Chief yet|Set up the President/i, 'AES-VAL-409'],
     [/Zenodo (401|403)/i, 'AES-ZEN-401'], [/Zenodo (400|422)/i, 'AES-ZEN-400'], [/Zenodo 404|PDF could not be found/i, 'AES-ZEN-404'], [/Zenodo/i, 'AES-ZEN-500'],
@@ -91,9 +94,10 @@ function aesCode_(m) {
     [/ZeptoMail 401|BREVO_KEY|ZEPTO_TOKEN|unauthori[sz]ed/i, 'AES-MAIL-401'], [/ZeptoMail 4\d\d|sender|not verified/i, 'AES-MAIL-422'], [/daily (email )?(quota|limit)|Service invoked too many times for one day: email/i, 'AES-MAIL-429'],
     [/Missing sheet/i, 'AES-SHEET-404'], [/No item with the given ID|DriveApp|Access denied: Drive/i, 'AES-DRIVE-404'],
     [/too many times|timed out|Exceeded maximum execution|Lock|Service (Spreadsheets|unavailable)|try again later/i, 'AES-SRV-429'],
+    [/Not while acting as someone|acting as someone|act as someone|another admin|your own account/i, 'AES-AUTH-403'],
     [/permission|not allowed|admins only|only (an |the )?(admin|editor|editorial)|editorial office only|not your/i, 'AES-AUTH-403'],
     [/No article with the DOI|No article e\d|No journal has the code|needs JSAM admission|with the Ethics Committee|not accepting new submissions|cannot publish new articles|already has this status|case is closed|already decided|already closed|already used for|a JSAM (action|decision)|has not asked you|does not apply to this kind/i, 'AES-VAL-409'],
-    [/JSAM Administrator|not part of JSAM|Sign in on the JSAM page|serve on this journal|conflict of interest|Chair or the Member Secretary|only committee members|only the (chair|editors|Editor-in-Chief|Strategist)|for members of the Ethics Committee|do not have access to this ethics|management team, the Strategist|Strategist does not/i, 'AES-AUTH-403'],
+    [/JSAM Administrator|ACRI Journals admin can take JSAM|not part of JSAM|Sign in on the JSAM page|serve on this journal|conflict of interest|Chair or the Member Secretary|only committee members|only the (chair|editors|Editor-in-Chief|Strategist)|for members of the Ethics Committee|do not have access to this ethics|management team, the Strategist|Strategist does not/i, 'AES-AUTH-403'],
     [/can no longer|already (submitted|signed|invited|responded)|not awaiting|is not (sending|active|open)|only drafts|at this stage|cannot be (edited|withdrawn|changed)/i, 'AES-VAL-409'],
     [/^(please|enter|choose|add|write|upload|set|check|this |the |name|title|journal|slug|code|password|article id|repository|explain|describe|give|list|studies with|files must|file missing|unknown|no |.+ (is|are) (required|not valid|too large))/i, 'AES-VAL-422'],
   ];

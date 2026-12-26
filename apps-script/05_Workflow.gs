@@ -24,6 +24,8 @@ function journalStaff_(slug, role) {
 function officeEmails_(slug) {
   const j = journalRow_(slug), out = [];
   out.push(j.officeEmail);
+  // The person appointed Controller of Journals gets their own copy too, not only the controller@ mailbox.
+  try { networkStaffEmails_(['controller']).forEach(e => out.push(e)); } catch (e) { }
   journalStaff_(slug, 'admin').forEach(u => out.push(u.email));
   return out.filter((e, i, a) => a.indexOf(e) === i);
 }
@@ -222,7 +224,10 @@ function sub_get(p, u) {
     v.proofUrl = siteUrl_() + '/proofs/' + s.previewToken + '/';
     v.proofPdf = siteUrl_() + '/proofs/' + s.previewToken + '/' + s.id.toLowerCase() + '.pdf';
   }
-  if (s.status === 'published') v.articleUrl = articleUrl_(s);
+  if (s.status === 'published') {
+    v.articleUrl = articleUrl_(s);
+    if (['admin', 'office', 'eic'].indexOf(role) >= 0) { const f = s.flags || {}; v.doiState = { registered: !!f.doiRegistered, url: f.zenodoUrl || '', pending: !!f.doiPending, tries: Number(f.doiTries) || 0, error: f.doiError || '', next: f.doiNext || '', zenodoId: s.zenodoId || '', connected: !!prop_('ZENODO_TOKEN') }; }
+  }
   const reviews = where_('Reviews', r => r.subId === s.id);
   const acts = where_('Activity', a => a.subId === s.id);
   if (role === 'author') {
@@ -321,11 +326,15 @@ function ed_inviteReviewer(p, u) {
       r = insert_('Users', { id: uid_('U'), email: email, given: p.given, family: p.family, affiliation: p.affiliation || '', passHash: '', salt: token_().slice(0, 16), verified: true, reviewer: true, roles: {}, status: 'invited', created: now_() });
     }
     need_(!where_('Reviews', x => x.subId === s.id && x.reviewerId === r.id && String(x.version) === String(s.version) && x.status !== 'cancelled').length, 'This reviewer is already invited for this version.');
-    if (!p.force) {
+    // The reviewer's own limits (pause, maximum at a time). "Invite anyway" sets them aside: the reason is recorded and shown to JSAM.
+    const limits = () => {
       need_(!(r.reviewPauseUntil && String(r.reviewPauseUntil).slice(0, 10) >= today_()), nameOf_(r) + ' is not taking reviews until ' + String(r.reviewPauseUntil).slice(0, 10) + (r.reviewNote ? ' (' + r.reviewNote + ')' : '') + '. Invite someone else, or tick "invite anyway".');
       const busy = where_('Reviews', x => x.reviewerId === r.id && ['invited', 'accepted'].indexOf(x.status) >= 0).length;
       need_(!r.reviewMax || busy < Number(r.reviewMax), nameOf_(r) + ' has asked for at most ' + r.reviewMax + ' review(s) at a time and already has ' + busy + '. Invite someone else, or tick "invite anyway".');
-    }
+    };
+    if (!p.force) limits();
+    else { try { limits(); } catch (e) { need_(String(p.forceReason || '').trim().length >= 10, String(e.message) + ' To invite anyway, give the reason (it is recorded).'); recordExemption_(s, u, 'Reviewer\'s own limits: ' + e.message, String(p.forceReason).trim()); } }
+
     const n = where_('Reviews', x => x.subId === s.id).reduce((m, x) => Math.max(m, Number(x.number) || 0), 0);
     const prev = where_('Reviews', x => x.subId === s.id && x.reviewerId === r.id)[0];
     const rv = insert_('Reviews', { id: uid_('R'), subId: s.id, version: s.version, reviewerId: r.id, number: prev ? prev.number : n + 1, status: 'invited', invitedBy: u.id, invitedAt: now_(), due: '', reminders: 0, token: token_() });

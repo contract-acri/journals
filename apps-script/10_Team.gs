@@ -386,7 +386,7 @@ function termsTick() {
         if (left <= n && rem.indexOf(tag) < 0) {
           const x = find_('Users', 'id', a.userId), j = journalRow_(a.journal);
           const renewed = where_('Appointments', b => b.renewalOf === a.id && ['pending', 'active'].indexOf(b.status) >= 0).length;
-          mailTemplate_('term_reminder', x.email, { name: x.given, role: roleLabel_(a), journal: j.name, end: fmtD_(end), days: left, renewed: renewed }, { journal: a.journal, cc: renewed ? [] : officeEmails_(a.journal) });
+          mailTemplate_('term_reminder', x.email, { name: x.given, role: roleLabel_(a), journal: j.name, end: fmtD_(end), days: left, renewed: renewed }, { journal: a.journal, cc: renewed ? [] : officeEmails_(a.journal) }); // office copies go separately (sendMail_)
           update_('Appointments', 'id', a.id, { reminded: rem + ' ' + tag });
         }
       });

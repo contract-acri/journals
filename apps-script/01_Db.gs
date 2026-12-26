@@ -79,5 +79,7 @@ function withLock_(fn) {
 }
 
 function log_(subId, userId, action, detail, authorVisible) {
+  // While an admin acts as someone (29_ActAs.gs), the entry says who really did it.
+  if (typeof ACT_ !== 'undefined' && ACT_ && userId === ACT_.as.id) detail = (detail || '') + ' [by ' + nameOf_(ACT_.by) + ', acting as this person]';
   insert_('Activity', { ts: now_(), subId: subId, userId: userId || 'system', action: action, detail: detail || '', author: authorVisible ? 'yes' : '' });
 }

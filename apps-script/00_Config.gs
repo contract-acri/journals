@@ -23,7 +23,7 @@
  */
 
 /** AES: the ACRI Editorial System. Bump the version with every code update. */
-const AES = { NAME: 'AES', FULL: 'ACRI Editorial System', VERSION: '2.5.0' };
+const AES = { NAME: 'AES', FULL: 'ACRI Editorial System', VERSION: '2.6.0' };
 
 const CFG = {
   APP: 'ACRI Journals',

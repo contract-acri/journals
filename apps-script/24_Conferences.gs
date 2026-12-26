@@ -304,7 +304,7 @@ function conferencesTick() {
       if (t > end && !c.draftsAt) {
         const anyone = confRegs_(c).some(r => String(r.attended) === 'true') || where_('ConfPapers', x => x.confId === c.id && /accepted|forwarded/.test(x.status)).length;
         if (anyone) confDrafts_(c);
-        else if (!(c.details || {}).attendanceAsked) { mailTemplate_('conf_mark_attendance', controllerEmail_(), { conf: c.name, link: portalUrl_('admin/conferences?id=' + c.id) }, {}); update_('Conferences', 'id', c.id, { details: Object.assign({}, c.details || {}, { attendanceAsked: true }) }); }
+        else if (!(c.details || {}).attendanceAsked) { mailTemplate_('conf_mark_attendance', officeEmails_(NETWORK), { conf: c.name, link: portalUrl_('admin/conferences?id=' + c.id) }, {}); update_('Conferences', 'id', c.id, { details: Object.assign({}, c.details || {}, { attendanceAsked: true }) }); }
       }
       if (t >= addDaysTo_(end, CONF_FEEDBACK_AFTER) && !c.feedbackSentAt && t < addDaysTo_(end, CONF_DELETE_AFTER)) { if (confSendFeedback_(c)) update_('Conferences', 'id', c.id, { feedbackSentAt: now_() }); }
       if (t >= addDaysTo_(end, CONF_DELETE_AFTER)) confPurge_(c);

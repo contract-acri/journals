@@ -266,7 +266,7 @@ export function extraPolicies(site) {
 <h2>4. Honesty</h2><p>Applicants must give accurate information. False or misleading claims, for example about degrees, positions or publications, lead to the application being declined or the appointment being ended.</p>` },
 
 { slug: 'certificates-and-recognition', group: 'People & conduct', title: 'Certificates and Recognition', summary: 'The certificates ACRI Journals issues, and what they mean.', html: `
-<ul><li><b>Certificate of Publication</b>: for each author of a published article.</li>
+<ul><li><b>Certificate of Publication</b>: for each author of a published article. It is issued and emailed automatically as soon as the article's DOI is registered, and every author can download it, with the article's <b>Publishing Licence and Author Agreement</b> (the CC BY 4.0 licence, copyright, the declarations made at submission and the permanence of the version of record), from <b>My documents</b> on their AES dashboard. Members of the editorial team find their signed agreement and Letter of Appointment there too.</li>
 <li><b>Certificate of Peer Review</b>: for each completed review. Because peer review is double-blind, it names the journal and the month, not the manuscript.</li>
 <li><b>Certificates of Participation and of Presentation</b>: for people who attended a conference hosted by ACRI Journals (as recorded by the organisers), and for the presenting author of each accepted paper.</li>
 <li><b>Letter of Appointment</b>: for every editorial and management appointment, setting out the role and its responsibilities.</li>

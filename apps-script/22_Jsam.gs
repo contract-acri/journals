@@ -5,6 +5,7 @@
  *  - Members are drawn automatically from the confirmed editorial boards of ACRI's own journals. They are private:
  *    never shown on the website or to journals. They see cases (except cases about a journal they serve on),
  *    comment and give recommendations. The JSAM Administrator chooses who gets new-case emails.
+ *  - (AES 2.6: every admin now has full JSAM access and can take JSAM actions; the text below is the earlier rule.)
  *  - Only ONE person takes JSAM actions: the JSAM Administrator (the main ACRI Journals admin, set in
  *    Settings → Committees → JSAM_ADMIN_EMAIL; by default the first address in ADMIN_EMAILS).
  *  - Admission: every new journal (hosted or ACRI's own) needs a JSAM admission decision before it can be created.
@@ -42,16 +43,18 @@ function jsamAdminEmail_() {
   if (set) return set;
   return prop_('ADMIN_EMAILS', '').split(',').map(normEmail_).filter(Boolean)[0] || '';
 }
-function isJsamAdmin_(u) { return isAdmin_(u) && normEmail_(u.email) === jsamAdminEmail_(); }
+/** Every ACRI Journals admin has full JSAM access (AES 2.6). JSAM_ADMIN_EMAIL is now only the address that receives JSAM mail. */
+function isJsamAdmin_(u) { return isAdmin_(u); }
 /** 'admin' (the JSAM Administrator), 'member', or null. */
 function jsamRoleOf_(u) {
   if (isJsamAdmin_(u)) return 'admin';
   return committeeMembers_('jsam').some(m => m.userId === u.id) ? 'member' : null;
 }
 function needJsam_(u, admin) {
-  need_(u._scope === 'jsam', 'Sign in on the JSAM page (' + siteUrl_().replace(/^https?:\/\//, '') + '/jsam/) to use JSAM.');
+  // Admins use JSAM from their normal portal session too; members sign in on the JSAM page.
+  need_(u._scope === 'jsam' || isAdmin_(u), 'Sign in on the JSAM page (' + siteUrl_().replace(/^https?:\/\//, '') + '/jsam/) to use JSAM.');
   const r = jsamRoleOf_(u); need_(r, 'You are not part of JSAM.');
-  if (admin) need_(r === 'admin', 'Only the JSAM Administrator can take JSAM actions.');
+  if (admin) need_(r === 'admin', 'Only an ACRI Journals admin can take JSAM actions.');
   return r;
 }
 function jsCase_(id) { const c = find_('JsamCases', 'id', id); need_(c, 'JSAM case not found.'); return c; }
@@ -310,7 +313,7 @@ function jsam_record(p, u) {
   const s = all_('Submissions').find(x => x.id === c.id) || null;
   const out = { ok: true, id: c.id, journal: c.journal, journalName: j.name, code: j.code, role: role, checkedAt: now_() };
   // What the published article page says
-  if (pub) out.published = { title: pub.title + (pub.subtitle ? ': ' + pub.subtitle : ''), type: pub.type, received: pub.received || '', accepted: pub.accepted || '', published: pub.published || '', volume: pub.volume || '', issue: pub.issue || '', doi: pub.doi || '', articleNumber: pub.elocator || ('e' + c.id.split('-').slice(1).join('')),
+  if (pub) out.published = { title: pub.title + (pub.subtitle ? ': ' + pub.subtitle : ''), type: pub.type, received: dateIst_(pub.received), accepted: dateIst_(pub.accepted), published: dateIst_(pub.published), volume: pub.volume || '', issue: pub.issue || '', doi: pub.doi || '', articleNumber: pub.elocator || ('e' + c.id.split('-').slice(1).join('')),
     peerReview: pub.peerReview || (EDITOR_ONLY_TYPES.indexOf(pub.type) >= 0 ? 'Not externally peer reviewed (editorial review only)' : 'Double-blind peer review'), authors: (pub.authors || []).map(a => ((a.given || '') + ' ' + (a.family || '')).trim()), conflicts: (pub.info || {}).conflicts || '', addedToSite: pub.ingestedAt || '', url: siteUrl_() + '/journals/' + c.journal + '/fullarticle/' + c.id.toLowerCase() + '/' };
   // The AES record
   const reviews = s ? where_('Reviews', r => r.subId === s.id) : [], acts = s ? where_('Activity', a => a.subId === s.id) : [], files = s ? where_('Files', f => f.subId === s.id) : [];
@@ -335,6 +338,7 @@ function jsam_record(p, u) {
   out.timeline = T.filter(x => x.ts).sort((a, b) => String(a.ts).localeCompare(String(b.ts)));
   out.commits = commits;
   out.findings = jsamFindings_(out, s, reviews);
+  try { jsamRecordExtra_(out, s, role); } catch (e) { console.error('record extra', e); }
   // Log the examination (in the case, if one is chosen)
   const cs = p.caseId ? find_('JsamCases', 'id', p.caseId) : null;
   insert_('JsamLog', { ref: cs ? cs.ref : 'RECORD', ts: now_(), caseId: cs ? cs.id : '', journal: c.journal, action: 'record_examined', reason: 'Editorial record of ' + c.id + ' examined. Findings: ' + out.findings.filter(f => f.level !== 'ok').map(f => f.text).join(' | ').slice(0, 4000), by: u.id, byEmail: u.email, prevStatus: '', newStatus: '', letterFileId: '', notified: '' });
@@ -347,7 +351,7 @@ function jsam_record(p, u) {
 }
 /** Automatic checks. red = contradicts the published record; amber = needs explaining; ok = consistent. */
 function jsamFindings_(o, s, reviews) {
-  const F = [], P = o.published, d10 = (x) => String(x || '').slice(0, 10);
+  const F = [], P = o.published, d10 = (x) => dateIst_(x);
   const add = (level, text) => F.push({ level: level, text: text });
   const reviewed = P ? !/not externally peer reviewed/i.test(P.peerReview) : true;
   if (!s) add('red', 'There is no submission record in AES for ' + o.id + '. The article did not go through the AES submission and peer review workflow; it was added to the website directly' + (P && P.addedToSite ? ' on ' + fmtD_(P.addedToSite) : '') + (o.commits.length ? ' (repository commit by ' + o.commits[o.commits.length - 1].by + ')' : '') + '. AES therefore holds no reviewer invitations, reports or editorial decision for it.');

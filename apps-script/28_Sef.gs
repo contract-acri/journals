@@ -13,6 +13,9 @@
 const SEF_DEFAULT_ENDPOINT = 'https://script.google.com/macros/s/AKfycbzVn9bI7b4zXV3FiY2___C-vT-_yMFiLi0tRBaAqfguel6vFrmETnM3M9Bduwf1L0X9WQ/exec';
 const SEF_CHUNK = 4194304;
 const SEF_EDITORIAL = ['admin', 'office', 'eic', 'senior', 'editor'];
+// SEF's message and file IDs are random base64url (letters, digits, '_' and '-'), 16 to 40 characters: the same rule as SEF's own router.
+const SEF_ID = /^[A-Za-z0-9_-]{16,40}$/;
+function sefId_(v, what) { const x = String(v || ''); need_(SEF_ID.test(x), 'SEF returned an unexpected ' + what + ' identifier. Please try again.'); return x; }
 
 function sefCall_(method, path, json, bin) {
   const key = prop_('SEF_API_KEY', ''); need_(key, 'SEF is not set up yet: add the SEF API key in Admin → Settings → Secure file sending (SEF).');
@@ -55,32 +58,34 @@ function sef_create(p, u) {
   const secret = p.classification === 'secret';
   const days = Math.min(Math.max(Math.round(Number(p.expiresDays) || 14), 1), secret ? 7 : 30);
   const o = sefCall_('POST', '/api/messages', { subject: subject, bodyEnc: String(p.bodyEnc || ''), recipients: recips, mode: 'personal', classification: secret ? 'secret' : 'work', expiresDays: days, allowDownload: p.allowDownload !== false, requireVerify: p.requireVerify !== false });
+  sefId_(o.id, 'message');
   insert_('SefMessages', { id: o.id, subId: s ? s.id : '', journal: s ? s.journal : '', subject: subject, recipients: recips, files: [].concat(p.fileNames || []).map(String).slice(0, 50), classification: secret ? 'secret' : 'work', expires: new Date(Date.now() + days * 864e5).toISOString(), by: u.id, status: 'draft', created: now_() });
   return { ok: true, id: o.id };
 }
 /** 2. Register a file (name and type arrive encrypted). */
 function sef_file(p, u) {
   const m = sefRow_(p.id, u, true); need_(m.status === 'draft', 'This message has already been sent.');
-  const o = sefCall_('POST', '/api/messages/' + encodeURIComponent(m.id) + '/files', { nameEnc: p.nameEnc, typeEnc: p.typeEnc, size: Number(p.size), chunkSize: SEF_CHUNK, ivBase: p.ivBase, settings: p.settings || undefined });
-  return { ok: true, fileId: o.fileId, chunks: o.chunks };
+  const o = sefCall_('POST', '/api/messages/' + sefId_(m.id, 'message') + '/files', { nameEnc: p.nameEnc, typeEnc: p.typeEnc, size: Number(p.size), chunkSize: SEF_CHUNK, ivBase: p.ivBase, settings: p.settings || undefined });
+  return { ok: true, fileId: sefId_(o.fileId, 'file'), chunks: o.chunks };
 }
 /** 3. Upload one encrypted 4 MB part (base64url). */
 function sef_part(p, u) {
   const m = sefRow_(p.id, u, true); need_(m.status === 'draft', 'This message has already been sent.');
-  need_(/^[A-Za-z0-9_-]+$/.test(String(p.bin || '')) && /^[A-Za-z0-9]+$/.test(String(p.fileId || '')), 'Bad upload.');
-  sefCall_('PUT', '/api/messages/' + encodeURIComponent(m.id) + '/files/' + p.fileId + '/parts/' + Number(p.n), null, p.bin);
+  need_(/^[A-Za-z0-9_-]+$/.test(String(p.bin || '')), 'The encrypted part could not be read. Please try again.');
+  const n = Number(p.n); need_(n >= 1 && n <= 99999 && Math.round(n) === n, 'The part number is not valid. Please try again.');
+  sefCall_('PUT', '/api/messages/' + sefId_(m.id, 'message') + '/files/' + sefId_(p.fileId, 'file') + '/parts/' + n, null, p.bin);
   return { ok: true };
 }
 function sef_complete(p, u) {
   const m = sefRow_(p.id, u, true);
-  sefCall_('POST', '/api/messages/' + encodeURIComponent(m.id) + '/files/' + String(p.fileId).replace(/[^A-Za-z0-9]/g, '') + '/complete', {});
+  sefCall_('POST', '/api/messages/' + sefId_(m.id, 'message') + '/files/' + sefId_(p.fileId, 'file') + '/complete', {});
   return { ok: true };
 }
 /** 4. Send: SEF emails each recipient their personal link. The key is passed through, never kept. */
 function sef_send(p, u) {
   const m = sefRow_(p.id, u, true); need_(m.status === 'draft', 'This message has already been sent.');
   need_(/^[A-Za-z0-9_-]{43}$/.test(String(p.linkKey || '')), 'Missing key.');
-  const o = sefCall_('POST', '/api/messages/' + encodeURIComponent(m.id) + '/send', { linkKey: p.linkKey });
+  const o = sefCall_('POST', '/api/messages/' + sefId_(m.id, 'message') + '/send', { linkKey: p.linkKey });
   update_('SefMessages', 'id', m.id, { status: 'sent', sentAt: now_(), delivered: Number(o.delivered || 0) });
   if (m.subId) log_(m.subId, u.id, 'sef', 'Sent securely through SEF to ' + (m.recipients || []).map(r => r.name || r.email).join(', ') + ' (' + (m.files || []).length + ' file' + ((m.files || []).length === 1 ? '' : 's') + ')');
   return { ok: true, delivered: o.delivered, failed: o.failed || [], message: 'Sent. SEF has emailed ' + (o.delivered || 0) + ' recipient' + (o.delivered === 1 ? '' : 's') + ' a personal secure link.' + ((o.failed || []).length ? ' Not delivered to: ' + o.failed.join(', ') + '.' : '') };
@@ -96,13 +101,13 @@ function sef_list(p, u) {
 function sef_status(p, u) {
   const m = sefRow_(p.id, u, false);
   if (m.subId && m.by !== u.id) sefCanSub_(u, m.subId);
-  const o = sefCall_('GET', '/api/messages/' + encodeURIComponent(m.id) + '/status');
+  const o = sefCall_('GET', '/api/messages/' + sefId_(m.id, 'message') + '/status');
   if (o.state && o.state !== m.status && ['expired', 'revoked'].indexOf(o.state) >= 0) update_('SefMessages', 'id', m.id, { status: o.state });
   return { ok: true, state: o.state, recipients: (o.recipients || []).map(r => ({ name: r.name, email: r.email, joinedAt: r.joinedAt || '', openedAt: r.openedAt || '', checks: (r.identityChecks || r.checks || []).length || 0 })), files: o.files || [] };
 }
 function sef_revoke(p, u) {
   const m = sefRow_(p.id, u, false); need_(m.status === 'sent' || m.status === 'draft', 'This message is no longer active.');
-  sefCall_('POST', '/api/messages/' + encodeURIComponent(m.id) + '/revoke', {});
+  sefCall_('POST', '/api/messages/' + sefId_(m.id, 'message') + '/revoke', {});
   update_('SefMessages', 'id', m.id, { status: 'revoked' });
   if (m.subId) log_(m.subId, u.id, 'sef', 'Withdrew the SEF message "' + m.subject + '"');
   return { ok: true, message: 'Withdrawn. The links no longer work and SEF has removed the files.' };
@@ -111,7 +116,12 @@ function sef_revoke(p, u) {
 function sef_doc(p, u) {
   need_(isOffice_(u), 'Not allowed.');
   const ref = String(p.ref || '').trim().toUpperCase();
-  const l = all_('Letters').find(x => String(x.ref).toUpperCase() === ref); need_(l && l.fileId, 'No document with reference ' + ref + '.');
-  const f = DriveApp.getFileById(l.fileId), b = f.getBlob();
-  return { ok: true, name: f.getName(), mime: b.getContentType() || 'application/pdf', data: Utilities.base64Encode(b.getBytes()), subject: l.subject || '' };
+  need_(ref, 'Enter the reference number.');
+  // Registered letters and decisions (Letters), or issued certificates (Certs).
+  const l = all_('Letters').find(x => String(x.ref).toUpperCase() === ref);
+  const c = l ? null : all_('Certs').find(x => String(x.ref || '').toUpperCase() === ref && x.status === 'issued');
+  const fileId = (l && l.fileId) || (c && c.fileId);
+  need_(fileId, 'No document with reference ' + ref + '.');
+  const f = DriveApp.getFileById(fileId), b = f.getBlob();
+  return { ok: true, name: f.getName(), mime: b.getContentType() || 'application/pdf', data: Utilities.base64Encode(b.getBytes()), subject: l ? (l.subject || '') : (c.title || ref), email: c ? c.email || '' : '' };
 }

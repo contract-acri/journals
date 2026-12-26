@@ -101,7 +101,8 @@ function session_(token) {
   const u = find_('Users', 'id', uid);
   if (!u || u.status === 'disabled') throw new Error('AUTH');
   u.roles = effectiveRoles_(u);
-  u._scope = scope || '';
+  // "as:<admin id>": an admin acting as this person (29_ActAs.gs). Otherwise '' (portal) or 'jsam'.
+  if (/^as:/.test(scope || '')) { u._actor = scope.slice(3); u._scope = ''; } else u._scope = scope || '';
   return u;
 }
 
@@ -138,7 +139,9 @@ function need_(cond, msg) { if (!cond) throw new Error(msg || 'You do not have p
 
 function auth_me(p, u) {
   const out = publicUser_(u);
-  out.pendingAgreements = where_('Appointments', a => a.userId === u.id && a.status === 'pending').map(a => ({ id: a.id, token: a.token, journal: a.journal, role: a.role }));
+  // Letters of appointment are signed only by the person: not shown while an admin is acting as them.
+  out.pendingAgreements = u._actor ? [] : where_('Appointments', a => a.userId === u.id && a.status === 'pending').map(a => ({ id: a.id, token: a.token, journal: a.journal, role: a.role }));
+  if (u._actor) { const by = find_('Users', 'id', u._actor); out.actingAs = { by: nameOf_(by), byEmail: by ? by.email : '' }; }
   try { out.ethics = ethicsRoleOf_(u); out.jsam = jsamRoleOf_(u); out.scope = u._scope || ''; } catch (e) { }
   return { ok: true, user: out };
 }

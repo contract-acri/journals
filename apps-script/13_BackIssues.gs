@@ -131,10 +131,18 @@ function bi_registerDoi(p, u) {
     journal_pages: a.firstPage ? a.firstPage + (a.lastPage ? '-' + a.lastPage : '') : (a.elocator || ''), related_identifiers: rel,
     notes: 'Originally published ' + a.published + ' in ' + j.name + (old ? ' (DOI ' + old + ')' : '') + '. Archived by ACRI Journals.',
   };
-  const comm = prop_('ZENODO_COMMUNITY', ''); if (comm) meta.communities = [{ identifier: comm }];
-  let dep = zen_('post', '/deposit/depositions', { metadata: meta });
-  zen_('put', dep.links.bucket + '/' + a.id + '.pdf', null, pdf.getContent());
-  dep = zen_('post', '/deposit/depositions/' + dep.id + '/actions/publish');
+  meta.publisher = zenodoPublisher_();
+  // An unfinished draft from an earlier attempt is reused, so a failed try does not leave stray drafts on Zenodo.
+  let dep = null;
+  if (a.zenodoDraft) { try { const d = zen_('get', '/deposit/depositions/' + a.zenodoDraft); if (!d.submitted) dep = d; } catch (e) { } }
+  if (!dep) {
+    dep = zen_('post', '/deposit/depositions', { metadata: { upload_type: 'publication', publication_type: 'article', title: meta.title, creators: meta.creators, description: meta.description, access_right: 'open', license: meta.license } });
+    a.zenodoDraft = String(dep.id);
+    try { ghCommit_([{ path: base + '/article.json', text: JSON.stringify(a, null, 2) }], 'Zenodo draft: ' + a.id); } catch (e) { }
+  }
+  dep = zenodoPublishDep_(dep, a.id + '.pdf', pdf.getContent(), meta);
+  delete a.zenodoDraft;
+  try { zenodoCommunity_(dep.record_id || dep.id); } catch (e) { }
   if (p.makePrimary !== false) { if (old && old !== dep.doi) a.previousDoi = old; a.doi = dep.doi; }
   else a.additionalDoi = dep.doi;
   a.zenodo = String(dep.id); a.originalPublished = a.originalPublished || a.published;

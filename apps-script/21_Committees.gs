@@ -113,7 +113,8 @@ function com_setMember(p, u) {
 function ethicsDeciders_() { return committeeMembers_('ethics').filter(m => m.role === 'chair' || m.role === 'secretary'); }
 function ethicsRoleOf_(u) {
   const mem = committeeMembers_('ethics'), me = mem.find(m => m.userId === u.id), dec = mem.filter(m => m.role === 'chair' || m.role === 'secretary');
-  const adminActs = isAdmin_(u) && !dec.length; // "until committee members are appointed, the admin plays the role"
+  // AES 2.6: admins have full access: they can comment, recommend and record decisions like the Chair (conflicts of interest still apply).
+  const adminActs = isAdmin_(u);
   if (!me && !isOffice_(u)) return null;
   return { member: !!me || adminActs, role: me ? me.role : (adminActs ? 'admin' : 'office'), decide: (me && (me.role === 'chair' || me.role === 'secretary')) || adminActs, office: isOffice_(u), noCommittee: !mem.length };
 }

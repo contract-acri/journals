@@ -18,10 +18,13 @@ export const strip = (h = '') => String(h).replace(/<[^>]+>/g, '').replace(/\s+/
 export const slugify = (s = '') => String(s).toLowerCase().normalize('NFKD').replace(/[^\w\s-]/g, '').trim().replace(/[\s_]+/g, '-').replace(/-+/g, '-');
 
 const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
-export const fmtDate = (iso) => { if (!iso) return ''; const d = new Date(iso + 'T00:00:00Z'); return `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}, ${d.getUTCFullYear()}`; };
-export const fmtMonthYear = (iso) => { if (!iso) return ''; const d = new Date(iso + 'T00:00:00Z'); return `${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`; };
-export const year = (iso) => iso ? iso.slice(0, 4) : '';
-export const slashDate = (iso) => iso ? iso.replace(/-/g, '/') : '';
+/** Any date or timestamp → YYYY-MM-DD in India. AES used to store some dates as timestamps
+ *  ('2026-12-14T18:30:00.000Z' = 15 December in India), which printed as "undefined NaN, NaN". */
+export const isoDay = (v) => { const x = String(v || '').trim(); if (!x) return ''; if (/^\d{4}-\d{2}-\d{2}$/.test(x)) return x; const d = new Date(x); if (isNaN(d)) return x.slice(0, 10); return new Date(d.getTime() + 5.5 * 3600e3).toISOString().slice(0, 10); };
+export const fmtDate = (iso) => { iso = isoDay(iso); if (!iso) return ''; const d = new Date(iso + 'T00:00:00Z'); if (isNaN(d)) return ''; return `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}, ${d.getUTCFullYear()}`; };
+export const fmtMonthYear = (iso) => { iso = isoDay(iso); if (!iso) return ''; const d = new Date(iso + 'T00:00:00Z'); if (isNaN(d)) return ''; return `${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`; };
+export const year = (iso) => iso ? isoDay(iso).slice(0, 4) : '';
+export const slashDate = (iso) => iso ? isoDay(iso).replace(/-/g, '/') : '';
 
 // ---------- Authors ----------
 export const initials = (given = '') => given.split(/[\s-]+/).filter(Boolean).map(g => g[0].toUpperCase()).join('');

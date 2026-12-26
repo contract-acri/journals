@@ -90,13 +90,23 @@ function zen_(method, path, body, raw) {
   if (raw) { opt.payload = raw; opt.contentType = 'application/octet-stream'; }
   else if (body) { opt.payload = JSON.stringify(body); opt.contentType = 'application/json'; }
   const url = /^https?:/.test(path) ? path : zenodoBase_() + path;
-  const res = UrlFetchApp.fetch(url, opt), code = res.getResponseCode();
+  // Zenodo is often briefly busy (429, 5xx). Try three times before giving up.
+  let res, code;
+  for (let i = 0; i < 3; i++) {
+    if (i) Utilities.sleep(1500 * i);
+    res = UrlFetchApp.fetch(url, opt); code = res.getResponseCode();
+    if (code !== 429 && code < 500) break;
+  }
   if (code >= 300) throw new Error('Zenodo ' + code + ': ' + res.getContentText().slice(0, 400));
-  return res.getContentText() ? JSON.parse(res.getContentText()) : {};
+  const t = res.getContentText();
+  try { return t ? JSON.parse(t) : {}; } catch (e) { return {}; }
 }
 /** Create an unpublished deposition and reserve its DOI (called at acceptance). */
 function zenodoReserve_(sub, j) {
-  const d = zen_('post', '/deposit/depositions', { metadata: zenodoMeta_(sub, j, true) });
+  const m = zenodoMeta_(sub, j, true);
+  let d;
+  try { d = zen_('post', '/deposit/depositions', { metadata: m }); }
+  catch (e) { delete m.publisher; d = zen_('post', '/deposit/depositions', { metadata: m }); }
   return { id: String(d.id), doi: d.metadata.prereserve_doi.doi };
 }
 /** Full Zenodo metadata. Uses the published article (article.json in GitHub) when available, so the
@@ -115,6 +125,7 @@ function zenodoMeta_(sub, j, minimal) {
     keywords: (src.keywords || []).filter(String),
     publication_date: String(src.published || sub.published || today_()).slice(0, 10),
     journal_title: j.name, journal_volume: String(src.volume || ''), journal_issue: String(src.issue || ''),
+    publisher: zenodoPublisher_(),
   };
   if (minimal) { m.prereserve_doi = true; return m; }
   const url = articleUrl_(sub), jurl = siteUrl_() + '/journals/' + j.slug + '/';
@@ -130,9 +141,17 @@ function zenodoMeta_(sub, j, minimal) {
   const info = (a && a.info) || {};
   m.notes = (src.type || 'Article') + ' published in ' + j.name + (j.issnOnline ? ' (e-ISSN ' + j.issnOnline + ')' : '') + ' by ' + (siteConfig_().publisherName || CFG.LEGAL_ENTITY) + '. Version of record: ' + url +
     (info.funding ? ' Funding: ' + info.funding : '') + (info.conflicts ? ' Conflicts of interest: ' + info.conflicts : '');
-  const comm = prop_('ZENODO_COMMUNITY', '');
-  if (comm) m.communities = [{ identifier: comm }];
+  // Communities are NOT sent with the record: on Zenodo a community can hold a record for review, which leaves it
+  // unpublished as a draft. The record is published first and then offered to the community (zenodoCommunity_).
   return m;
+}
+/** Publisher shown on Zenodo and sent to DataCite (Zenodo's own default is "Zenodo"). */
+function zenodoPublisher_() { try { return siteConfig_().publisherName || CFG.LEGAL_ENTITY || 'ACRI Journals'; } catch (e) { return CFG.LEGAL_ENTITY || 'ACRI Journals'; } }
+/** After publishing, ask the ZENODO_COMMUNITY to include the record. Best effort: never blocks the DOI. */
+function zenodoCommunity_(recId) {
+  const comm = prop_('ZENODO_COMMUNITY', ''); if (!comm || !recId) return '';
+  try { zen_('post', '/records/' + recId + '/communities', { communities: [{ id: comm }] }); return 'requested'; }
+  catch (e) { return /already|409|exists/i.test(String(e.message)) ? 'included' : 'not requested: ' + String(e.message).slice(0, 120); }
 }
 /** The article PDF: the live site first, then the copy stored in GitHub (typeset or uploaded). */
 function articlePdfBytes_(journal, id) {
@@ -150,28 +169,51 @@ function ghBytes_(path) {
   if (r.download_url) return UrlFetchApp.fetch(r.download_url, { headers: { Authorization: 'Bearer ' + prop_('GITHUB_TOKEN') } }).getContent();
   return null;
 }
-/** Upload the PDF, send the full metadata and publish the deposition (registers the DOI with DataCite). */
+/** Upload the PDF, send the full metadata and publish the deposition (registers the DOI with DataCite).
+ *  Zenodo cannot publish a record without a file, so each step is checked before the next:
+ *  1 the PDF is in the record, 2 the metadata is saved, 3 publish, 4 Zenodo confirms the record is published. */
 function zenodoRegister_(sub, j) {
+  need_(prop_('ZENODO_TOKEN'), 'Zenodo is not connected: add the Zenodo token in Settings.');
   need_(sub.zenodoId, 'No Zenodo deposition for this article. Reserve a DOI first.');
-  let dep = zen_('get', '/deposit/depositions/' + sub.zenodoId);
-  if (dep.submitted && dep.state === 'done') return { doi: dep.doi, url: dep.links.record_html || dep.links.html };
-  if (dep.submitted) { try { dep = zen_('post', '/deposit/depositions/' + sub.zenodoId + '/actions/edit'); } catch (e) { } }
-  const pdf = articlePdfBytes_(sub.journal, sub.id);
-  need_(pdf, 'The article PDF could not be found (not on the website and not in GitHub). Wait for the website build to finish, then try again.');
-  if (!dep.submitted) {
-    (dep.files || []).forEach(f => zen_('delete', '/deposit/depositions/' + sub.zenodoId + '/files/' + f.id));
-    zen_('put', dep.links.bucket + '/' + sub.id + '.pdf', null, pdf);
-  }
-  const meta = zenodoMeta_(sub, j, false);
-  try { zen_('put', '/deposit/depositions/' + sub.zenodoId, { metadata: meta }); }
-  catch (e) { // Retry without optional fields Zenodo may reject, keeping everything required.
-    ['references', 'communities', 'notes', 'language'].forEach(k => delete meta[k]);
-    meta.related_identifiers = meta.related_identifiers.filter(r => r.scheme === 'url');
-    zen_('put', '/deposit/depositions/' + sub.zenodoId, { metadata: meta });
-  }
-  dep = zen_('post', '/deposit/depositions/' + sub.zenodoId + '/actions/publish');
-  return { doi: dep.doi, url: (dep.links && (dep.links.record_html || dep.links.html)) || '' };
+  const P = '/deposit/depositions/' + sub.zenodoId;
+  let dep = zen_('get', P);
+  if (dep.submitted && dep.state === 'done') return { doi: dep.doi, url: zenLink_(dep), already: true, community: zenodoCommunity_(dep.record_id || dep.id) };
+  if (dep.submitted) { try { dep = zen_('post', P + '/actions/edit'); } catch (e) { } }
+  const pdf = dep.submitted ? null : articlePdfBytes_(sub.journal, sub.id);
+  if (!dep.submitted) need_(pdf && pdf.length > 1000, 'The article PDF could not be found (not on the website and not in GitHub). Wait for the website build to finish, then try again.');
+  const pub = zenodoPublishDep_(dep, sub.id + '.pdf', pdf, zenodoMeta_(sub, j, false));
+  return { doi: pub.doi || (pub.metadata && pub.metadata.doi) || sub.doi, url: zenLink_(pub), community: zenodoCommunity_(pub.record_id || pub.id) };
 }
+/** The safe publish sequence for any deposition (articles and back issues):
+ *  1 the PDF is in the record, 2 the metadata is saved, 3 publish, 4 Zenodo confirms it is published.
+ *  pdf is null for a record that was already published once (Zenodo keeps its file). */
+function zenodoPublishDep_(dep, name, pdf, meta) {
+  const P = '/deposit/depositions/' + dep.id;
+  if (pdf) {
+    const files = zen_('get', P + '/files'), list = Array.isArray(files) ? files : [];
+    if (!list.some(f => f.filename === name && Number(f.filesize) === pdf.length)) {
+      list.forEach(f => { try { zen_('delete', P + '/files/' + f.id); } catch (e) { } });
+      need_(dep.links && dep.links.bucket, 'Zenodo did not give an upload address for this record. Open it on Zenodo, or reserve a new DOI.');
+      zen_('put', dep.links.bucket + '/' + encodeURIComponent(name), null, pdf);
+      const now = zen_('get', P + '/files');
+      need_(Array.isArray(now) && now.some(f => f.filename === name && Number(f.filesize) > 0), 'Zenodo: the PDF did not arrive in the record. Please try again.');
+    }
+  }
+  delete meta.communities;
+  try { zen_('put', P, { metadata: meta }); }
+  catch (e) { // Retry with the required fields only, if Zenodo rejects an optional one.
+    ['references', 'notes', 'language', 'publisher'].forEach(k => delete meta[k]);
+    meta.related_identifiers = (meta.related_identifiers || []).filter(r => r.scheme === 'url');
+    zen_('put', P, { metadata: meta });
+  }
+  let pub = {};
+  try { pub = zen_('post', P + '/actions/publish'); }
+  catch (e) { const chk = zen_('get', P); if (!(chk.submitted && chk.state === 'done')) throw e; pub = chk; }
+  for (let i = 0; i < 3 && !(pub.submitted && pub.state === 'done'); i++) { Utilities.sleep(2000); pub = zen_('get', P); }
+  need_(pub.submitted && pub.state === 'done', 'Zenodo: the files and details are saved but Zenodo has not published the record yet (state: ' + (pub.state || 'draft') + '). AES will try again automatically.');
+  return pub;
+}
+function zenLink_(d) { return (d.links && (d.links.record_html || d.links.html)) || ''; }
 function abstractHtml_(sub) {
   const a = sub.abstract;
   if (!a) return '';
@@ -187,7 +229,47 @@ function articleUrl_(sub) { return siteUrl_() + '/journals/' + sub.journal + '/f
  *   gmail → always send from the Google account that owns the script (MailApp).
  *  Gmail fallback sends FROM the script owner's address (display name and Reply-To are kept), and has a
  *  daily quota (about 100/day on a free Gmail, 1,500/day on Google Workspace). */
+/** Send an email. AES 2.6: ACRI's own people never appear on an email to someone else.
+ *  Every internal recipient (admins, the Controller of Journals, management, strategists, and AES's own mailboxes)
+ *  gets a separate copy, so outsiders never see an internal address and staff never see each other's.
+ *  External recipients of the same email (e.g. co-authors) still receive it together. Bcc is left as it is.
+ *  opts.together = true sends exactly as given (one email). */
 function sendMail_(to, subject, html, opts) {
+  opts = opts || {};
+  const addr = (x) => normEmail_(typeof x === 'string' ? x : (x && x.email) || '');
+  const tos = (Array.isArray(to) ? to : [to]).filter(x => addr(x));
+  const ccs = [].concat(opts.cc || []).filter(x => addr(x));
+  if (opts.together || tos.length + ccs.length <= 1) return sendMailOne_(tos, subject, html, opts);
+  const isIn = internalEmail_, seen = {};
+  const inner = tos.concat(ccs).filter(x => isIn(addr(x)) && !seen[addr(x)] && (seen[addr(x)] = 1));
+  const outTo = tos.filter(x => !isIn(addr(x))), outCc = ccs.filter(x => !isIn(addr(x)));
+  const one = Object.assign({}, opts, { cc: [] });
+  if (outTo.length) sendMailOne_(outTo, subject, html, Object.assign({}, opts, { cc: outCc }));
+  else if (outCc.length) sendMailOne_(outCc, subject, html, one);
+  inner.forEach(x => sendMailOne_([x], subject, html, Object.assign({}, one, { bcc: [] })));
+}
+let INTERNAL_ = null;
+/** ACRI's internal addresses: AES mailboxes on the mail domain, admins, and people with network roles
+ *  (Controller of Journals, Strategist, management team). */
+function internalEmail_(e) {
+  if (!e) return false;
+  if (!INTERNAL_) {
+    INTERNAL_ = {};
+    prop_('ADMIN_EMAILS', '').split(',').map(normEmail_).filter(Boolean).forEach(x => INTERNAL_[x] = 1);
+    [controllerEmail_(), editorsEmail_()].forEach(x => { if (x) INTERNAL_[normEmail_(x)] = 1; });
+    try { all_('Users').forEach(u => { if (u.roles && u.roles.admin) INTERNAL_[normEmail_(u.email)] = 1; }); } catch (x) { }
+    try { networkStaffEmails_().forEach(x => INTERNAL_[x] = 1); } catch (x) { }
+  }
+  const dom = String(mailDomain_() || '').toLowerCase();
+  return !!INTERNAL_[e] || (!!dom && e.slice(-(dom.length + 1)) === '@' + dom);
+}
+/** Active, in-term people on the management team, as Strategist or as Controller of Journals. */
+function networkStaffEmails_(roles) {
+  const t = today_(), want = roles || ['controller', 'strategist', 'mgmt'];
+  return all_('Appointments').filter(a => a.journal === NETWORK && want.indexOf(a.role) >= 0 && a.status === 'active' && !(a.start && String(a.start).slice(0, 10) > t) && !(a.end && String(a.end).slice(0, 10) < t))
+    .map(a => (find_('Users', 'id', a.userId) || {}).email).filter(Boolean).map(normEmail_);
+}
+function sendMailOne_(to, subject, html, opts) {
   opts = opts || {};
   const list = (Array.isArray(to) ? to : [to]).filter(String).map(e => ({ email_address: typeof e === 'string' ? { address: e } : { address: e.email, name: e.name } }));
   if (!list.length) return;

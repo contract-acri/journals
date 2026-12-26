@@ -11,6 +11,13 @@
   const MODE = window.AES_MODE === 'jsam' ? 'jsam' : '';
   const TK = MODE === 'jsam' ? 'acrij_jsam_' : 'acrij_';
   const S = { token: localStorage.getItem(TK + 't'), user: JSON.parse(localStorage.getItem(TK + 'u') || 'null'), journals: null };
+  // Admins have full JSAM access (AES 2.6): on /jsam/ an admin already signed in to the portal is let straight in.
+  if (MODE === 'jsam' && !S.token) {
+    const pt = localStorage.getItem('acrij_t'), pu = JSON.parse(localStorage.getItem('acrij_u') || 'null');
+    if (pt && pu?.roles?.admin && !pu.actingAs) { S.token = pt; S.user = Object.assign({}, pu, { jsam: 'admin' }); S.borrowed = true; }
+  }
+  // Act as someone (admins): the admin's own session is kept here while they act as another person.
+  const ADM = 'acrij_admin_';
   const fmt = (iso) => iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
   const fmtT = (iso) => iso ? new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
   const DEC = { accept: 'Accept', minor: 'Minor revision', major: 'Major revision', reject: 'Reject', desk_reject: 'Decline without review' };
@@ -45,7 +52,10 @@
     if (r.aes) { S.aes = r.aes; const v = document.getElementById('aesv'); if (v) v.textContent = 'AES ' + r.aes; }
     if (key && r.ok) memo.set(key, { t: Date.now() + CACHEABLE[action] * 1000, r });
     if (!r.ok) {
-      if (r.auth === false) { setSession(null); go('login?next=' + encodeURIComponent(location.hash.slice(2))); }
+      if (r.auth === false) {
+        if (S.user?.actingAs && localStorage.getItem(ADM + 't')) { restoreAdmin(); toast('The act-as session has ended. You are back on your own account.'); go('admin/users'); }
+        else { setSession(null); go('login?next=' + encodeURIComponent(location.hash.slice(2))); }
+      }
       throw aesErr(r.error || 'Something went wrong.', r.code || 'AES-SYS-500', r.ref);
     }
     return r;
@@ -57,6 +67,8 @@
   function progress(d) { inflight = Math.max(0, inflight + d); let b = document.getElementById('aesbar'); if (!b) { b = document.createElement('div'); b.id = 'aesbar'; document.body.appendChild(b); } b.className = inflight ? 'on' : ''; }
   function busy(on, n) { let b = document.getElementById('busybar'); if (!b) { b = document.createElement('div'); b.id = 'busybar'; b.style.cssText = 'position:fixed;left:50%;top:12px;transform:translateX(-50%);background:#0B2545;color:#fff;padding:8px 14px;border-radius:999px;font:600 13px Inter,Arial,sans-serif;z-index:9999;box-shadow:0 6px 20px rgba(0,0,0,.2);display:none'; document.body.appendChild(b); } b.textContent = 'Server busy, retrying… (' + (n || 1) + ')'; b.style.display = on ? 'block' : 'none'; }
   function setSession(t, u) {
+    // Keep the act-as marker when a page refreshes the user (dash, profile) during an act-as session.
+    if (u && t === S.token && S.user?.actingAs && !u.actingAs && u.id === S.user.id) u = Object.assign({}, u, { actingAs: S.user.actingAs });
     S.token = t; S.user = u || null;
     if (t) { localStorage.setItem(TK + 't', t); localStorage.setItem(TK + 'u', JSON.stringify(u)); } else { localStorage.removeItem(TK + 't'); localStorage.removeItem(TK + 'u'); }
     nav();
@@ -84,18 +96,59 @@
   const NET_ROLE_LABEL = { mgmt: 'Management team', strategist: 'Strategist', controller: 'Controller of Journals' };
   const NET = '_network';
 
+  /** Our own rules: if one blocks an admin, ask for the reason and go ahead (a recorded policy exemption, shown to JSAM). */
+  async function withExemption(params, call) {
+    try { return await call(); } catch (e) {
+      if (!/POLICY EXEMPTION/.test(e.message)) throw e;
+      const rule = e.message.split(' POLICY EXEMPTION')[0];
+      const why = prompt(`${rule}\n\nThis is against ACRI Journals policy. As an admin you can go ahead, but only with a written reason. It is recorded on the manuscript, in its history and in the JSAM log, and JSAM is emailed.\n\nReason (at least 20 characters):`, '');
+      if (!why) throw new Error('Cancelled');
+      params.exemption = why; return await call();
+    }
+  }
+  /** Where the article's DOI stands on Zenodo (registered, waiting for the automatic try, or failing with Zenodo's reason). */
+  function doiBox(d) {
+    if (!d) return '';
+    if (d.registered) return `<div class="msg ok" style="margin-top:12px">DOI registered and published on Zenodo.${d.url ? ` <a href="${esc(d.url)}" target="_blank">Open the Zenodo record ↗</a>` : ''}</div>`;
+    if (!d.connected) return '<div class="msg info" style="margin-top:12px">Zenodo is not connected (Settings → Zenodo token), so no DOI is registered.</div>';
+    if (d.error) return `<div class="msg ${d.pending ? 'info' : 'err'}" style="margin-top:12px"><b>Zenodo has not published this DOI yet</b> (${d.tries} ${d.tries === 1 ? 'try' : 'tries'}).<br>Zenodo said: ${esc(d.error)}<br>${d.pending ? 'AES tries again automatically' + (d.next ? ' after ' + fmtT(d.next) : '') + '.' : 'Automatic tries have stopped. Fix the cause, then press the button.'}</div>`;
+    return '<div class="msg info" style="margin-top:12px">AES registers the DOI on Zenodo automatically within about 15 minutes of publication (it uploads the PDF, adds the details and publishes the record). You can also press the button now.</div>';
+  }
   // ---------------------------------------------------------------- nav + router
   function nav() {
     const u = S.user, h = location.hash;
     if (MODE === 'jsam') {
       $('#pnav').innerHTML = u ? `<a href="#/" class="${h === '#/' || h === '' ? 'on' : ''}">Cases</a><a href="#/record" class="${h.startsWith('#/record') ? 'on' : ''}">Article record</a>${S.jsam?.role === 'admin' || u.jsam === 'admin' ? '<a href="#/open">New case</a><a href="#/members">Members</a>' : ''}<a href="/portal/" target="_blank" title="ACRI Journals portal">Portal ↗</a><span class="who">${esc(u.name)}</span><button id="logout">Sign out</button>` : `<a href="/policies/jsam/" target="_blank">About JSAM</a>`;
-      $('#logout')?.addEventListener('click', async () => { try { await api('auth.logout'); } catch { } setSession(null); go('login'); });
+      $('#logout')?.addEventListener('click', async () => { if (S.borrowed) { location.href = '/portal/'; return; } try { await api('auth.logout'); } catch { } setSession(null); go('login'); });
       return;
     }
     $('#pnav').innerHTML = u ? `<a href="#/" class="${h === '#/' || h === '' ? 'on' : ''}">Dashboard</a><a href="#/submit">New submission</a>${isAdmin() ? '<a href="#/admin">Admin</a>' : isController() ? '<a href="#/admin">Office</a>' : isStrategist() ? '<a href="#/admin/growth">Growth</a>' : eicOf().length ? '<a href="#/admin/messages">Journal admin</a>' : ''}${u.ethics ? '<a href="#/ethics" title="ACRI Research Ethics Committee">Ethics</a>' : ''}${isOffice() || ['eic', 'senior', 'editor', 'board'].some(r => (u.roles?.[r] || []).length) ? '<a href="#/tools">Editor tools</a>' : ''}<a href="#/profile">Profile</a><span class="who">${esc(u.name)}</span><button id="logout">Sign out</button>`
       : `<a href="#/login">Sign in</a><a href="#/register">Create account</a>`;
-    $('#logout')?.addEventListener('click', async () => { try { await api('auth.logout'); } catch { } setSession(null); go('login'); });
+    $('#logout')?.addEventListener('click', async () => { if (S.user?.actingAs) return endActAs(); try { await api('auth.logout'); } catch { } setSession(null); go('login'); });
+    actBar();
   }
+  // ---------------------------------------------------------------- act as someone (admins only)
+  function actBar() {
+    let bar = document.getElementById('actbar');
+    const a = S.user?.actingAs;
+    if (!a) { bar?.remove(); document.body.classList.remove('acting'); return; }
+    if (!bar) { bar = document.createElement('div'); bar.id = 'actbar'; document.body.prepend(bar); }
+    document.body.classList.add('acting');
+    bar.innerHTML = `<span>You are acting as <b>${esc(S.user.name)}</b> (${esc(S.user.email)}). What you do is recorded under ${esc(a.by || 'your name')}.</span><button type="button" id="actend">Return to admin</button>`;
+    $('#actend').onclick = (e) => run(e.target, endActAs);
+  }
+  async function startActAs(userId, name) {
+    const reason = prompt(`Act as ${name}?\n\nYou will see the portal as they see it and can do tasks for them. Everything you change is recorded under your name. You cannot sign, accept letters of appointment or change their password or email.\n\nReason (optional, kept in the log):`, '');
+    if (reason === null) return;
+    const r = await api('adm.actAs', { userId, reason });
+    localStorage.setItem(ADM + 't', S.token); localStorage.setItem(ADM + 'u', JSON.stringify(S.user));
+    memo.clear(); setSession(r.token, r.user); toast(r.message); go('');
+  }
+  function restoreAdmin() {
+    const t = localStorage.getItem(ADM + 't'), u = JSON.parse(localStorage.getItem(ADM + 'u') || 'null');
+    localStorage.removeItem(ADM + 't'); localStorage.removeItem(ADM + 'u'); memo.clear(); setSession(t, u);
+  }
+  async function endActAs() { try { await api('adm.actAsEnd'); } catch { } restoreAdmin(); toast('Back to your own account.'); go(S.token ? 'admin/users' : 'login'); }
   function parse() {
     const raw = location.hash.replace(/^#\/?/, '');
     const [path, qs] = raw.split('?');
@@ -108,7 +161,7 @@
     const my = ++SEQ, here = location.hash;
     nav(); window.scrollTo(0, 0);
     const { parts, q } = parse(), p0 = parts[0] || '';
-    const open = { login: vLogin, register: vRegister, forgot: vForgot, reset: vReset, verify: vVerify, review: vReview, subscribe: vSubscribe, agreement: vAgreement, email: vEmailPrefs, 'partner-apply': vPartnerApply };
+    const open = { login: vLogin, register: vRegister, forgot: vForgot, reset: vReset, verify: vVerify, review: vReview, subscribe: vSubscribe, agreement: vAgreement, email: vEmailPrefs, 'partner-apply': vPartnerApply, experience: vExperience };
     try {
       if (MODE === 'jsam') {
         if (p0 === 'login') return vJsamLogin(q);
@@ -214,9 +267,26 @@
     app.innerHTML = `<div class="page-h" style="display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap"><div><span class="kicker">Dashboard</span><h1 style="font:600 30px var(--serif);margin:6px 0 0">Welcome, ${esc(d.user.given || d.user.name)}</h1></div><a class="btn btn-primary" href="#/submit">+ New submission</a></div>
       ${banners}${fellowBanner}${d.newMessages ? `<div class="msg info" style="display:flex;justify-content:space-between;align-items:center;gap:12px"><span>You have <b>${d.newMessages} new message${d.newMessages > 1 ? 's' : ''}</b> from the website contact form.</span><a class="btn btn-primary" href="#/admin/messages">Open messages</a></div>` : ''}
       ${(d.pendingAgreements || []).map(a => `<div class="msg info" style="display:flex;justify-content:space-between;align-items:center;gap:12px"><span>You have been appointed <b>${esc(a.role)}</b> of ${esc((d.journals.find(j => j.slug === a.journal) || {}).code || a.journal)}. Please sign the Editorial Agreement to activate your access.</span><a class="btn btn-primary" href="#/agreement?token=${esc(a.token)}">Review & sign</a></div>`).join('')}
-      <div class="panel"><div class="tabs">${tabs.map(([k, l, r]) => `<button data-tab="${k}" class="${k === cur ? 'on' : ''}">${l}<span class="n">${r.length}</span></button>`).join('')}</div>${table(cur, (tabs.find(t => t[0] === cur) || tabs[0])[2])}</div>`;
+      <div class="panel"><div class="tabs">${tabs.map(([k, l, r]) => `<button data-tab="${k}" class="${k === cur ? 'on' : ''}">${l}<span class="n">${r.length}</span></button>`).join('')}</div>${table(cur, (tabs.find(t => t[0] === cur) || tabs[0])[2])}</div><div id="mydocs"></div>`;
     $$('[data-tab]').forEach(b => b.onclick = () => go('?tab=' + b.dataset.tab));
     $$('[data-go]').forEach(r => r.onclick = () => go(r.dataset.go));
+    myDocs($('#mydocs'));
+  }
+  /** My documents (AES 2.6): certificates, the publishing licence of each article, signed agreements and letters of appointment. */
+  async function myDocs(box) {
+    let r; try { r = await api('my.docs'); } catch (e) { return; }
+    if (!box || !box.isConnected || !(r.certificates.length || r.licences.length || r.appointments.length)) return;
+    const item = (title, meta, btns) => `<div class="docrow"><div><b>${title}</b><div class="meta">${meta}</div></div><div class="docbtns">${btns}</div></div>`;
+    const sec = (h, note, rows) => rows.length ? `<div class="docsec"><h4>${h}</h4>${note ? `<p class="meta">${note}</p>` : ''}${rows.join('')}</div>` : '';
+    box.innerHTML = `<div class="panel mydocs"><h3 style="margin-top:0">My documents</h3><p class="meta" style="margin-top:-6px">Your copies, to keep. Each certificate can be checked by anyone at <a href="/verify/" target="_blank">/verify/</a> with its reference number.</p>
+      ${sec('Publishing licences', 'What you agreed to when your article was published: CC BY 4.0, you keep copyright, and a published article with a registered DOI stays in the scholarly record (it is corrected or retracted openly, never unpublished).', r.licences.map(l => item(esc(l.title), `${esc(l.id)} · ${esc(l.journal.toUpperCase())}${l.published ? ' · published ' + fmt(l.published) : ''}${l.doi ? ' · DOI ' + esc(l.doi) + (l.registered ? '' : ' (being registered)') : ''}`, `<button class="mini" data-lic="${esc(l.id)}">⤓ Licence (PDF)</button>`)))}
+      ${sec('Certificates', '', r.certificates.map(c => item(esc(c.label), `${esc(c.ref)} · ${fmt(c.issuedAt)}${c.about ? ' · ' + esc(c.about) : ''}`, `<button class="mini" data-mdc="${esc(c.id)}">⤓ PDF</button> <a class="mini" href="/verify/?ref=${encodeURIComponent(c.ref)}" target="_blank">Verify ↗</a>`)))}
+      ${sec('Appointments', 'Your signed agreement sets out your role, its responsibilities and the policies you agreed to follow.', r.appointments.map(a => item(esc(a.role + (a.title ? ' · ' + a.title : '')) + ' · ' + esc(a.journalName), `${a.start ? fmt(a.start) : ''}${a.end ? ' – ' + fmt(a.end) : ''} · ${esc(a.status)}${a.signedAt ? ' · signed ' + fmt(a.signedAt) : ''}`, `${a.agreement ? `<button class="mini" data-mag="${esc(a.id)}">⤓ Signed agreement</button>` : ''} ${a.letter ? `<button class="mini" data-mal="${esc(a.id)}">⤓ Letter of appointment</button>` : ''}`)))}</div>`;
+    const dl = async (b, action, p) => run(b, async () => { const f = await api(action, p); download(f.name, f.mime, f.data); });
+    $$('[data-lic]', box).forEach(b => b.onclick = () => dl(b, 'my.licence', { id: b.dataset.lic }));
+    $$('[data-mdc]', box).forEach(b => b.onclick = () => dl(b, 'certs.file', { id: b.dataset.mdc }));
+    $$('[data-mag]', box).forEach(b => b.onclick = () => dl(b, 'my.appointmentFile', { id: b.dataset.mag }));
+    $$('[data-mal]', box).forEach(b => b.onclick = () => dl(b, 'my.appointmentFile', { id: b.dataset.mal, kind: 'letter' }));
   }
 
   // ---------------------------------------------------------------- submission wizard
@@ -425,7 +495,7 @@
     if (['admin', 'office'].includes(R) && ['accepted', 'production', 'proof', 'proof_approved', 'published'].includes(s.status)) A.push(`<div class="panel"><h3>Production</h3><dl class="kv" style="grid-template-columns:90px 1fr;font-size:13.5px"><dt>DOI</dt><dd>${s.doi ? esc(s.doi) : '<i>not reserved</i>'}</dd><dt>Final files</dt><dd>${s.flags?.finalReady ? 'received' : 'awaiting author'}</dd>${s.proofUrl ? `<dt>Proof</dt><dd><a target="_blank" href="${esc(s.proofUrl)}">web</a> · <a target="_blank" href="${esc(s.proofPdf)}">PDF</a></dd>` : ''}</dl>
       <div class="actions">${!s.doi ? '<button class="mini" id="reserve">Reserve DOI</button>' : ''}${['accepted', 'production', 'proof'].includes(s.status) ? `<button class="mini" id="psend">${s.status === 'accepted' ? 'Send to production' : 'Re-run conversion'}</button>` : ''}${s.status === 'production' ? '<button class="mini" id="pcheck">Check proof status</button>' : ''}${['proof', 'proof_approved', 'published'].includes(s.status) ? '<button class="mini" id="psrc">Edit article source</button>' : ''}</div>
       ${['proof', 'proof_approved'].includes(s.status) ? `<h3>Publish</h3><div class="row2"><div class="f"><label>Volume</label><input id="pvol" class="inp" placeholder="blank = New Online"></div><div class="f"><label>Issue</label><input id="piss" class="inp"></div></div><div class="f"><label>Publication date</label><input id="pdate" class="inp" type="date" value="${new Date().toISOString().slice(0, 10)}"></div><label class="chk"><input type="checkbox" id="pfeat"> Feature on the home page</label>${s.status === 'proof' ? '<div class="msg info">The author has not approved the proofs yet.</div>' : ''}<button class="btn btn-green" id="publish">Publish article</button>` : ''}
-      ${s.status === 'published' ? `<div class="actions"><a class="btn btn-ghost" target="_blank" href="${esc(s.articleUrl)}">View live ↗</a><button class="btn btn-primary" id="regdoi">Register DOI on Zenodo</button></div>` : ''}<div id="srcbox"></div></div>`);
+      ${s.status === 'published' ? `<div class="actions"><a class="btn btn-ghost" target="_blank" href="${esc(s.articleUrl)}">View live ↗</a>${s.doiState?.registered || s.doiState?.connected === false ? '' : `<button class="btn btn-primary" id="regdoi">${s.doiState?.tries ? 'Try Zenodo again now' : 'Register DOI on Zenodo'}</button>`}</div>${doiBox(s.doiState)}` : ''}<div id="srcbox"></div></div>`);
     if (staff) A.push(`<div class="panel"><h3>Internal note</h3><div class="f"><textarea id="note" style="min-height:70px" placeholder="Visible to editors only"></textarea></div><button class="mini" id="addnote">Add note</button></div>`);
 
     const d = s.declarations || {};
@@ -448,7 +518,9 @@
     act('#tpass', () => api('ed.tech', { id, pass: true, note: $('#tnote').value }));
     act('#tret', () => api('ed.tech', { id, pass: false, note: $('#tnote').value }));
     act('#assign', () => api('ed.assign', { id, editorId: $('#edsel').value }));
-    act('#invite', () => api('ed.invite', { id, email: $('#rvemail').value, given: $('#rvgiven').value, family: $('#rvfamily').value, affiliation: $('#rvaff').value, force: !!$('#rvforce')?.checked }).then(() => toast('Invitation sent')));
+    act('#invite', async () => { const ip = { id, email: $('#rvemail').value, given: $('#rvgiven').value, family: $('#rvfamily').value, affiliation: $('#rvaff').value, force: !!$('#rvforce')?.checked };
+      try { await api('ed.invite', ip); } catch (e) { if (!/give the reason/.test(e.message)) throw e; const why = prompt(e.message.replace(/ To invite anyway.*/, '') + '\n\nWhy invite anyway? (recorded, and shown to JSAM)'); if (!why) throw new Error('Cancelled'); await api('ed.invite', Object.assign(ip, { forceReason: why })); }
+      toast('Invitation sent'); });
     $$('[data-bm]').forEach(b => b.onclick = () => { $('#rvemail').value = b.dataset.bm; $('#rvemail').focus(); });
     act('#recommend', () => api('ed.note', { id, recommend: $('#recsel').value, note: $('#recnote').value }));
     act('#decide', () => { if (!confirm('Send this decision to the authors now?')) throw new Error('Cancelled'); return api('ed.decide', { id, decision: $('#decsel').value, letter: $('#decletter').value, includeReviews: $('#increv').checked }); });
@@ -462,7 +534,7 @@
     act('#reserve', () => api('prod.reserve', { id }));
     act('#psend', () => api('prod.send', { id }).then(r => toast(r.message)));
     act('#pcheck', () => api('prod.check', { id }).then(r => { const it = r.items?.[0] || {}; if (it.ready) return toast('Proofs sent to author.'); const b = r.build; const failed = b && b.conclusion === 'failure'; toast(failed ? 'The website build FAILED, so the proof was not made. Open GitHub → Actions to see why.' : (it.stage || 'Not ready yet.') + (b ? ' Build: ' + b.status + (b.conclusion ? ' / ' + b.conclusion : '') : ''), failed); if (failed && b.url) window.open(b.url, '_blank'); }));
-    act('#publish', () => { if (!confirm('Publish this article now? It will be public in a few minutes.')) throw new Error('Cancelled'); return api('prod.publish', { id, volume: $('#pvol').value, issue: $('#piss').value, published: $('#pdate').value, featured: $('#pfeat').checked }).then(r => toast(r.message)); });
+    act('#publish', () => { if (!confirm('Publish this article now? It will be public in a few minutes.')) throw new Error('Cancelled'); const pp = { id, volume: $('#pvol').value, issue: $('#piss').value, published: $('#pdate').value, featured: $('#pfeat').checked }; return withExemption(pp, () => api('prod.publish', pp)).then(r => toast(r.message)); });
     act('#regdoi', () => api('prod.doi', { id }).then(r => toast('DOI registered: ' + r.doi)));
     $$('[data-rv]').forEach(b => b.onclick = () => run(b, async () => { const op = b.dataset.rv; let due; if (op === 'extend') { due = prompt('New due date (YYYY-MM-DD):'); if (!due) return; } if (op === 'cancel' && !confirm('Cancel this review?')) return; await api('ed.review', { reviewId: b.dataset.id, op, due }); toast('Done'); vMs(id); }));
     $$('input[data-up]').forEach(inp => inp.onchange = async () => { try { for (const f of inp.files) { toast('Uploading ' + f.name + '…'); await api('sub.upload', { id, kind: inp.dataset.up, name: f.name, mime: f.type, data: await fileToB64(f) }); } toast('Uploaded'); vMs(id); } catch (e) { toast(e.message, true); } });
@@ -575,11 +647,12 @@
     const adm = isAdmin(), ctl = !adm && isController(), strat = !adm && !ctl && isStrategist();
     if (!adm && !ctl && !strat && !eicOf().length) return go('');
     // Admin: everything. Controller of Journals: the office (no People, Settings or JSAM). Strategist: growth only.
-    const T = adm ? [['overview', 'Overview'], ['growth', 'Growth'], ['search', 'Search insights'], ['manuscripts', 'Manuscripts'], ['import', 'Import submission'], ['hosting', 'Hosted journals'], ['team', 'Editorial team'], ['applications', 'Applications'], ['journals', 'Journals'], ['issues', 'Issues'], ['backissues', 'Back issues'], ['indexing', 'ISSN & indexing'], ['email', 'Email & campaigns'], ['messages', 'Messages'], ['letters', 'Letters & email'], ['sef', 'Send securely'], ['certificates', 'Certificates'], ['conferences', 'Conferences'], ['partners', 'Partners'], ['ethics', 'Ethics Committee'], ['jsam', 'JSAM'], ['users', 'People'], ['settings', 'Settings']]
+    const T = adm ? [['overview', 'Overview'], ['jsamopen', 'JSAM ↗'], ['growth', 'Growth'], ['search', 'Search insights'], ['manuscripts', 'Manuscripts'], ['import', 'Import submission'], ['hosting', 'Hosted journals'], ['team', 'Editorial team'], ['applications', 'Applications'], ['journals', 'Journals'], ['issues', 'Issues'], ['backissues', 'Back issues'], ['indexing', 'ISSN & indexing'], ['email', 'Email & campaigns'], ['messages', 'Messages'], ['letters', 'Letters & email'], ['sef', 'Send securely'], ['certificates', 'Certificates'], ['conferences', 'Conferences'], ['partners', 'Partners'], ['ethics', 'Ethics Committee'], ['jsam', 'JSAM'], ['users', 'People'], ['settings', 'Settings']]
       : ctl ? [['overview', 'Overview'], ['growth', 'Growth'], ['search', 'Search insights'], ['manuscripts', 'Manuscripts'], ['import', 'Import submission'], ['hosting', 'Hosted journals'], ['team', 'Editorial team'], ['applications', 'Applications'], ['journals', 'Journals'], ['issues', 'Issues'], ['backissues', 'Back issues'], ['indexing', 'ISSN & indexing'], ['email', 'Email & campaigns'], ['messages', 'Messages'], ['letters', 'Letters & email'], ['sef', 'Send securely'], ['certificates', 'Certificates'], ['conferences', 'Conferences'], ['partners', 'Partners'], ['ethics', 'Ethics Committee']]
       : strat ? [['growth', 'Growth'], ['search', 'Search insights'], ['indexing', 'ISSN & indexing'], ['hosting', 'Hosting pipeline'], ['email', 'Email & campaigns'], ['partners', 'Partners']]
       : [...(jadminOf().length ? [['journals', 'Journal settings'], ['issues', 'Issues']] : []), ['messages', 'Messages'], ['team', 'Editorial team'], ['applications', 'Applications'], ['indexing', 'ISSN & indexing'], ['email', 'Email & campaigns'], ['jsamn', 'JSAM notices']];
     if (tab === 'jsamn') return go('jsam-notice');
+    if (tab === 'jsamopen') { location.href = '/jsam/'; return; } // every admin has full JSAM access (AES 2.6)
     if (!T.some(t => t[0] === tab)) tab = T[0][0];
     app.innerHTML = `<div class="page-h"><span class="kicker">${adm ? 'Administration' : ctl ? 'Office of the Controller of Journals' : strat ? 'Strategy and growth' : 'Journal administration'}</span><h1 style="font:600 30px var(--serif);margin:6px 0 0">ACRI Journals ${adm ? 'admin' : ctl ? 'office' : strat ? 'growth' : 'admin'}</h1></div><div class="panel"><div class="tabs">${T.map(([k, l]) => `<button data-at="${k}" class="${k === tab ? 'on' : ''}">${l}</button>`).join('')}</div><div id="adm"><div class="loading">Loading…</div></div></div>`;
     $$('[data-at]').forEach(b => b.onclick = () => go('admin/' + b.dataset.at));
@@ -705,11 +778,16 @@
       const r = await api('adm.users', { q: qq });
       $('#ulist').innerHTML = r.items.map(u => `<div class="rev" data-u="${u.id}"><div class="hd"><span><b>${esc(u.name)}</b> <span class="meta">${esc(u.email)} · ${esc(u.affiliation || '')}</span></span><span class="meta">${['eic', 'senior', 'editor', 'board'].filter(k => (u.roles[k] || []).length).map(k => ROLE_LABEL[k] + ' (' + u.roles[k].join(', ').toUpperCase() + ')').join(' · ')}${u.reviewer ? ' · Reviewer' : ''}</span></div>
         <div style="display:flex;gap:18px;flex-wrap:wrap;align-items:center;font-size:14px;margin-top:6px"><label class="chk" style="margin:0"><input type="checkbox" data-r="admin" ${u.roles.admin ? 'checked' : ''}> Admin / editorial office</label>
-        <select data-r="status" class="mini"><option ${u.status !== 'disabled' ? 'selected' : ''} value="active">active</option><option ${u.status === 'disabled' ? 'selected' : ''} value="disabled">disabled</option></select><button class="mini" data-save>Save</button><span class="meta">Editorial roles are given in <a href="#/admin/team">Editorial team</a>.</span></div></div>`).join('') || '<div class="empty">No people found.</div>';
+        <select data-r="status" class="mini"><option ${u.status !== 'disabled' ? 'selected' : ''} value="active">active</option><option ${u.status === 'disabled' ? 'selected' : ''} value="disabled">disabled</option></select><button class="mini" data-save>Save</button>${!u.roles.admin && u.id !== S.user.id && u.status !== 'disabled' ? `<button class="mini" data-actas="${esc(u.id)}" data-name="${esc(u.name)}" title="Open the portal as this person">Act as</button>` : ''}<span class="meta">Editorial roles are given in <a href="#/admin/team">Editorial team</a>.</span></div></div>`).join('') || '<div class="empty">No people found.</div>';
+      $$('[data-actas]').forEach(b => b.onclick = () => run(b, () => startActAs(b.dataset.actas, b.dataset.name)));
       $$('[data-save]').forEach(b => b.onclick = () => { const row = b.closest('[data-u]'); run(b, async () => { await api('adm.roles', { userId: row.dataset.u, status: $('[data-r=status]', row).value, roles: { admin: $('[data-r=admin]', row).checked } }); toast('Saved'); }); });
     };
-    box.innerHTML = `<div class="sbox" style="margin-bottom:16px"><input id="uq" class="inp" placeholder="Search name, email or institution"><button class="btn btn-primary" id="ugo">Search</button></div><div id="ulist"></div>`;
+    box.innerHTML = `<div class="sbox" style="margin-bottom:16px"><input id="uq" class="inp" placeholder="Search name, email or institution"><button class="btn btn-primary" id="ugo">Search</button></div>
+      <p class="meta" style="margin:-6px 0 14px"><b>Act as</b> opens the portal as that person, to see what they see or do a task for them. It lasts up to 2 hours. Every change is recorded under your name. Signatures, letters of appointment, settings and sign-in details are never changed this way. Not available for other admins.</p>
+      <div id="ulist"></div><details style="margin-top:22px"><summary style="cursor:pointer;font-weight:600">Act-as log</summary><div id="actlog" class="meta">Loading…</div></details>`;
     $('#ugo').onclick = () => draw($('#uq').value); draw('');
+    $('#uq').onkeydown = (e) => { if (e.key === 'Enter') draw($('#uq').value); };
+    $('#actlog').closest('details').ontoggle = async (e) => { if (!e.target.open) return; try { const r = await api('adm.actAsLog'); $('#actlog').innerHTML = r.items.length ? `<table class="list"><thead><tr><th>When</th><th>What</th></tr></thead><tbody>${r.items.map(x => `<tr><td style="white-space:nowrap">${fmtT(x.ts)}</td><td>${esc(x.detail)}${x.subId ? ' · ' + esc(x.subId) : ''}</td></tr>`).join('')}</tbody></table>` : 'Nobody has used Act as yet.'; } catch (er) { $('#actlog').textContent = er.message; } };
   }
 
   // ---------- editorial team
@@ -1067,8 +1145,9 @@ board,,Asha,Mehta,asha.mehta@university.edu,PhD,Professor,Department of Manageme
     }
     if (v === 'register') {
       const r = await api('letter.list');
-      box.innerHTML = r.items.length ? `<table class="list"><thead><tr><th>Reference</th><th>Subject</th><th>Date</th><th></th></tr></thead><tbody>${r.items.map(l => `<tr><td><b>${esc(l.ref)}</b><div class="meta">${esc(l.type)} · ${esc(String(l.journal || '').toUpperCase())}</div></td><td>${esc(l.subject)}</td><td class="meta">${fmt(l.date)}</td><td><button class="btn btn-ghost" data-lf="${esc(l.fileId)}">PDF</button></td></tr>`).join('')}</tbody></table>` : '<div class="empty">You have not written any letters yet.</div>';
+      box.innerHTML = r.items.length ? `<table class="list"><thead><tr><th>Reference</th><th>Subject</th><th>Date</th><th></th></tr></thead><tbody>${r.items.map(l => `<tr><td><b>${esc(l.ref)}</b><div class="meta">${esc(l.type)} · ${esc(String(l.journal || '').toUpperCase())}</div></td><td>${esc(l.subject)}</td><td class="meta">${fmt(l.date)}</td><td><button class="btn btn-ghost" data-lf="${esc(l.fileId)}">PDF</button> <button class="btn btn-ghost" data-lsef="${esc(l.ref)}" data-lsub="${esc(l.subject)}" title="Send through ACRI SEF (encrypted)">Send securely</button></td></tr>`).join('')}</tbody></table>` : '<div class="empty">You have not written any letters yet.</div>';
       $$('[data-lf]').forEach(b => b.onclick = () => run(b, async () => { const x = await api('letter.file', { fileId: b.dataset.lf }); download(x.name, x.mime, x.data); }));
+      $$('[data-lsef]').forEach(b => b.onclick = () => sefDialog({ office: true, refs: [b.dataset.lsef], subject: b.dataset.lsub }));
     }
     if (v === 'recommend') {
       const r = await api('rec.list', { mine: true });
@@ -1128,6 +1207,20 @@ board,,Asha,Mehta,asha.mehta@university.edu,PhD,Professor,Department of Manageme
       const r = await api('agreement.sign', { token: q.token, name: $('#sgn').value, agree: true, ua: navigator.userAgent, tz: Intl.DateTimeFormat().resolvedOptions().timeZone, lang: navigator.language, profile, prefs: { reviewer: F.reviewer.checked, reviewDays: F.reviewDays.value, reviewMax: F.reviewMax.value }, password: F.password ? F.password.value : '', photo: PH.data ? PH : null, signature: $('#sigfile').files[0] ? { data: await fileToB64($('#sigfile').files[0]), mime: $('#sigfile').files[0].type } : null }); toast(r.message); vAgreement(q); }); });
     $('#decl')?.addEventListener('click', (e) => { if (!confirm('Decline this appointment?')) return; run(e.target, async () => { const r = await api('agreement.decline', { token: q.token, reason: $('#why').value }); app.innerHTML = `<div class="auth panel"><div class="msg ok">${esc(r.message)}</div></div>`; }); });
   }
+  /** JSAM's confidential questions to an author after publication (link from the email). */
+  async function vExperience(q) {
+    app.innerHTML = '<div class="loading">Loading…</div>';
+    let d; try { d = await api('public.experience', { t: q.t }); } catch (e) { app.innerHTML = `<div class="narrow"><div class="msg err">${esc(e.message)}</div></div>`; return; }
+    if (d.done) { app.innerHTML = `<div class="narrow"><div class="panel"><span class="kicker">JSAM · ACRI Journals</span><h1 style="font:600 26px var(--serif)">Thank you</h1><p>You have already answered for <b>${esc(d.id)}</b>. Your answers are with JSAM.</p></div></div>`; return; }
+    app.innerHTML = `<div class="narrow" style="max-width:720px"><div class="panel"><span class="kicker">JSAM · Journal Standards, Admissions and Monitoring</span>
+      <h1 style="font:600 26px/1.25 var(--serif);margin:6px 0 8px">How was your article handled?</h1>
+      <p class="meta">${esc(d.journal)} · ${esc(d.id)}<br><b>${esc(d.title)}</b></p>
+      <div class="msg info">Six short questions. <b>Your answers go only to JSAM</b>, the committee that checks the standards of every ACRI journal, not to the journal's editors. They help us make sure every journal does what its pages say.</div>
+      <form id="xf">${Object.entries(d.questions).map(([k, x], i) => `<fieldset class="xq"><legend><b>${i + 1}.</b> ${esc(x.q)}</legend>${Object.entries(x.a).map(([v, l]) => `<label class="chk xo"><input type="radio" name="${k}" value="${esc(v)}" required> <span>${esc(l)}</span></label>`).join('')}</fieldset>`).join('')}
+      <div class="f"><label>Anything else JSAM should know? <small>(optional)</small></label><textarea name="comment" rows="4" class="inp"></textarea></div>
+      <button class="btn btn-primary">Send to JSAM</button></form></div></div>`;
+    $('#xf').onsubmit = (e) => { e.preventDefault(); const F = e.target, answers = {}; Object.keys(d.questions).forEach(k => answers[k] = (F.querySelector(`[name="${k}"]:checked`) || {}).value || ''); run(e.submitter, async () => { const r = await api('public.experience', { t: q.t, op: 'submit', answers, comment: F.comment.value }); app.innerHTML = `<div class="narrow"><div class="panel"><span class="kicker">JSAM · ACRI Journals</span><h1 style="font:600 26px var(--serif)">Thank you</h1><p>${esc(r.message)}</p></div></div>`; }); };
+  }
   async function vEmailPrefs(q) {
     app.innerHTML = '<div class="loading">Updating your email preferences…</div>';
     const op = q.confirm ? 'confirm' : q.op;
@@ -1167,9 +1260,14 @@ board,,Asha,Mehta,asha.mehta@university.edu,PhD,Professor,Department of Manageme
         <div class="f" style="grid-column:1/-1"><label>Message</label><textarea name="body" rows="11" class="inp" placeholder="Dear Sir/Madam,"></textarea>${help}</div>
         <div class="f"><label>Sign as</label><select name="signatory" class="inp">${sigOpts()}</select></div>
         <div class="f"><label>Attach files from your computer</label><input type="file" name="files" multiple class="inp"></div>
-        <div class="f" style="grid-column:1/-1"><label>Attach letters from the register</label><div style="max-height:170px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:6px 10px">${reg.length ? reg.map(l => `<label class="chk" style="font-weight:400"><input type="checkbox" data-att="${esc(l.fileId)}"> ${esc(l.ref)} · ${esc(l.subject || l.type)}</label>`).join('') : '<span class="meta">No letters yet. Create one under "Letterhead letter / notice".</span>'}</div></div>
-        <div style="grid-column:1/-1"><button class="btn btn-primary">Send email</button></div></form>`;
+        <div class="f" style="grid-column:1/-1"><label>Attach letters from the register</label><div style="max-height:170px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:6px 10px">${reg.length ? reg.map(l => `<label class="chk" style="font-weight:400"><input type="checkbox" data-att="${esc(l.fileId)}" data-attref="${esc(l.ref)}"> ${esc(l.ref)} · ${esc(l.subject || l.type)}</label>`).join('') : '<span class="meta">No letters yet. Create one under "Letterhead letter / notice".</span>'}</div></div>
+        <div style="grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="btn btn-primary">Send email</button><button type="button" class="btn btn-ghost" id="mcsef" title="Encrypt the message and attachments and send them through ACRI SEF">Send securely through SEF instead</button><span class="meta">For confidential files: recipients get a personal SEF link instead of an attachment.</span></div></form>`;
       wire();
+      $('#mcsef').onclick = (e) => run(e.target, async () => {
+        const F = $('#mc').elements, extra = [];
+        for (const f of F.files.files) extra.push({ name: f.name, mime: f.type || 'application/octet-stream', bytes: new Uint8Array(await f.arrayBuffer()) });
+        sefDialog({ office: true, subject: F.subject.value, body: F.body.value, to: F.to.value.split(',').map(x => x.trim()).filter(Boolean).join('\n'), refs: $$('[data-att]', box).filter(c => c.checked).map(c => c.dataset.attref), extraFiles: extra, onSent: () => go('admin/sef') });
+      });
       $('#mc').onsubmit = (e) => { e.preventDefault(); const F = e.target.elements; run(e.submitter, async () => {
         const files = []; for (const f of F.files.files) { if (f.size > 10e6) throw new Error(f.name + ' is larger than 10 MB.'); files.push({ name: f.name, mime: f.type || 'application/octet-stream', data: await fileToB64(f) }); }
         const r = await api('mail.compose', { from: F.from.value, journal: F.journal.value, to: F.to.value, cc: F.cc.value, bcc: F.bcc.value, subject: F.subject.value, body: F.body.value, signatory: F.signatory.value, attachments: files, letterIds: $$('[data-att]', box).filter(c => c.checked).map(c => c.dataset.att) });
@@ -1199,9 +1297,10 @@ board,,Asha,Mehta,asha.mehta@university.edu,PhD,Professor,Department of Manageme
 
     if (v === 'register') {
       const r = await api('letter.list');
-      box.innerHTML = head + (r.items.length ? `<table class="list"><thead><tr><th>Reference</th><th>Subject</th><th>To</th><th>Date</th><th></th></tr></thead><tbody>${r.items.map(l => `<tr><td><b>${esc(l.ref)}</b><div class="meta">${esc(l.type)}${l.journal ? ' · ' + esc(l.journal.toUpperCase()) : ''}</div></td><td>${esc(l.subject)}</td><td class="meta" style="white-space:pre-line">${esc(String(l.to || '').split('\n').slice(0, 2).join('\n'))}</td><td class="meta">${fmt(l.date)}</td><td><button class="btn btn-ghost" data-lf="${esc(l.fileId)}">PDF</button> <button class="btn btn-ghost" data-le="${esc(l.fileId)}">Email</button></td></tr>`).join('')}</tbody></table>` : '<div class="empty">No letters yet.</div>');
+      box.innerHTML = head + (r.items.length ? `<table class="list"><thead><tr><th>Reference</th><th>Subject</th><th>To</th><th>Date</th><th></th></tr></thead><tbody>${r.items.map(l => `<tr><td><b>${esc(l.ref)}</b><div class="meta">${esc(l.type)}${l.journal ? ' · ' + esc(l.journal.toUpperCase()) : ''}</div></td><td>${esc(l.subject)}</td><td class="meta" style="white-space:pre-line">${esc(String(l.to || '').split('\n').slice(0, 2).join('\n'))}</td><td class="meta">${fmt(l.date)}</td><td><button class="btn btn-ghost" data-lf="${esc(l.fileId)}">PDF</button> <button class="btn btn-ghost" data-le="${esc(l.fileId)}">Email</button> <button class="btn btn-ghost" data-lsef="${esc(l.ref)}" data-lsub="${esc(l.subject)}" title="Send through ACRI SEF (encrypted)">Send securely</button></td></tr>`).join('')}</tbody></table>` : '<div class="empty">No letters yet.</div>');
       wire();
       $$('[data-lf]', box).forEach(b => b.onclick = () => run(b, async () => { const x = await api('letter.file', { fileId: b.dataset.lf }); download(x.name, x.mime, x.data); }));
+      $$('[data-lsef]', box).forEach(b => b.onclick = () => sefDialog({ office: true, refs: [b.dataset.lsef], subject: b.dataset.lsub }));
       $$('[data-le]', box).forEach(b => b.onclick = () => { go('admin/letters?v=compose'); setTimeout(() => { const c = $(`[data-att="${b.dataset.le}"]`); if (c) c.checked = true; }, 900); });
     }
 
@@ -1452,8 +1551,8 @@ board,,Asha,Mehta,asha.mehta@university.edu,PhD,Professor,Department of Manageme
   })();
   const b64ToBytes = (s) => { const b = atob(s), o = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) o[i] = b.charCodeAt(i); return o; };
   /** The "Send securely" window. files: the manuscript's files to offer (optional). */
-  function sefDialog({ subId = '', files = [], subject = '', office = false, onSent }) {
-    const extra = []; // { name, mime, bytes } from uploads or registered documents
+  function sefDialog({ subId = '', files = [], subject = '', office = false, onSent, refs = [], to = '', body = '', extraFiles = [] }) {
+    const extra = extraFiles.slice(); // { name, mime, bytes } from uploads or registered documents
     const ov = document.createElement('div'); ov.className = 'sef-ov';
     ov.innerHTML = `<div class="sef-box" role="dialog" aria-modal="true" aria-label="Send securely through SEF"><div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start"><div><span class="kicker">SEF · Secure Exchange of Files</span><h3 style="margin:4px 0 0;font:600 22px var(--serif)">Send securely</h3></div><button class="mini" data-x>Close</button></div>
       <p class="meta">Files are encrypted in this browser before they leave it. SEF emails each recipient a personal link from sef@journals.acriindia.org; they confirm their email with a Secure Token (and, if you ask, a quick identity check) to open the files.</p>
@@ -1473,6 +1572,11 @@ board,,Asha,Mehta,asha.mehta@university.edu,PhD,Professor,Department of Manageme
     const F = $('#sff', ov).elements, prog = $('#sfprog', ov);
     const showExtra = () => { $('#sfextra', ov).innerHTML = extra.map((x, i) => `<div>📄 ${esc(x.name)} <a href="#" data-rm="${i}">remove</a></div>`).join(''); $$('[data-rm]', ov).forEach(a => a.onclick = (e) => { e.preventDefault(); extra.splice(+a.dataset.rm, 1); showExtra(); }); };
     F.cls.onchange = () => { const s = F.cls.value === 'secret'; F.dl.checked = !s; F.dl.disabled = s; F.verify.checked = s || F.verify.checked; F.verify.disabled = s; if (s && +F.days.value > 7) F.days.value = '7'; };
+    if (to) F.to.value = to;
+    if (body) F.body.value = body;
+    if (extra.length) showExtra();
+    // Opened from a letter or certificate: attach that document straight away.
+    refs.filter(Boolean).forEach(ref => api('sef.doc', { ref }).then(r => { extra.push({ name: r.name, mime: r.mime, bytes: b64ToBytes(r.data) }); showExtra(); }).catch(er => { prog.innerHTML = `<span style="color:#9B1C1C">${esc(er.message)}</span>`; }));
     $('#sfaddref', ov)?.addEventListener('click', (e) => run(e.target, async () => { const r = await api('sef.doc', { ref: $('#sfref', ov).value }); extra.push({ name: r.name, mime: r.mime, bytes: b64ToBytes(r.data) }); $('#sfref', ov).value = ''; showExtra(); if (!F.subject.value) F.subject.value = r.subject || r.name; }));
     $('#sff', ov).onsubmit = (e) => { e.preventDefault(); run(e.submitter, async () => {
       const recipients = F.to.value.split(/\n|;/).map(l => l.trim()).filter(Boolean).map(l => { const m = l.match(/^(.*?)\s*<([^>]+)>$/); return m ? { name: m[1].replace(/^"|"$/g, '').trim(), email: m[2].trim() } : { name: '', email: l.replace(/,$/, '') }; });
@@ -1654,7 +1758,7 @@ board,,Asha,Mehta,asha.mehta@university.edu,PhD,Professor,Department of Manageme
         <td>${esc(c.name)}<div class="meta">${esc(c.email || 'no email: download and send it yourself')}</div></td><td class="meta" style="max-width:320px">${esc(c.about)}</td>
         <td>${st(c.status === 'issued' ? 'published' : c.status === 'revoked' ? 'rejected' : 'draft', c.status === 'issued' ? 'Issued ' + fmt(c.issuedAt) : c.status)}</td>
         <td style="white-space:nowrap">${c.status === 'draft' ? `<button class="mini" data-pv="${c.id}">Preview</button> <button class="mini" data-ed="${c.id}">Edit</button> <button class="mini" data-is="${c.id}">Issue</button> <button class="mini danger" data-dx="${c.id}">Discard</button>`
-          : `<button class="mini" data-pv="${c.id}">View</button> <button class="mini" data-dl="${c.id}">⤓ PDF</button>${c.status === 'issued' ? ` <button class="mini" data-rs="${c.id}">Resend</button> <button class="mini danger" data-rv="${c.id}">Revoke</button>` : ''}`}</td></tr>`).join('')}</tbody></table>` : '<div class="empty">Nothing here.</div>'}
+          : `<button class="mini" data-pv="${c.id}">View</button> <button class="mini" data-dl="${c.id}">⤓ PDF</button>${c.status === 'issued' ? ` <button class="mini" data-rs="${c.id}">Resend</button> <button class="mini" data-csef="${esc(c.ref)}" data-cto="${esc((c.name ? c.name + ' ' : '') + '<' + (c.email || '') + '>')}" data-csub="${esc(c.label + ' · ' + c.ref)}" title="Send through ACRI SEF (encrypted)">Send securely</button> <button class="mini danger" data-rv="${c.id}">Revoke</button>` : ''}`}</td></tr>`).join('')}</tbody></table>` : '<div class="empty">Nothing here.</div>'}
       <details class="panel" style="border:1px solid var(--line);margin-top:22px"><summary><b>Make publication certificates for an older article</b> <span class="meta">(back issues, or articles published before AES 2.2)</span></summary>
         <form id="mk" style="display:flex;gap:10px;align-items:end;flex-wrap:wrap;margin-top:12px"><div class="f"><label>Journal</label><select name="journal" class="inp">${J.map(j => `<option value="${j.slug}">${esc(j.code)}</option>`).join('')}</select></div><div class="f"><label>Article ID</label><input name="id" class="inp" placeholder="IJBMRS-2025-004"></div><button class="btn btn-ghost">Make drafts</button></form>
         <p class="meta">Certificates issued before AES 2.2 can still be downloaded: <a href="#/admin/letters?v=certs">older certificates</a>.</p></details>`;
@@ -1685,6 +1789,7 @@ board,,Asha,Mehta,asha.mehta@university.edu,PhD,Professor,Department of Manageme
     $$('[data-is]', box).forEach(b => b.onclick = () => issue([b.dataset.is], b));
     $$('[data-dx]', box).forEach(b => b.onclick = () => run(b, async () => { if (!confirm('Discard this draft?')) return; await api('certs.discard', { id: b.dataset.dx }); route(); }));
     $$('[data-dl]', box).forEach(b => b.onclick = () => run(b, async () => { const f = await api('certs.file', { id: b.dataset.dl }); download(f.name, f.mime, f.data); }));
+    $$('[data-csef]', box).forEach(b => b.onclick = () => sefDialog({ office: true, refs: [b.dataset.csef], subject: b.dataset.csub, to: /<.+@.+>/.test(b.dataset.cto) ? b.dataset.cto : '' }));
     $$('[data-rs]', box).forEach(b => b.onclick = () => run(b, async () => { const e = prompt('Send to which email address?', byId[b.dataset.rs].email || ''); if (e === null) return; const x = await api('certs.resend', { id: b.dataset.rs, email: e }); toast(x.message); }));
     $$('[data-rv]', box).forEach(b => b.onclick = () => run(b, async () => { if (!confirm('Revoke this certificate? /verify/ will show it as revoked. Use this only if it was issued in error.')) return; const x = await api('certs.revoke', { id: b.dataset.rv }); toast(x.message); route(); }));
     $('#mk').onsubmit = (e) => { e.preventDefault(); const F = e.target.elements; run(e.submitter, async () => { const x = await api('certs.make', { journal: F.journal.value, articleId: F.id.value }); toast(x.message); go('admin/certificates?kind=publication&status=draft'); }); };
@@ -1868,7 +1973,7 @@ board,,Asha,Mehta,asha.mehta@university.edu,PhD,Professor,Department of Manageme
         <div class="panel"><h3>JSAM log</h3><p class="meta">Every action is recorded here and cannot be edited or deleted in AES.</p><ul class="tl">${log || '<li>Nothing yet.</li>'}</ul></div>
       </div><aside class="side">
         ${c.status === 'open' ? `<div class="panel"><h3>Comment and recommend</h3><div class="f"><select id="jv" class="inp"><option value="">No recommendation (comment only)</option>${Object.entries(recs).map(([k, v]) => `<option value="${k}" ${c.myVote?.rec === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div><div class="f"><textarea id="jt" rows="4" placeholder="Confidential to JSAM"></textarea></div><button class="btn btn-primary" id="jc">Add</button>${votes.length ? `<p class="meta" style="margin-top:10px">Recommendations: ${Object.entries(tally).map(([k, n]) => esc(recs[k] || k) + ' ' + n).join(' · ')}</p>` : ''}</div>` : ''}
-        ${c.canAct && c.status === 'open' ? `<div class="panel" style="border-top:3px solid #0B2545"><h3>Take action</h3><p class="meta">Only you, the JSAM Administrator, can do this. The signed letter is emailed to the ${c.kind === 'admission' ? 'applicant' : "journal's Editor-in-Chief and Journal Admin"} from jsam@.</p>
+        ${c.canAct && c.status === 'open' ? `<div class="panel" style="border-top:3px solid #0B2545"><h3>Take action</h3><p class="meta">Only ACRI Journals admins can do this. The signed letter is emailed to the ${c.kind === 'admission' ? 'applicant' : "journal's Editor-in-Chief and Journal Admin"} from jsam@.</p>
           <div class="f"><select id="ja" class="inp">${c.actions.map(x => `<option value="${x.k}">${esc(x.label)}</option>`).join('')}</select></div>
           <div class="f"><label>Reasons <small>(printed in the letter)</small></label><textarea id="jr" rows="6"></textarea></div>
           <div class="f" id="jcf" hidden><label>Conditions</label><textarea id="jcond" rows="3"></textarea></div>
@@ -1914,7 +2019,17 @@ board,,Asha,Mehta,asha.mehta@university.edu,PhD,Professor,Department of Manageme
         <div class="panel"><h3>Full timeline</h3><p class="meta">Every time-stamped event AES and the repository hold, oldest first. Checked ${esc(fmtT(r.checkedAt))}.</p>${r.timeline.length ? `<table class="list"><thead><tr><th>When</th><th>Source</th><th>Event</th><th>By</th></tr></thead><tbody>${r.timeline.map(t => `<tr><td class="meta" style="white-space:nowrap">${esc(fmtT(t.ts))}</td><td class="meta">${esc(t.src)}</td><td><b>${esc(t.what)}</b>${t.detail ? `<div class="meta">${esc(t.detail)}</div>` : ''}</td><td class="meta">${esc(t.by || '')}</td></tr>`).join('')}</tbody></table>` : '<div class="empty">No time-stamped events.</div>'}</div>
         ${r.reviews && r.reviews.length ? `<div class="panel"><h3>Reviews</h3><table class="list"><thead><tr><th>Reviewer</th><th>Status</th><th>Invited</th><th>Responded</th><th>Report</th><th>Recommendation</th></tr></thead><tbody>${r.reviews.map(x => `<tr><td>${esc(x.reviewer)}${x.isAuthor ? ' <span class="pill" style="background:#FDECEA;color:#B42318">author</span>' : ''}<div class="meta">v${esc(x.version)} · invited by ${esc(x.invitedBy)}</div></td><td>${esc(x.status)}</td><td class="meta">${DT(x.invitedAt)}</td><td class="meta">${DT(x.respondedAt)}</td><td class="meta">${DT(x.submittedAt)}</td><td>${esc(x.recommendation || '—')}</td></tr>`).join('')}</tbody></table></div>` : ''}
         ${r.files && r.files.length ? `<div class="panel"><h3>Files</h3><table class="list"><tbody>${r.files.map(f => `<tr><td>${esc(f.kind)} v${esc(f.version)}<div class="meta">${esc(f.name)}</div></td><td class="meta">${DT(f.created)}</td><td class="meta">${esc(f.by)}</td></tr>`).join('')}</tbody></table></div>` : ''}
-        ${r.ethics && r.ethics.length ? `<div class="panel"><h3>Ethics Committee</h3>${r.ethics.map(e => `<p>${esc(e.ref)} · ${esc(e.status)} · opened ${DT(e.created)}</p>`).join('')}</div>` : ''}`;
+        ${r.exemptions?.length ? `<div class="panel" style="border-top:3px solid ${col.amber}"><h3>Policy exemptions</h3><p class="meta">Times someone went ahead against an ACRI Journals rule, with the reason they gave.</p><table class="list"><thead><tr><th>When</th><th>Rule set aside</th><th>Reason given</th><th>By</th></tr></thead><tbody>${r.exemptions.map(x => `<tr><td class="meta" style="white-space:nowrap">${DT(x.ts)}</td><td>${esc(x.rule)}</td><td>${esc(x.reason)}</td><td class="meta">${esc(x.by)}</td></tr>`).join('')}</tbody></table></div>` : ''}
+        ${r.ethicsDetail?.length ? `<div class="panel"><h3>Ethics Committee</h3>${r.ethicsDetail.map(e => `<div class="rev"><div class="hd"><b>${esc(e.ref)} · ${esc(e.status)}</b><span class="meta">raised ${DT(e.raised)}${e.raisedRole ? ' by the ' + esc(e.raisedRole) : ''}</span></div>
+          ${e.reason ? `<p><b>Why it was referred:</b> ${esc(e.reason)}</p>` : ''}${e.authorNote ? `<p><b>What the authors said:</b> ${esc(e.authorNote)}</p>` : ''}
+          ${e.votes.length ? `<p><b>Recommendations:</b> ${e.votes.map(v => esc(v.name + ': ' + v.rec)).join(' · ')}</p>` : ''}
+          ${e.comments.length ? `<details><summary>Discussion (${e.comments.length})</summary>${e.comments.map(c => `<p class="meta" style="margin:8px 0 2px">${DT(c.ts)} · ${esc(c.name)}${c.toAuthor ? ' · to the author' : ''}</p><p style="white-space:pre-line;margin:0">${esc(c.text)}</p>`).join('')}</details>` : ''}
+          ${e.decision ? `<p><b>Decision:</b> ${esc(e.decision)}${e.conditions ? ' · Conditions: ' + esc(e.conditions) : ''} · ${esc(e.decidedBy)} · ${DT(e.decidedAt)}${e.letterRef ? ' · letter ' + esc(e.letterRef) : ''}</p>` : '<p class="meta">No decision recorded.</p>'}</div>`).join('')}</div>` : (r.ethics && r.ethics.length ? `<div class="panel"><h3>Ethics Committee</h3>${r.ethics.map(e => `<p>${esc(e.ref)} · ${esc(e.status)} · opened ${DT(e.created)}</p>`).join('')}</div>` : '')}
+        ${r.authorShared ? `<div class="panel"><h3>What the authors declared and shared</h3><ul style="list-style:none;padding:0;margin:0 0 10px">${r.authorShared.declarations.map(x => `<li>${x.given ? '✓' : '<b style="color:#B42318">✗ not given:</b>'} ${esc(x.text)}</li>`).join('')}</ul>${r.authorShared.statements.map(x => `<p><b>${esc({ contributions: 'Author contributions', conflicts: 'Conflicts of interest', funding: 'Funding', dataSharing: 'Data sharing', ethicsStatement: 'Ethics statement', aiUse: 'Use of AI', acknowledgments: 'Acknowledgments', preprint: 'Preprint', supervisor: 'Supervising teacher' }[x.k] || x.k)}:</b> ${esc(x.text)}</p>`).join('')}${r.authorShared.proof.map(x => `<p class="meta">${DT(x.ts)} · Proofs: ${esc(x.text)}</p>`).join('')}</div>` : ''}
+        ${r.ms && (r.feedback || r.canAsk) ? `<div class="panel"><h3>The authors' own account</h3><p class="meta">Six confidential questions JSAM asks each author after publication (peer review, number of reports, dates, fees, citation requests, experience). ${r.askedAt ? 'Last asked ' + DT(r.askedAt) + (r.askedBy ? ' by ' + esc(r.askedBy) : '') + '.' : 'Not asked yet.'}</p>
+          ${(r.feedback || []).map(x => `<div class="rev"><div class="hd"><b>${esc(x.name || 'Author')}</b><span class="meta">${DT(x.ts)}${x.email ? ' · ' + esc(x.email) : ''}</span></div><table class="list"><tbody>${x.answers.map(a => `<tr><td>${esc(a.q)}</td><td><b>${esc(a.a)}</b></td></tr>`).join('')}</tbody></table>${x.comment ? `<p style="white-space:pre-line"><b>Comment:</b> ${esc(x.comment)}</p>` : ''}${x.concerns.length ? `<div class="msg err">${x.concerns.map(esc).join('<br>')}</div>` : ''}</div>`).join('')}
+          ${r.canAsk ? '<button class="btn btn-primary" id="askauth">Ask the authors now</button>' : ''}</div>` : ''}`;
+      $('#askauth')?.addEventListener('click', (e) => run(e.target, async () => { if (!confirm('Email every author of ' + r.id + ' JSAM\'s six confidential questions about how the article was handled?')) return; const x = await api('jsam.askAuthors', { id: r.id, caseId: F.caseId.value }); toast(x.message); show(r.id); }));
       $('#addcase')?.addEventListener('click', (e) => run(e.target, async () => { await api('jsam.record', { q: r.id, journal: r.journal, caseId: F.caseId.value, pick: r.id, addToCase: true }); toast('Added to the case.'); go('case/' + F.caseId.value); }));
     };
     $('#rf').onsubmit = (e) => { e.preventDefault(); show(); };

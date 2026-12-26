@@ -1,5 +1,5 @@
 /**
- * AES · ACRI Editorial System (Google Apps Script) — version 2.5.0
+ * AES · ACRI Editorial System (Google Apps Script) — version 2.6.0
  * ONE FILE: paste into Code.gs (replace everything). Manifest: appsscript.json. Run setup() once,
  * set the Script Properties, then run syncJournalsFromRepo() and selfTest().
  */
@@ -30,7 +30,7 @@
  */
 
 /** AES: the ACRI Editorial System. Bump the version with every code update. */
-const AES = { NAME: 'AES', FULL: 'ACRI Editorial System', VERSION: '2.5.0' };
+const AES = { NAME: 'AES', FULL: 'ACRI Editorial System', VERSION: '2.6.0' };
 
 const CFG = {
   APP: 'ACRI Journals',
@@ -235,6 +235,8 @@ function withLock_(fn) {
 }
 
 function log_(subId, userId, action, detail, authorVisible) {
+  // While an admin acts as someone (29_ActAs.gs), the entry says who really did it.
+  if (typeof ACT_ !== 'undefined' && ACT_ && userId === ACT_.as.id) detail = (detail || '') + ' [by ' + nameOf_(ACT_.by) + ', acting as this person]';
   insert_('Activity', { ts: now_(), subId: subId, userId: userId || 'system', action: action, detail: detail || '', author: authorVisible ? 'yes' : '' });
 }
 
@@ -342,7 +344,8 @@ function session_(token) {
   const u = find_('Users', 'id', uid);
   if (!u || u.status === 'disabled') throw new Error('AUTH');
   u.roles = effectiveRoles_(u);
-  u._scope = scope || '';
+  // "as:<admin id>": an admin acting as this person (29_ActAs.gs). Otherwise '' (portal) or 'jsam'.
+  if (/^as:/.test(scope || '')) { u._actor = scope.slice(3); u._scope = ''; } else u._scope = scope || '';
   return u;
 }
 
@@ -379,7 +382,9 @@ function need_(cond, msg) { if (!cond) throw new Error(msg || 'You do not have p
 
 function auth_me(p, u) {
   const out = publicUser_(u);
-  out.pendingAgreements = where_('Appointments', a => a.userId === u.id && a.status === 'pending').map(a => ({ id: a.id, token: a.token, journal: a.journal, role: a.role }));
+  // Letters of appointment are signed only by the person: not shown while an admin is acting as them.
+  out.pendingAgreements = u._actor ? [] : where_('Appointments', a => a.userId === u.id && a.status === 'pending').map(a => ({ id: a.id, token: a.token, journal: a.journal, role: a.role }));
+  if (u._actor) { const by = find_('Users', 'id', u._actor); out.actingAs = { by: nameOf_(by), byEmail: by ? by.email : '' }; }
   try { out.ethics = ethicsRoleOf_(u); out.jsam = jsamRoleOf_(u); out.scope = u._scope || ''; } catch (e) { }
   return { ok: true, user: out };
 }
@@ -497,13 +502,23 @@ function zen_(method, path, body, raw) {
   if (raw) { opt.payload = raw; opt.contentType = 'application/octet-stream'; }
   else if (body) { opt.payload = JSON.stringify(body); opt.contentType = 'application/json'; }
   const url = /^https?:/.test(path) ? path : zenodoBase_() + path;
-  const res = UrlFetchApp.fetch(url, opt), code = res.getResponseCode();
+  // Zenodo is often briefly busy (429, 5xx). Try three times before giving up.
+  let res, code;
+  for (let i = 0; i < 3; i++) {
+    if (i) Utilities.sleep(1500 * i);
+    res = UrlFetchApp.fetch(url, opt); code = res.getResponseCode();
+    if (code !== 429 && code < 500) break;
+  }
   if (code >= 300) throw new Error('Zenodo ' + code + ': ' + res.getContentText().slice(0, 400));
-  return res.getContentText() ? JSON.parse(res.getContentText()) : {};
+  const t = res.getContentText();
+  try { return t ? JSON.parse(t) : {}; } catch (e) { return {}; }
 }
 /** Create an unpublished deposition and reserve its DOI (called at acceptance). */
 function zenodoReserve_(sub, j) {
-  const d = zen_('post', '/deposit/depositions', { metadata: zenodoMeta_(sub, j, true) });
+  const m = zenodoMeta_(sub, j, true);
+  let d;
+  try { d = zen_('post', '/deposit/depositions', { metadata: m }); }
+  catch (e) { delete m.publisher; d = zen_('post', '/deposit/depositions', { metadata: m }); }
   return { id: String(d.id), doi: d.metadata.prereserve_doi.doi };
 }
 /** Full Zenodo metadata. Uses the published article (article.json in GitHub) when available, so the
@@ -522,6 +537,7 @@ function zenodoMeta_(sub, j, minimal) {
     keywords: (src.keywords || []).filter(String),
     publication_date: String(src.published || sub.published || today_()).slice(0, 10),
     journal_title: j.name, journal_volume: String(src.volume || ''), journal_issue: String(src.issue || ''),
+    publisher: zenodoPublisher_(),
   };
   if (minimal) { m.prereserve_doi = true; return m; }
   const url = articleUrl_(sub), jurl = siteUrl_() + '/journals/' + j.slug + '/';
@@ -537,9 +553,17 @@ function zenodoMeta_(sub, j, minimal) {
   const info = (a && a.info) || {};
   m.notes = (src.type || 'Article') + ' published in ' + j.name + (j.issnOnline ? ' (e-ISSN ' + j.issnOnline + ')' : '') + ' by ' + (siteConfig_().publisherName || CFG.LEGAL_ENTITY) + '. Version of record: ' + url +
     (info.funding ? ' Funding: ' + info.funding : '') + (info.conflicts ? ' Conflicts of interest: ' + info.conflicts : '');
-  const comm = prop_('ZENODO_COMMUNITY', '');
-  if (comm) m.communities = [{ identifier: comm }];
+  // Communities are NOT sent with the record: on Zenodo a community can hold a record for review, which leaves it
+  // unpublished as a draft. The record is published first and then offered to the community (zenodoCommunity_).
   return m;
+}
+/** Publisher shown on Zenodo and sent to DataCite (Zenodo's own default is "Zenodo"). */
+function zenodoPublisher_() { try { return siteConfig_().publisherName || CFG.LEGAL_ENTITY || 'ACRI Journals'; } catch (e) { return CFG.LEGAL_ENTITY || 'ACRI Journals'; } }
+/** After publishing, ask the ZENODO_COMMUNITY to include the record. Best effort: never blocks the DOI. */
+function zenodoCommunity_(recId) {
+  const comm = prop_('ZENODO_COMMUNITY', ''); if (!comm || !recId) return '';
+  try { zen_('post', '/records/' + recId + '/communities', { communities: [{ id: comm }] }); return 'requested'; }
+  catch (e) { return /already|409|exists/i.test(String(e.message)) ? 'included' : 'not requested: ' + String(e.message).slice(0, 120); }
 }
 /** The article PDF: the live site first, then the copy stored in GitHub (typeset or uploaded). */
 function articlePdfBytes_(journal, id) {
@@ -557,28 +581,51 @@ function ghBytes_(path) {
   if (r.download_url) return UrlFetchApp.fetch(r.download_url, { headers: { Authorization: 'Bearer ' + prop_('GITHUB_TOKEN') } }).getContent();
   return null;
 }
-/** Upload the PDF, send the full metadata and publish the deposition (registers the DOI with DataCite). */
+/** Upload the PDF, send the full metadata and publish the deposition (registers the DOI with DataCite).
+ *  Zenodo cannot publish a record without a file, so each step is checked before the next:
+ *  1 the PDF is in the record, 2 the metadata is saved, 3 publish, 4 Zenodo confirms the record is published. */
 function zenodoRegister_(sub, j) {
+  need_(prop_('ZENODO_TOKEN'), 'Zenodo is not connected: add the Zenodo token in Settings.');
   need_(sub.zenodoId, 'No Zenodo deposition for this article. Reserve a DOI first.');
-  let dep = zen_('get', '/deposit/depositions/' + sub.zenodoId);
-  if (dep.submitted && dep.state === 'done') return { doi: dep.doi, url: dep.links.record_html || dep.links.html };
-  if (dep.submitted) { try { dep = zen_('post', '/deposit/depositions/' + sub.zenodoId + '/actions/edit'); } catch (e) { } }
-  const pdf = articlePdfBytes_(sub.journal, sub.id);
-  need_(pdf, 'The article PDF could not be found (not on the website and not in GitHub). Wait for the website build to finish, then try again.');
-  if (!dep.submitted) {
-    (dep.files || []).forEach(f => zen_('delete', '/deposit/depositions/' + sub.zenodoId + '/files/' + f.id));
-    zen_('put', dep.links.bucket + '/' + sub.id + '.pdf', null, pdf);
-  }
-  const meta = zenodoMeta_(sub, j, false);
-  try { zen_('put', '/deposit/depositions/' + sub.zenodoId, { metadata: meta }); }
-  catch (e) { // Retry without optional fields Zenodo may reject, keeping everything required.
-    ['references', 'communities', 'notes', 'language'].forEach(k => delete meta[k]);
-    meta.related_identifiers = meta.related_identifiers.filter(r => r.scheme === 'url');
-    zen_('put', '/deposit/depositions/' + sub.zenodoId, { metadata: meta });
-  }
-  dep = zen_('post', '/deposit/depositions/' + sub.zenodoId + '/actions/publish');
-  return { doi: dep.doi, url: (dep.links && (dep.links.record_html || dep.links.html)) || '' };
+  const P = '/deposit/depositions/' + sub.zenodoId;
+  let dep = zen_('get', P);
+  if (dep.submitted && dep.state === 'done') return { doi: dep.doi, url: zenLink_(dep), already: true, community: zenodoCommunity_(dep.record_id || dep.id) };
+  if (dep.submitted) { try { dep = zen_('post', P + '/actions/edit'); } catch (e) { } }
+  const pdf = dep.submitted ? null : articlePdfBytes_(sub.journal, sub.id);
+  if (!dep.submitted) need_(pdf && pdf.length > 1000, 'The article PDF could not be found (not on the website and not in GitHub). Wait for the website build to finish, then try again.');
+  const pub = zenodoPublishDep_(dep, sub.id + '.pdf', pdf, zenodoMeta_(sub, j, false));
+  return { doi: pub.doi || (pub.metadata && pub.metadata.doi) || sub.doi, url: zenLink_(pub), community: zenodoCommunity_(pub.record_id || pub.id) };
 }
+/** The safe publish sequence for any deposition (articles and back issues):
+ *  1 the PDF is in the record, 2 the metadata is saved, 3 publish, 4 Zenodo confirms it is published.
+ *  pdf is null for a record that was already published once (Zenodo keeps its file). */
+function zenodoPublishDep_(dep, name, pdf, meta) {
+  const P = '/deposit/depositions/' + dep.id;
+  if (pdf) {
+    const files = zen_('get', P + '/files'), list = Array.isArray(files) ? files : [];
+    if (!list.some(f => f.filename === name && Number(f.filesize) === pdf.length)) {
+      list.forEach(f => { try { zen_('delete', P + '/files/' + f.id); } catch (e) { } });
+      need_(dep.links && dep.links.bucket, 'Zenodo did not give an upload address for this record. Open it on Zenodo, or reserve a new DOI.');
+      zen_('put', dep.links.bucket + '/' + encodeURIComponent(name), null, pdf);
+      const now = zen_('get', P + '/files');
+      need_(Array.isArray(now) && now.some(f => f.filename === name && Number(f.filesize) > 0), 'Zenodo: the PDF did not arrive in the record. Please try again.');
+    }
+  }
+  delete meta.communities;
+  try { zen_('put', P, { metadata: meta }); }
+  catch (e) { // Retry with the required fields only, if Zenodo rejects an optional one.
+    ['references', 'notes', 'language', 'publisher'].forEach(k => delete meta[k]);
+    meta.related_identifiers = (meta.related_identifiers || []).filter(r => r.scheme === 'url');
+    zen_('put', P, { metadata: meta });
+  }
+  let pub = {};
+  try { pub = zen_('post', P + '/actions/publish'); }
+  catch (e) { const chk = zen_('get', P); if (!(chk.submitted && chk.state === 'done')) throw e; pub = chk; }
+  for (let i = 0; i < 3 && !(pub.submitted && pub.state === 'done'); i++) { Utilities.sleep(2000); pub = zen_('get', P); }
+  need_(pub.submitted && pub.state === 'done', 'Zenodo: the files and details are saved but Zenodo has not published the record yet (state: ' + (pub.state || 'draft') + '). AES will try again automatically.');
+  return pub;
+}
+function zenLink_(d) { return (d.links && (d.links.record_html || d.links.html)) || ''; }
 function abstractHtml_(sub) {
   const a = sub.abstract;
   if (!a) return '';
@@ -594,7 +641,47 @@ function articleUrl_(sub) { return siteUrl_() + '/journals/' + sub.journal + '/f
  *   gmail → always send from the Google account that owns the script (MailApp).
  *  Gmail fallback sends FROM the script owner's address (display name and Reply-To are kept), and has a
  *  daily quota (about 100/day on a free Gmail, 1,500/day on Google Workspace). */
+/** Send an email. AES 2.6: ACRI's own people never appear on an email to someone else.
+ *  Every internal recipient (admins, the Controller of Journals, management, strategists, and AES's own mailboxes)
+ *  gets a separate copy, so outsiders never see an internal address and staff never see each other's.
+ *  External recipients of the same email (e.g. co-authors) still receive it together. Bcc is left as it is.
+ *  opts.together = true sends exactly as given (one email). */
 function sendMail_(to, subject, html, opts) {
+  opts = opts || {};
+  const addr = (x) => normEmail_(typeof x === 'string' ? x : (x && x.email) || '');
+  const tos = (Array.isArray(to) ? to : [to]).filter(x => addr(x));
+  const ccs = [].concat(opts.cc || []).filter(x => addr(x));
+  if (opts.together || tos.length + ccs.length <= 1) return sendMailOne_(tos, subject, html, opts);
+  const isIn = internalEmail_, seen = {};
+  const inner = tos.concat(ccs).filter(x => isIn(addr(x)) && !seen[addr(x)] && (seen[addr(x)] = 1));
+  const outTo = tos.filter(x => !isIn(addr(x))), outCc = ccs.filter(x => !isIn(addr(x)));
+  const one = Object.assign({}, opts, { cc: [] });
+  if (outTo.length) sendMailOne_(outTo, subject, html, Object.assign({}, opts, { cc: outCc }));
+  else if (outCc.length) sendMailOne_(outCc, subject, html, one);
+  inner.forEach(x => sendMailOne_([x], subject, html, Object.assign({}, one, { bcc: [] })));
+}
+let INTERNAL_ = null;
+/** ACRI's internal addresses: AES mailboxes on the mail domain, admins, and people with network roles
+ *  (Controller of Journals, Strategist, management team). */
+function internalEmail_(e) {
+  if (!e) return false;
+  if (!INTERNAL_) {
+    INTERNAL_ = {};
+    prop_('ADMIN_EMAILS', '').split(',').map(normEmail_).filter(Boolean).forEach(x => INTERNAL_[x] = 1);
+    [controllerEmail_(), editorsEmail_()].forEach(x => { if (x) INTERNAL_[normEmail_(x)] = 1; });
+    try { all_('Users').forEach(u => { if (u.roles && u.roles.admin) INTERNAL_[normEmail_(u.email)] = 1; }); } catch (x) { }
+    try { networkStaffEmails_().forEach(x => INTERNAL_[x] = 1); } catch (x) { }
+  }
+  const dom = String(mailDomain_() || '').toLowerCase();
+  return !!INTERNAL_[e] || (!!dom && e.slice(-(dom.length + 1)) === '@' + dom);
+}
+/** Active, in-term people on the management team, as Strategist or as Controller of Journals. */
+function networkStaffEmails_(roles) {
+  const t = today_(), want = roles || ['controller', 'strategist', 'mgmt'];
+  return all_('Appointments').filter(a => a.journal === NETWORK && want.indexOf(a.role) >= 0 && a.status === 'active' && !(a.start && String(a.start).slice(0, 10) > t) && !(a.end && String(a.end).slice(0, 10) < t))
+    .map(a => (find_('Users', 'id', a.userId) || {}).email).filter(Boolean).map(normEmail_);
+}
+function sendMailOne_(to, subject, html, opts) {
   opts = opts || {};
   const list = (Array.isArray(to) ? to : [to]).filter(String).map(e => ({ email_address: typeof e === 'string' ? { address: e } : { address: e.email, name: e.name } }));
   if (!list.length) return;
@@ -742,6 +829,8 @@ function journalStaff_(slug, role) {
 function officeEmails_(slug) {
   const j = journalRow_(slug), out = [];
   out.push(j.officeEmail);
+  // The person appointed Controller of Journals gets their own copy too, not only the controller@ mailbox.
+  try { networkStaffEmails_(['controller']).forEach(e => out.push(e)); } catch (e) { }
   journalStaff_(slug, 'admin').forEach(u => out.push(u.email));
   return out.filter((e, i, a) => a.indexOf(e) === i);
 }
@@ -940,7 +1029,10 @@ function sub_get(p, u) {
     v.proofUrl = siteUrl_() + '/proofs/' + s.previewToken + '/';
     v.proofPdf = siteUrl_() + '/proofs/' + s.previewToken + '/' + s.id.toLowerCase() + '.pdf';
   }
-  if (s.status === 'published') v.articleUrl = articleUrl_(s);
+  if (s.status === 'published') {
+    v.articleUrl = articleUrl_(s);
+    if (['admin', 'office', 'eic'].indexOf(role) >= 0) { const f = s.flags || {}; v.doiState = { registered: !!f.doiRegistered, url: f.zenodoUrl || '', pending: !!f.doiPending, tries: Number(f.doiTries) || 0, error: f.doiError || '', next: f.doiNext || '', zenodoId: s.zenodoId || '', connected: !!prop_('ZENODO_TOKEN') }; }
+  }
   const reviews = where_('Reviews', r => r.subId === s.id);
   const acts = where_('Activity', a => a.subId === s.id);
   if (role === 'author') {
@@ -1039,11 +1131,15 @@ function ed_inviteReviewer(p, u) {
       r = insert_('Users', { id: uid_('U'), email: email, given: p.given, family: p.family, affiliation: p.affiliation || '', passHash: '', salt: token_().slice(0, 16), verified: true, reviewer: true, roles: {}, status: 'invited', created: now_() });
     }
     need_(!where_('Reviews', x => x.subId === s.id && x.reviewerId === r.id && String(x.version) === String(s.version) && x.status !== 'cancelled').length, 'This reviewer is already invited for this version.');
-    if (!p.force) {
+    // The reviewer's own limits (pause, maximum at a time). "Invite anyway" sets them aside: the reason is recorded and shown to JSAM.
+    const limits = () => {
       need_(!(r.reviewPauseUntil && String(r.reviewPauseUntil).slice(0, 10) >= today_()), nameOf_(r) + ' is not taking reviews until ' + String(r.reviewPauseUntil).slice(0, 10) + (r.reviewNote ? ' (' + r.reviewNote + ')' : '') + '. Invite someone else, or tick "invite anyway".');
       const busy = where_('Reviews', x => x.reviewerId === r.id && ['invited', 'accepted'].indexOf(x.status) >= 0).length;
       need_(!r.reviewMax || busy < Number(r.reviewMax), nameOf_(r) + ' has asked for at most ' + r.reviewMax + ' review(s) at a time and already has ' + busy + '. Invite someone else, or tick "invite anyway".');
-    }
+    };
+    if (!p.force) limits();
+    else { try { limits(); } catch (e) { need_(String(p.forceReason || '').trim().length >= 10, String(e.message) + ' To invite anyway, give the reason (it is recorded).'); recordExemption_(s, u, 'Reviewer\'s own limits: ' + e.message, String(p.forceReason).trim()); } }
+
     const n = where_('Reviews', x => x.subId === s.id).reduce((m, x) => Math.max(m, Number(x.number) || 0), 0);
     const prev = where_('Reviews', x => x.subId === s.id && x.reviewerId === r.id)[0];
     const rv = insert_('Reviews', { id: uid_('R'), subId: s.id, version: s.version, reviewerId: r.id, number: prev ? prev.number : n + 1, status: 'invited', invitedBy: u.id, invitedAt: now_(), due: '', reminders: 0, token: token_() });
@@ -1190,7 +1286,7 @@ function articleMeta_(s) {
     id: s.id, journal: s.journal, type: s.type, subject: s.subject || [], title: s.title, subtitle: s.subtitle || undefined,
     authors: (s.authors || []).map(a => ({ given: a.given, family: a.family, degrees: a.degrees || '', orcid: a.orcid || '', email: a.corresponding ? a.email : undefined, affiliations: a.affiliations || [], corresponding: !!a.corresponding })),
     affiliations: s.affiliations || [], abstract: tryJson_(s.abstract) || undefined, keywords: s.keywords || [],
-    received: (s.submittedAt || '').slice(0, 10), accepted: s.acceptedAt || '', doi: s.doi || '', zenodo: s.zenodoId || '',
+    received: dateIst_(s.submittedAt), accepted: s.acceptedAt ? dateIst_(s.acceptedAt) : '', doi: s.doi || '', zenodo: s.zenodoId || '',
     volume: s.volume || '', issue: s.issue || '', license: d.licenseType || 'CC-BY-4.0', previewToken: s.previewToken,
     info: { contributions: d.contributions || '', conflicts: d.conflicts || 'None reported.', funding: d.funding || 'None reported.', ethics: d.ethicsStatement || '', dataSharing: d.dataSharing || '', aiUse: d.aiUse || '', acknowledgments: d.acknowledgments || '' },
   };
@@ -1239,7 +1335,7 @@ function prod_check(p, u) {
   });
   return { ok: true, items: out, build: u ? ghLatestRun_() : null };
 }
-function productionTick() { try { prod_check({}, null); } catch (e) { console.error(e); } }
+function productionTick() { try { prod_check({}, null); } catch (e) { console.error(e); } try { doiTick_(); } catch (e) { console.error('doi', e); } }
 
 /** Read / edit the converted article directly (fix a typo, a caption, an affiliation). */
 function prod_source(p, u) {
@@ -1259,39 +1355,92 @@ function prod_saveSource(p, u) {
 function prod_publish(p, u) {
   need_(isOffice_(u), 'Not allowed.');
   const s = sub_(p.id);
-  jsamGate_(s.journal, 'publish'); ethicsGate_(s, 'published');
-  if ((journalRow_(s.journal) || {}).partner) { const rd = hostReadiness_(s.journal); need_(rd.ready, 'This hosted journal does not yet meet the ISSN India requirements. Still needed: ' + rd.items.filter(x => x.required && !x.ok).map(x => x.label).join('; ') + '.'); } need_(['proof', 'proof_approved'].indexOf(s.status) >= 0 || p.force, 'Publish after the author has approved the proofs.');
+  // Our own rules. An admin may go ahead against one only with a written reason, recorded and shown to JSAM (31_Integrity.gs).
+  policyCheck_(u, p, s, 'JSAM standing', () => jsamGate_(s.journal, 'publish'));
+  policyCheck_(u, p, s, 'Ethics Committee clearance', () => ethicsGate_(s, 'published'));
+  if ((journalRow_(s.journal) || {}).partner) policyCheck_(u, p, s, 'ISSN India requirements for hosted journals', () => { const rd = hostReadiness_(s.journal); need_(rd.ready, 'This hosted journal does not yet meet the ISSN India requirements. Still needed: ' + rd.items.filter(x => x.required && !x.ok).map(x => x.label).join('; ') + '.'); });
+  policyCheck_(u, p, s, 'Author approval of the proofs', () => need_(['proof', 'proof_approved'].indexOf(s.status) >= 0, 'Publish after the proofs have been sent to the author.'));
   const raw = ghRead_(artPath_(s) + '/article.json'); need_(raw, 'Converted article not found in the repository.');
   const a = JSON.parse(raw);
   a.status = 'published';
-  a.published = p.published || today_();
+  a.published = dateIst_(p.published) || today_();
+  // Every published article carries its received and accepted dates (shown on the page and at the top of the PDF).
+  a.received = dateIst_(a.received) || dateIst_(s.submittedAt) || dateIst_(s.created) || a.published;
+  a.accepted = dateIst_(a.accepted) || acceptedDate_(s);
+  if (a.accepted > a.published) a.accepted = a.published;
+  if (a.received > a.accepted) a.received = a.accepted;
   a.volume = String(p.volume || ''); a.issue = String(p.issue || '');
   if (p.elocator) a.elocator = p.elocator;
   if (p.featured !== undefined) a.featured = !!p.featured;
   a.doi = s.doi || a.doi || ''; a.zenodo = s.zenodoId || a.zenodo || '';
   delete a.previewToken;
   ghCommit_([{ path: artPath_(s) + '/article.json', text: JSON.stringify(a, null, 2) }], 'Publish: ' + s.id);
-  update_('Submissions', 'id', s.id, { status: 'published', published: a.published, volume: a.volume, issue: a.issue, updated: now_() });
+  // The DOI is registered on Zenodo automatically once the article is live (doiTick_, every 10 minutes).
+  const fl = Object.assign({}, (find_('Submissions', 'id', s.id) || s).flags || {}); if (!fl.doiRegistered) Object.assign(fl, { doiPending: true, doiTries: 0, doiError: '', doiNext: new Date(Date.now() + 5 * 60e3).toISOString() });
+  update_('Submissions', 'id', s.id, { status: 'published', published: a.published, volume: a.volume, issue: a.issue, updated: now_(), flags: fl });
   log_(s.id, u.id, 'published', 'Published ' + a.published + (a.volume ? ' in Vol ' + a.volume + '(' + a.issue + ')' : ' (New Online)'), true);
   const sm = submitter_(s), j = journalRow_(s.journal);
-  // Certificates of publication are made as drafts; the office previews and issues them (Letters & email → Certificates).
-  try { certDraftsForArticle_(s.journal, s.id); } catch (e) { console.error('certificate drafts', e); }
+  // Certificates of Publication (AES 2.6): issued and emailed automatically once the DOI is registered on Zenodo
+  // (doiRegister_), or now if Zenodo is not connected. The office can still preview, resend or revoke them.
+  try { if (prop_('ZENODO_TOKEN')) certDraftsForArticle_(s.journal, s.id); else certAutoIssue_(s); } catch (e) { console.error('certificates', e); }
   mailTemplate_('published', authorEmails_(s), { name: sm ? sm.given : '', title: s.title, journal: j.name, doi: s.doi, url: articleUrl_(s), certSoon: true }, { journal: s.journal });
   try { onArticlePublished_(s); } catch (e) { console.error(e); }
   try { confOnPublished_(s); } catch (e) { console.error(e); }
-  return { ok: true, message: 'Published. The article will be live in about 2–4 minutes. Then register the DOI.' };
+  return { ok: true, message: prop_('ZENODO_TOKEN') ? 'Published. The article will be live in about 2–4 minutes, and AES registers the DOI on Zenodo automatically within about 15 minutes.' : 'Published. The article will be live in about 2–4 minutes. Zenodo is not connected, so no DOI is registered.' };
 }
 
 function prod_registerDoi(p, u) {
   need_(isOffice_(u), 'Not allowed.');
   const s = sub_(p.id); need_(s.status === 'published', 'Publish the article first.');
-  const sub = Object.assign({}, s, { abstract: tryJson_(s.abstract) });
-  let r;
-  try { r = zenodoRegister_(sub, journalRow_(s.journal)); }
-  catch (e) { log_(s.id, u.id, 'doi_error', String(e.message || e)); throw new Error('Zenodo did not publish the DOI: ' + String(e.message || e).slice(0, 400)); }
-  update_('Submissions', 'id', s.id, { doi: r.doi || s.doi, flags: Object.assign({}, s.flags || {}, { doiRegistered: true, zenodoUrl: r.url }) });
-  log_(s.id, u.id, 'doi_registered', (r.doi || s.doi) + ' ' + r.url);
+  const r = doiRegister_(s, u.id);
+  if (!r.ok) throw new Error('Zenodo did not publish the DOI: ' + r.error);
   return { ok: true, doi: r.doi, url: r.url };
+}
+/** Register one article's DOI on Zenodo and record the outcome on the submission (flags.doi*).
+ *  Used by the "Register DOI" button and by the automatic retry (doiTick_). Never throws. */
+function doiRegister_(s, actor) {
+  const f = Object.assign({}, s.flags || {});
+  try {
+    if (!s.zenodoId) {
+      // No DOI was reserved at acceptance (e.g. Zenodo was not connected then): reserve one now.
+      const z = zenodoReserve_(Object.assign({}, s, { abstract: tryJson_(s.abstract) }), journalRow_(s.journal));
+      update_('Submissions', 'id', s.id, { zenodoId: z.id, doi: z.doi }); s = Object.assign({}, s, { zenodoId: z.id, doi: z.doi });
+      log_(s.id, actor, 'doi_reserved', z.doi);
+    }
+    const r = zenodoRegister_(Object.assign({}, s, { abstract: tryJson_(s.abstract) }), journalRow_(s.journal));
+    Object.assign(f, { doiRegistered: true, zenodoUrl: r.url, doiPending: false, doiError: '', doiNext: '', doiAt: now_() });
+    update_('Submissions', 'id', s.id, { doi: r.doi || s.doi, flags: f });
+    try { certAutoIssue_(s); } catch (e) { console.error('certificates', e); }
+    log_(s.id, actor, 'doi_registered', (r.doi || s.doi) + ' ' + r.url + (r.community && r.community !== 'included' ? ' (community: ' + r.community + ')' : ''));
+    // Make sure the website shows the registered DOI.
+    try { const raw = ghRead_(artPath_(s) + '/article.json'); if (raw) { const a = JSON.parse(raw); if (a.doi !== (r.doi || s.doi) || String(a.zenodo || '') !== String(s.zenodoId)) { a.doi = r.doi || s.doi; a.zenodo = s.zenodoId; ghCommit_([{ path: artPath_(s) + '/article.json', text: JSON.stringify(a, null, 2) }], 'DOI registered: ' + s.id); } } } catch (e) { console.error(e); }
+    return { ok: true, doi: r.doi || s.doi, url: r.url };
+  } catch (e) {
+    const msg = String(e.message || e).slice(0, 400), n = (Number(f.doiTries) || 0) + 1;
+    // Back off: 10 min, 20, 40, 80 … up to 6 hours between tries; stop after 12 failed tries (about 2 days).
+    Object.assign(f, { doiPending: n < 12, doiTries: n, doiError: msg, doiNext: new Date(Date.now() + Math.min(6 * 3600e3, 600e3 * Math.pow(2, n - 1))).toISOString() });
+    update_('Submissions', 'id', s.id, { flags: f });
+    log_(s.id, actor, 'doi_error', msg);
+    if (n === 3 || n === 12) { try { doiAlert_(s, msg, n); } catch (x) { } }
+    if (n === 12) { try { certAutoIssue_(s); } catch (x) { } } // the authors are not kept waiting for ever: certificates go out with the reserved DOI
+    return { ok: false, error: msg };
+  }
+}
+/** Runs with the production watcher (every 10 minutes): registers DOIs for published articles that are still drafts on Zenodo. */
+function doiTick_() {
+  if (!prop_('ZENODO_TOKEN')) return;
+  const t = Date.now();
+  where_('Submissions', s => s.status === 'published' && !(s.flags || {}).doiRegistered && (s.flags || {}).doiPending !== false && (s.zenodoId || (s.flags || {}).doiPending))
+    .filter(s => !(s.flags || {}).doiNext || new Date(s.flags.doiNext).getTime() <= t)
+    .slice(0, 3) // a few per run keeps each run well inside Apps Script's time limit
+    .forEach(s => doiRegister_(s, 'system'));
+}
+function doiAlert_(s, msg, n) {
+  const to = prop_('ADMIN_EMAILS', '').split(',').map(normEmail_).filter(Boolean).concat(networkStaffEmails_(['controller'])).filter((e, i, a) => a.indexOf(e) === i);
+  if (!to.length) return;
+  sendMail_(to, 'DOI not registered yet: ' + s.id, '<p>AES has tried ' + n + ' times to publish the DOI for <b>' + s.id + '</b> (' + String(s.title || '').replace(/</g, '&lt;') + ') on Zenodo.</p><p><b>Zenodo said:</b> ' + msg.replace(/</g, '&lt;') + '</p>' +
+    (n >= 12 ? '<p>Automatic retries have stopped. Fix the cause, then press <b>Register DOI on Zenodo</b> on the manuscript page.</p>' : '<p>AES keeps trying automatically. You can also press <b>Register DOI on Zenodo</b> on the manuscript page.</p>') +
+    '<p><a href="' + portalUrl_('ms/' + s.id) + '">Open the manuscript</a></p>');
 }
 function prod_reserveDoi(p, u) {
   need_(isOffice_(u), 'Not allowed.');
@@ -1432,7 +1581,7 @@ const PUBLIC = {
   // Anyone can check that a letter, certificate or committee decision with an ACRIJ reference number is genuine.
   'public.verify': public_verify,
   // Conferences: live status, registration without an account, the registrant's own link (cancel, feedback). Site search terms.
-  'conf.info': conf_info, 'conf.register': conf_register, 'conf.reg': conf_reg, 'conf.cancel': conf_cancel, 'conf.feedback': conf_feedback, 'public.searchLog': public_searchLog, 'public.joinApply': public_joinApply, 'public.joinInfo': public_joinInfo,
+  'conf.info': conf_info, 'conf.register': conf_register, 'conf.reg': conf_reg, 'conf.cancel': conf_cancel, 'conf.feedback': conf_feedback, 'public.searchLog': public_searchLog, 'public.joinApply': public_joinApply, 'public.experience': public_experience, 'public.joinInfo': public_joinInfo,
 };
 const PRIVATE = {
   'auth.logout': (p, u) => auth_logout(p), 'auth.me': auth_me, 'auth.profile': auth_profile,
@@ -1458,9 +1607,10 @@ const PRIVATE = {
   // Ethics Committee (portal session)
   'ec.list': ec_list, 'ec.get': ec_get, 'ec.refer': ec_refer, 'ec.apply': ec_apply, 'ec.upload': ec_upload, 'ec.file': ec_file, 'ec.respond': ec_authorRespond,
   'ec.comment': ec_comment, 'ec.request': ec_requestDocs, 'ec.decide': ec_decide, 'ec.withdraw': ec_withdraw, 'ec.letter': ec_letter, 'ec.forSub': ec_forSub,
-  'com.members': com_members, 'com.setMember': com_setMember, 'growth.stats': growth_stats, 'office.sig': office_sigs,
+  'com.members': com_members, 'com.setMember': com_setMember, 'growth.stats': growth_stats, 'my.docs': my_docs, 'my.licence': my_licence, 'my.appointmentFile': my_appointmentFile, 'adm.actAs': adm_actAs, 'adm.actAsEnd': adm_actAsEnd, 'adm.actAsLog': adm_actAsLog,
+  'office.sig': office_sigs,
   // JSAM (JSAM session only, signed in on /jsam/), plus the journal's reply to a JSAM notice (portal session)
-  'jsam.dash': jsam_dash, 'jsam.get': jsam_get, 'jsam.open': jsam_open, 'jsam.comment': jsam_comment, 'jsam.act': jsam_act, 'jsam.file': jsam_file, 'jsam.record': jsam_record, 'jsam.members': jsam_members, 'jsam.setMember': jsam_setMember,
+  'jsam.dash': jsam_dash, 'jsam.get': jsam_get, 'jsam.open': jsam_open, 'jsam.comment': jsam_comment, 'jsam.act': jsam_act, 'jsam.file': jsam_file, 'jsam.record': jsam_record, 'jsam.askAuthors': jsam_askAuthors, 'jsam.members': jsam_members, 'jsam.setMember': jsam_setMember,
   'jnotice.list': jsam_notices, 'jnotice.respond': jsam_journalRespond,
   // Certificates (drafts → preview → issue), conferences, search insights
   'certs.list': cert_list, 'certs.preview': cert_preview, 'certs.update': cert_update, 'certs.discard': cert_discard, 'certs.issue': cert_issue, 'certs.resend': cert_resend, 'certs.revoke': cert_revoke, 'certs.file': cert_file, 'certs.make': cert_make, 'certs.mine': cert_mine,
@@ -1478,6 +1628,7 @@ function doPost(e) {
   // RFC 8058 one-click unsubscribe from mail clients: POST <exec>?lu=<token>
   if (e && e.parameter && e.parameter.lu) { try { oneClickUnsub_(e.parameter.lu); } catch (x) { } return json_({ ok: true }); }
   try {
+    ACT_ = null;
     p = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     const a = p.action;
     if (PUBLIC[a]) return json_(PUBLIC[a](p));
@@ -1485,6 +1636,7 @@ function doPost(e) {
       const u = session_(p.token);
       // A JSAM session (signed in on /jsam/) can only be used for JSAM. The portal session cannot take JSAM actions.
       if (u._scope === 'jsam' && !/^(jsam\.|auth\.(me|logout))/.test(a)) throw new Error('AUTH');
+      if (u._actor) actAsGuard_(a, p, u);
       return json_(PRIVATE[a](p, u));
     }
     return json_({ ok: false, error: 'Unknown action.' });
@@ -1504,7 +1656,7 @@ function aesCode_(m) {
     [/Incorrect email or password/i, 'AES-AUTH-410'], [/verify your email/i, 'AES-AUTH-412'],
     [/expired on|link (has )?expired|reset link has expired/i, 'AES-LINK-410'], [/link is invalid|invalid or has|already been used|has been replaced/i, 'AES-LINK-404'],
     [/GitHub 401|GitHub 403|Bad credentials/i, 'AES-GH-401'], [/GitHub 404/i, 'AES-GH-404'], [/GitHub (409|422)/i, 'AES-GH-409'], [/GitHub \d{3}/i, 'AES-GH-500'],
-    [/SEF is not set up|SEF: Invalid API key|SEF: .*(disabled|scope)/i, 'AES-SEF-401'], [/SEF( could not| sent an unexpected|: (Temporary|request refused))/i, 'AES-SEF-502'], [/^SEF: /i, 'AES-VAL-409'],
+    [/SEF is not set up|SEF: Invalid API key|SEF: .*(disabled|scope)/i, 'AES-SEF-401'], [/SEF( could not| sent an unexpected|: (Temporary|request refused))/i, 'AES-SEF-502'], [/^SEF: /i, 'AES-VAL-409'], [/SEF returned an unexpected|encrypted part could not be read|part number is not valid/i, 'AES-SEF-502'],
     [/Search Console: .*(cannot see|permission)/i, 'AES-GSC-403'], [/Search Console/i, 'AES-GSC-500'],
     [/already registered|already sent your feedback|already cancelled|already issued|Only drafts|Only issued|Only accepted|can no longer be changed|is archived|has already started|not open\b|not accepting papers|Registration (is|has) closed|Registration opens|is not published yet|have not been issued yet|already has this manuscript|is not an active Editorial Fellow|is an author of the manuscript|can no longer be changed|withdrawn this task|fellowship with this journal is not active|lasts at most one year|consent of a parent|already applied for this position|already been decided|not taking applications|Too many applications|Attach your CV|at least \d+ characters|Students under 18|Choose the position|invitation link is not valid|already has an open invitation|no longer open|can sign as|can send an invitation signed|has no Editor-in-Chief yet|Set up the President/i, 'AES-VAL-409'],
     [/Zenodo (401|403)/i, 'AES-ZEN-401'], [/Zenodo (400|422)/i, 'AES-ZEN-400'], [/Zenodo 404|PDF could not be found/i, 'AES-ZEN-404'], [/Zenodo/i, 'AES-ZEN-500'],
@@ -1512,9 +1664,10 @@ function aesCode_(m) {
     [/ZeptoMail 401|BREVO_KEY|ZEPTO_TOKEN|unauthori[sz]ed/i, 'AES-MAIL-401'], [/ZeptoMail 4\d\d|sender|not verified/i, 'AES-MAIL-422'], [/daily (email )?(quota|limit)|Service invoked too many times for one day: email/i, 'AES-MAIL-429'],
     [/Missing sheet/i, 'AES-SHEET-404'], [/No item with the given ID|DriveApp|Access denied: Drive/i, 'AES-DRIVE-404'],
     [/too many times|timed out|Exceeded maximum execution|Lock|Service (Spreadsheets|unavailable)|try again later/i, 'AES-SRV-429'],
+    [/Not while acting as someone|acting as someone|act as someone|another admin|your own account/i, 'AES-AUTH-403'],
     [/permission|not allowed|admins only|only (an |the )?(admin|editor|editorial)|editorial office only|not your/i, 'AES-AUTH-403'],
     [/No article with the DOI|No article e\d|No journal has the code|needs JSAM admission|with the Ethics Committee|not accepting new submissions|cannot publish new articles|already has this status|case is closed|already decided|already closed|already used for|a JSAM (action|decision)|has not asked you|does not apply to this kind/i, 'AES-VAL-409'],
-    [/JSAM Administrator|not part of JSAM|Sign in on the JSAM page|serve on this journal|conflict of interest|Chair or the Member Secretary|only committee members|only the (chair|editors|Editor-in-Chief|Strategist)|for members of the Ethics Committee|do not have access to this ethics|management team, the Strategist|Strategist does not/i, 'AES-AUTH-403'],
+    [/JSAM Administrator|ACRI Journals admin can take JSAM|not part of JSAM|Sign in on the JSAM page|serve on this journal|conflict of interest|Chair or the Member Secretary|only committee members|only the (chair|editors|Editor-in-Chief|Strategist)|for members of the Ethics Committee|do not have access to this ethics|management team, the Strategist|Strategist does not/i, 'AES-AUTH-403'],
     [/can no longer|already (submitted|signed|invited|responded)|not awaiting|is not (sending|active|open)|only drafts|at this stage|cannot be (edited|withdrawn|changed)/i, 'AES-VAL-409'],
     [/^(please|enter|choose|add|write|upload|set|check|this |the |name|title|journal|slug|code|password|article id|repository|explain|describe|give|list|studies with|files must|file missing|unknown|no |.+ (is|are) (required|not valid|too large))/i, 'AES-VAL-422'],
   ];
@@ -1592,7 +1745,7 @@ function selfTest() {
 
 /** Runs every morning: reviewer reminders, editorial term reminders/endings, scheduled automations. */
 function dailyTick() {
-  [dailyReminders, termsTick, automationsTick, issnTick, committeesTick, conferencesTick, searchTermsTick, joinTick].forEach(fn => { try { fn(); } catch (e) { console.error(fn.name, e); } });
+  [dailyReminders, termsTick, automationsTick, issnTick, committeesTick, conferencesTick, searchTermsTick, joinTick, experienceTick].forEach(fn => { try { fn(); } catch (e) { console.error(fn.name, e); } });
 }
 
 /** Copy each journal's settings from the website repository (content/journals/<slug>/journal.json) into the sheet.
@@ -2059,7 +2212,7 @@ function termsTick() {
         if (left <= n && rem.indexOf(tag) < 0) {
           const x = find_('Users', 'id', a.userId), j = journalRow_(a.journal);
           const renewed = where_('Appointments', b => b.renewalOf === a.id && ['pending', 'active'].indexOf(b.status) >= 0).length;
-          mailTemplate_('term_reminder', x.email, { name: x.given, role: roleLabel_(a), journal: j.name, end: fmtD_(end), days: left, renewed: renewed }, { journal: a.journal, cc: renewed ? [] : officeEmails_(a.journal) });
+          mailTemplate_('term_reminder', x.email, { name: x.given, role: roleLabel_(a), journal: j.name, end: fmtD_(end), days: left, renewed: renewed }, { journal: a.journal, cc: renewed ? [] : officeEmails_(a.journal) }); // office copies go separately (sendMail_)
           update_('Appointments', 'id', a.id, { reminded: rem + ' ' + tag });
         }
       });
@@ -2692,10 +2845,18 @@ function bi_registerDoi(p, u) {
     journal_pages: a.firstPage ? a.firstPage + (a.lastPage ? '-' + a.lastPage : '') : (a.elocator || ''), related_identifiers: rel,
     notes: 'Originally published ' + a.published + ' in ' + j.name + (old ? ' (DOI ' + old + ')' : '') + '. Archived by ACRI Journals.',
   };
-  const comm = prop_('ZENODO_COMMUNITY', ''); if (comm) meta.communities = [{ identifier: comm }];
-  let dep = zen_('post', '/deposit/depositions', { metadata: meta });
-  zen_('put', dep.links.bucket + '/' + a.id + '.pdf', null, pdf.getContent());
-  dep = zen_('post', '/deposit/depositions/' + dep.id + '/actions/publish');
+  meta.publisher = zenodoPublisher_();
+  // An unfinished draft from an earlier attempt is reused, so a failed try does not leave stray drafts on Zenodo.
+  let dep = null;
+  if (a.zenodoDraft) { try { const d = zen_('get', '/deposit/depositions/' + a.zenodoDraft); if (!d.submitted) dep = d; } catch (e) { } }
+  if (!dep) {
+    dep = zen_('post', '/deposit/depositions', { metadata: { upload_type: 'publication', publication_type: 'article', title: meta.title, creators: meta.creators, description: meta.description, access_right: 'open', license: meta.license } });
+    a.zenodoDraft = String(dep.id);
+    try { ghCommit_([{ path: base + '/article.json', text: JSON.stringify(a, null, 2) }], 'Zenodo draft: ' + a.id); } catch (e) { }
+  }
+  dep = zenodoPublishDep_(dep, a.id + '.pdf', pdf.getContent(), meta);
+  delete a.zenodoDraft;
+  try { zenodoCommunity_(dep.record_id || dep.id); } catch (e) { }
   if (p.makePrimary !== false) { if (old && old !== dep.doi) a.previousDoi = old; a.doi = dep.doi; }
   else a.additionalDoi = dep.doi;
   a.zenodo = String(dep.id); a.originalPublished = a.originalPublished || a.published;
@@ -2995,14 +3156,16 @@ const SETTINGS = [
   ['Email addresses', 'EDITORS_EMAIL', 'Editors address', 'email', 'Decisions and reviewer emails come from here'],
   ['Email addresses', 'ETHICS_EMAIL', 'Ethics Committee address', 'email', 'Ethics Committee emails and decision letters come from here, e.g. ethics@journals.acriindia.org'],
   ['Email addresses', 'JSAM_EMAIL', 'JSAM address', 'email', 'JSAM notices and decisions come from here, e.g. jsam@journals.acriindia.org'],
-  ['Committees', 'JSAM_ADMIN_EMAIL', 'JSAM Administrator', 'email', 'The ONE admin account that can take JSAM actions (admit, notice, pause, suspend, reinstate, delist). Blank = the first address in Admin emails.'],
+  ['Committees', 'JSAM_ADMIN_EMAIL', 'JSAM Administrator', 'email', 'Receives JSAM emails (new cases, replies). Every admin has full JSAM access and can take JSAM actions. Blank = the first address in Admin emails.'],
   ['Committees', 'COMMITTEE_EMAIL_DEFAULT', 'New-case emails for new members', 'select', 'Whether newly added committee members get new-case emails until you change it', ['true', 'false']],
   ['Secure file sending (SEF)', 'SEF_API_KEY', 'SEF API key', 'secret', 'The key ACRI SEF issued to ACRI Journals (starts with sefk_). Sent once through a confidential SEF message.'],
   ['Secure file sending (SEF)', 'SEF_ENDPOINT', 'SEF API address', 'text', 'Leave empty to use the standard SEF address.'],
   ['Search', 'SEARCH_CONSOLE_SITE', 'Search Console property', 'text', 'sc-domain:acriindia.org.in for a domain property, or https://acriindia.org.in/ for a URL-prefix property. Blank = the domain of the website address.'],
   ['Zenodo (DOIs)', 'ZENODO_TOKEN', 'Zenodo token', 'secret', 'deposit:write and deposit:actions'],
   ['Zenodo (DOIs)', 'ZENODO_SANDBOX', 'Mode', 'select', 'false = real DOIs on zenodo.org', ['false', 'true']],
-  ['Zenodo (DOIs)', 'ZENODO_COMMUNITY', 'Community (optional)', 'text', 'Last part of the community address, e.g. acri-journals'],
+  ['Zenodo (DOIs)', 'ZENODO_COMMUNITY', 'Community (optional)', 'text', 'Last part of the community address, e.g. acri-journals. The record is published first and then offered to the community, so a community review never holds a DOI back.'],
+  ['Committees', 'AUTHOR_SURVEY_DAYS', 'JSAM questionnaire to authors', 'select', 'Days after publication when every author is emailed JSAM\'s six confidential questions about how their article was handled (0 = only when JSAM asks)', ['3', '7', '14', '0']],
+  ['Zenodo (DOIs)', 'CERT_AUTO_PUBLICATION', 'Certificates of Publication', 'select', 'true = issued and emailed to every author automatically as soon as the DOI is registered (or at publication if Zenodo is not connected)', ['true', 'false']],
   ['System', 'SITE_URL', 'Website address', 'url', 'e.g. https://acriindia.org.in'],
   ['System', 'ADMIN_EMAILS', 'Admin emails', 'text', 'Comma-separated; these accounts become admins when they register'],
   ['System', 'DRIVE_ROOT_ID', 'Drive folder ID for manuscripts', 'text', 'Created automatically by setup()'],
@@ -3782,7 +3945,8 @@ function com_setMember(p, u) {
 function ethicsDeciders_() { return committeeMembers_('ethics').filter(m => m.role === 'chair' || m.role === 'secretary'); }
 function ethicsRoleOf_(u) {
   const mem = committeeMembers_('ethics'), me = mem.find(m => m.userId === u.id), dec = mem.filter(m => m.role === 'chair' || m.role === 'secretary');
-  const adminActs = isAdmin_(u) && !dec.length; // "until committee members are appointed, the admin plays the role"
+  // AES 2.6: admins have full access: they can comment, recommend and record decisions like the Chair (conflicts of interest still apply).
+  const adminActs = isAdmin_(u);
   if (!me && !isOffice_(u)) return null;
   return { member: !!me || adminActs, role: me ? me.role : (adminActs ? 'admin' : 'office'), decide: (me && (me.role === 'chair' || me.role === 'secretary')) || adminActs, office: isOffice_(u), noCommittee: !mem.length };
 }
@@ -4109,6 +4273,7 @@ Object.assign(TEMPLATES, {
  *  - Members are drawn automatically from the confirmed editorial boards of ACRI's own journals. They are private:
  *    never shown on the website or to journals. They see cases (except cases about a journal they serve on),
  *    comment and give recommendations. The JSAM Administrator chooses who gets new-case emails.
+ *  - (AES 2.6: every admin now has full JSAM access and can take JSAM actions; the text below is the earlier rule.)
  *  - Only ONE person takes JSAM actions: the JSAM Administrator (the main ACRI Journals admin, set in
  *    Settings → Committees → JSAM_ADMIN_EMAIL; by default the first address in ADMIN_EMAILS).
  *  - Admission: every new journal (hosted or ACRI's own) needs a JSAM admission decision before it can be created.
@@ -4146,16 +4311,18 @@ function jsamAdminEmail_() {
   if (set) return set;
   return prop_('ADMIN_EMAILS', '').split(',').map(normEmail_).filter(Boolean)[0] || '';
 }
-function isJsamAdmin_(u) { return isAdmin_(u) && normEmail_(u.email) === jsamAdminEmail_(); }
+/** Every ACRI Journals admin has full JSAM access (AES 2.6). JSAM_ADMIN_EMAIL is now only the address that receives JSAM mail. */
+function isJsamAdmin_(u) { return isAdmin_(u); }
 /** 'admin' (the JSAM Administrator), 'member', or null. */
 function jsamRoleOf_(u) {
   if (isJsamAdmin_(u)) return 'admin';
   return committeeMembers_('jsam').some(m => m.userId === u.id) ? 'member' : null;
 }
 function needJsam_(u, admin) {
-  need_(u._scope === 'jsam', 'Sign in on the JSAM page (' + siteUrl_().replace(/^https?:\/\//, '') + '/jsam/) to use JSAM.');
+  // Admins use JSAM from their normal portal session too; members sign in on the JSAM page.
+  need_(u._scope === 'jsam' || isAdmin_(u), 'Sign in on the JSAM page (' + siteUrl_().replace(/^https?:\/\//, '') + '/jsam/) to use JSAM.');
   const r = jsamRoleOf_(u); need_(r, 'You are not part of JSAM.');
-  if (admin) need_(r === 'admin', 'Only the JSAM Administrator can take JSAM actions.');
+  if (admin) need_(r === 'admin', 'Only an ACRI Journals admin can take JSAM actions.');
   return r;
 }
 function jsCase_(id) { const c = find_('JsamCases', 'id', id); need_(c, 'JSAM case not found.'); return c; }
@@ -4414,7 +4581,7 @@ function jsam_record(p, u) {
   const s = all_('Submissions').find(x => x.id === c.id) || null;
   const out = { ok: true, id: c.id, journal: c.journal, journalName: j.name, code: j.code, role: role, checkedAt: now_() };
   // What the published article page says
-  if (pub) out.published = { title: pub.title + (pub.subtitle ? ': ' + pub.subtitle : ''), type: pub.type, received: pub.received || '', accepted: pub.accepted || '', published: pub.published || '', volume: pub.volume || '', issue: pub.issue || '', doi: pub.doi || '', articleNumber: pub.elocator || ('e' + c.id.split('-').slice(1).join('')),
+  if (pub) out.published = { title: pub.title + (pub.subtitle ? ': ' + pub.subtitle : ''), type: pub.type, received: dateIst_(pub.received), accepted: dateIst_(pub.accepted), published: dateIst_(pub.published), volume: pub.volume || '', issue: pub.issue || '', doi: pub.doi || '', articleNumber: pub.elocator || ('e' + c.id.split('-').slice(1).join('')),
     peerReview: pub.peerReview || (EDITOR_ONLY_TYPES.indexOf(pub.type) >= 0 ? 'Not externally peer reviewed (editorial review only)' : 'Double-blind peer review'), authors: (pub.authors || []).map(a => ((a.given || '') + ' ' + (a.family || '')).trim()), conflicts: (pub.info || {}).conflicts || '', addedToSite: pub.ingestedAt || '', url: siteUrl_() + '/journals/' + c.journal + '/fullarticle/' + c.id.toLowerCase() + '/' };
   // The AES record
   const reviews = s ? where_('Reviews', r => r.subId === s.id) : [], acts = s ? where_('Activity', a => a.subId === s.id) : [], files = s ? where_('Files', f => f.subId === s.id) : [];
@@ -4439,6 +4606,7 @@ function jsam_record(p, u) {
   out.timeline = T.filter(x => x.ts).sort((a, b) => String(a.ts).localeCompare(String(b.ts)));
   out.commits = commits;
   out.findings = jsamFindings_(out, s, reviews);
+  try { jsamRecordExtra_(out, s, role); } catch (e) { console.error('record extra', e); }
   // Log the examination (in the case, if one is chosen)
   const cs = p.caseId ? find_('JsamCases', 'id', p.caseId) : null;
   insert_('JsamLog', { ref: cs ? cs.ref : 'RECORD', ts: now_(), caseId: cs ? cs.id : '', journal: c.journal, action: 'record_examined', reason: 'Editorial record of ' + c.id + ' examined. Findings: ' + out.findings.filter(f => f.level !== 'ok').map(f => f.text).join(' | ').slice(0, 4000), by: u.id, byEmail: u.email, prevStatus: '', newStatus: '', letterFileId: '', notified: '' });
@@ -4451,7 +4619,7 @@ function jsam_record(p, u) {
 }
 /** Automatic checks. red = contradicts the published record; amber = needs explaining; ok = consistent. */
 function jsamFindings_(o, s, reviews) {
-  const F = [], P = o.published, d10 = (x) => String(x || '').slice(0, 10);
+  const F = [], P = o.published, d10 = (x) => dateIst_(x);
   const add = (level, text) => F.push({ level: level, text: text });
   const reviewed = P ? !/not externally peer reviewed/i.test(P.peerReview) : true;
   if (!s) add('red', 'There is no submission record in AES for ' + o.id + '. The article did not go through the AES submission and peer review workflow; it was added to the website directly' + (P && P.addedToSite ? ' on ' + fmtD_(P.addedToSite) : '') + (o.commits.length ? ' (repository commit by ' + o.commits[o.commits.length - 1].by + ')' : '') + '. AES therefore holds no reviewer invitations, reports or editorial decision for it.');
@@ -4608,8 +4776,13 @@ function cert_discard(p, u) {
 /** Issue one or more drafts: reference number, PDF, register (for /verify/) and email with the PDF attached. */
 function cert_issue(p, u) {
   need_(isOffice_(u), 'Not allowed.');
-  const ids = [].concat(p.ids || p.id || []).slice(0, 15), out = [];
+  const ids = [].concat(p.ids || p.id || []).slice(0, 15);
   need_(ids.length, 'Choose at least one certificate.');
+  return certIssueIds_(ids, u.email);
+}
+/** Issue drafts: reference number, PDF on the letterhead, register, email. by = the issuer's email or 'system'. */
+function certIssueIds_(ids, by) {
+  const out = [], u = { email: by };
   ids.forEach(id => {
     try {
       const c = certRow_(id); if (c.status !== 'draft') { out.push({ id: id, ok: false, error: 'Already issued.' }); return; }
@@ -4978,7 +5151,7 @@ function conferencesTick() {
       if (t > end && !c.draftsAt) {
         const anyone = confRegs_(c).some(r => String(r.attended) === 'true') || where_('ConfPapers', x => x.confId === c.id && /accepted|forwarded/.test(x.status)).length;
         if (anyone) confDrafts_(c);
-        else if (!(c.details || {}).attendanceAsked) { mailTemplate_('conf_mark_attendance', controllerEmail_(), { conf: c.name, link: portalUrl_('admin/conferences?id=' + c.id) }, {}); update_('Conferences', 'id', c.id, { details: Object.assign({}, c.details || {}, { attendanceAsked: true }) }); }
+        else if (!(c.details || {}).attendanceAsked) { mailTemplate_('conf_mark_attendance', officeEmails_(NETWORK), { conf: c.name, link: portalUrl_('admin/conferences?id=' + c.id) }, {}); update_('Conferences', 'id', c.id, { details: Object.assign({}, c.details || {}, { attendanceAsked: true }) }); }
       }
       if (t >= addDaysTo_(end, CONF_FEEDBACK_AFTER) && !c.feedbackSentAt && t < addDaysTo_(end, CONF_DELETE_AFTER)) { if (confSendFeedback_(c)) update_('Conferences', 'id', c.id, { feedbackSentAt: now_() }); }
       if (t >= addDaysTo_(end, CONF_DELETE_AFTER)) confPurge_(c);
@@ -5429,6 +5602,9 @@ Object.assign(TEMPLATES, {
 const SEF_DEFAULT_ENDPOINT = 'https://script.google.com/macros/s/AKfycbzVn9bI7b4zXV3FiY2___C-vT-_yMFiLi0tRBaAqfguel6vFrmETnM3M9Bduwf1L0X9WQ/exec';
 const SEF_CHUNK = 4194304;
 const SEF_EDITORIAL = ['admin', 'office', 'eic', 'senior', 'editor'];
+// SEF's message and file IDs are random base64url (letters, digits, '_' and '-'), 16 to 40 characters: the same rule as SEF's own router.
+const SEF_ID = /^[A-Za-z0-9_-]{16,40}$/;
+function sefId_(v, what) { const x = String(v || ''); need_(SEF_ID.test(x), 'SEF returned an unexpected ' + what + ' identifier. Please try again.'); return x; }
 
 function sefCall_(method, path, json, bin) {
   const key = prop_('SEF_API_KEY', ''); need_(key, 'SEF is not set up yet: add the SEF API key in Admin → Settings → Secure file sending (SEF).');
@@ -5471,32 +5647,34 @@ function sef_create(p, u) {
   const secret = p.classification === 'secret';
   const days = Math.min(Math.max(Math.round(Number(p.expiresDays) || 14), 1), secret ? 7 : 30);
   const o = sefCall_('POST', '/api/messages', { subject: subject, bodyEnc: String(p.bodyEnc || ''), recipients: recips, mode: 'personal', classification: secret ? 'secret' : 'work', expiresDays: days, allowDownload: p.allowDownload !== false, requireVerify: p.requireVerify !== false });
+  sefId_(o.id, 'message');
   insert_('SefMessages', { id: o.id, subId: s ? s.id : '', journal: s ? s.journal : '', subject: subject, recipients: recips, files: [].concat(p.fileNames || []).map(String).slice(0, 50), classification: secret ? 'secret' : 'work', expires: new Date(Date.now() + days * 864e5).toISOString(), by: u.id, status: 'draft', created: now_() });
   return { ok: true, id: o.id };
 }
 /** 2. Register a file (name and type arrive encrypted). */
 function sef_file(p, u) {
   const m = sefRow_(p.id, u, true); need_(m.status === 'draft', 'This message has already been sent.');
-  const o = sefCall_('POST', '/api/messages/' + encodeURIComponent(m.id) + '/files', { nameEnc: p.nameEnc, typeEnc: p.typeEnc, size: Number(p.size), chunkSize: SEF_CHUNK, ivBase: p.ivBase, settings: p.settings || undefined });
-  return { ok: true, fileId: o.fileId, chunks: o.chunks };
+  const o = sefCall_('POST', '/api/messages/' + sefId_(m.id, 'message') + '/files', { nameEnc: p.nameEnc, typeEnc: p.typeEnc, size: Number(p.size), chunkSize: SEF_CHUNK, ivBase: p.ivBase, settings: p.settings || undefined });
+  return { ok: true, fileId: sefId_(o.fileId, 'file'), chunks: o.chunks };
 }
 /** 3. Upload one encrypted 4 MB part (base64url). */
 function sef_part(p, u) {
   const m = sefRow_(p.id, u, true); need_(m.status === 'draft', 'This message has already been sent.');
-  need_(/^[A-Za-z0-9_-]+$/.test(String(p.bin || '')) && /^[A-Za-z0-9]+$/.test(String(p.fileId || '')), 'Bad upload.');
-  sefCall_('PUT', '/api/messages/' + encodeURIComponent(m.id) + '/files/' + p.fileId + '/parts/' + Number(p.n), null, p.bin);
+  need_(/^[A-Za-z0-9_-]+$/.test(String(p.bin || '')), 'The encrypted part could not be read. Please try again.');
+  const n = Number(p.n); need_(n >= 1 && n <= 99999 && Math.round(n) === n, 'The part number is not valid. Please try again.');
+  sefCall_('PUT', '/api/messages/' + sefId_(m.id, 'message') + '/files/' + sefId_(p.fileId, 'file') + '/parts/' + n, null, p.bin);
   return { ok: true };
 }
 function sef_complete(p, u) {
   const m = sefRow_(p.id, u, true);
-  sefCall_('POST', '/api/messages/' + encodeURIComponent(m.id) + '/files/' + String(p.fileId).replace(/[^A-Za-z0-9]/g, '') + '/complete', {});
+  sefCall_('POST', '/api/messages/' + sefId_(m.id, 'message') + '/files/' + sefId_(p.fileId, 'file') + '/complete', {});
   return { ok: true };
 }
 /** 4. Send: SEF emails each recipient their personal link. The key is passed through, never kept. */
 function sef_send(p, u) {
   const m = sefRow_(p.id, u, true); need_(m.status === 'draft', 'This message has already been sent.');
   need_(/^[A-Za-z0-9_-]{43}$/.test(String(p.linkKey || '')), 'Missing key.');
-  const o = sefCall_('POST', '/api/messages/' + encodeURIComponent(m.id) + '/send', { linkKey: p.linkKey });
+  const o = sefCall_('POST', '/api/messages/' + sefId_(m.id, 'message') + '/send', { linkKey: p.linkKey });
   update_('SefMessages', 'id', m.id, { status: 'sent', sentAt: now_(), delivered: Number(o.delivered || 0) });
   if (m.subId) log_(m.subId, u.id, 'sef', 'Sent securely through SEF to ' + (m.recipients || []).map(r => r.name || r.email).join(', ') + ' (' + (m.files || []).length + ' file' + ((m.files || []).length === 1 ? '' : 's') + ')');
   return { ok: true, delivered: o.delivered, failed: o.failed || [], message: 'Sent. SEF has emailed ' + (o.delivered || 0) + ' recipient' + (o.delivered === 1 ? '' : 's') + ' a personal secure link.' + ((o.failed || []).length ? ' Not delivered to: ' + o.failed.join(', ') + '.' : '') };
@@ -5512,13 +5690,13 @@ function sef_list(p, u) {
 function sef_status(p, u) {
   const m = sefRow_(p.id, u, false);
   if (m.subId && m.by !== u.id) sefCanSub_(u, m.subId);
-  const o = sefCall_('GET', '/api/messages/' + encodeURIComponent(m.id) + '/status');
+  const o = sefCall_('GET', '/api/messages/' + sefId_(m.id, 'message') + '/status');
   if (o.state && o.state !== m.status && ['expired', 'revoked'].indexOf(o.state) >= 0) update_('SefMessages', 'id', m.id, { status: o.state });
   return { ok: true, state: o.state, recipients: (o.recipients || []).map(r => ({ name: r.name, email: r.email, joinedAt: r.joinedAt || '', openedAt: r.openedAt || '', checks: (r.identityChecks || r.checks || []).length || 0 })), files: o.files || [] };
 }
 function sef_revoke(p, u) {
   const m = sefRow_(p.id, u, false); need_(m.status === 'sent' || m.status === 'draft', 'This message is no longer active.');
-  sefCall_('POST', '/api/messages/' + encodeURIComponent(m.id) + '/revoke', {});
+  sefCall_('POST', '/api/messages/' + sefId_(m.id, 'message') + '/revoke', {});
   update_('SefMessages', 'id', m.id, { status: 'revoked' });
   if (m.subId) log_(m.subId, u.id, 'sef', 'Withdrew the SEF message "' + m.subject + '"');
   return { ok: true, message: 'Withdrawn. The links no longer work and SEF has removed the files.' };
@@ -5527,8 +5705,340 @@ function sef_revoke(p, u) {
 function sef_doc(p, u) {
   need_(isOffice_(u), 'Not allowed.');
   const ref = String(p.ref || '').trim().toUpperCase();
-  const l = all_('Letters').find(x => String(x.ref).toUpperCase() === ref); need_(l && l.fileId, 'No document with reference ' + ref + '.');
-  const f = DriveApp.getFileById(l.fileId), b = f.getBlob();
-  return { ok: true, name: f.getName(), mime: b.getContentType() || 'application/pdf', data: Utilities.base64Encode(b.getBytes()), subject: l.subject || '' };
+  need_(ref, 'Enter the reference number.');
+  // Registered letters and decisions (Letters), or issued certificates (Certs).
+  const l = all_('Letters').find(x => String(x.ref).toUpperCase() === ref);
+  const c = l ? null : all_('Certs').find(x => String(x.ref || '').toUpperCase() === ref && x.status === 'issued');
+  const fileId = (l && l.fileId) || (c && c.fileId);
+  need_(fileId, 'No document with reference ' + ref + '.');
+  const f = DriveApp.getFileById(fileId), b = f.getBlob();
+  return { ok: true, name: f.getName(), mime: b.getContentType() || 'application/pdf', data: Utilities.base64Encode(b.getBytes()), subject: l ? (l.subject || '') : (c.title || ref), email: c ? c.email || '' : '' };
+}
+
+// ===== 29_ActAs.gs =====
+/** AES 2.6 — Act as someone (admins only).
+ *
+ *  An admin can open the portal as another person (an author, a reviewer, an editor, a JSAM or Ethics Committee
+ *  member) to see exactly what they see, or to do a task for them when asked, e.g. upload a file they emailed in.
+ *
+ *  Rules
+ *  - Only admins. Not as another admin, not as yourself, not as a disabled account, and not one act-as inside another.
+ *  - The act-as session is a separate session that ends after 2 hours, or when the admin presses "Return to admin".
+ *  - It never signs for the person: no signatures, no letters of appointment, no password or email changes.
+ *  - It is recorded: the start, the end and every change made are written to the Activity log with the admin's name,
+ *    and each manuscript history entry made while acting reads "… [by <admin>, acting as this person]".
+ *  The session row stores scope "as:<admin id>", so no new sheet or column is needed.
+ */
+const ACT_HOURS = 2;
+/** While a request runs under act-as: { by: <admin row>, as: <user row> }. Read by log_ (01_Db). */
+let ACT_ = null;
+/** Actions that would sign, authorise or change someone's sign-in. Never done on another person's behalf. */
+const ACT_BLOCKED = { 'me.signature': 1, 'sig.save': 1, 'office.sig': 1, 'adm.actAs': 1, 'set.save': 1, 'adm.roles': 1 };
+/** Reads are not logged one by one (the start of the session is); everything else is. */
+const ACT_QUIET = /^(auth\.(me|logout)|dash|adm\.actAsEnd)$|\.(list|get|dash|stats|overview|preview|lists|contacts|campaigns|audience|readiness|sent|members|info|file|forSub|source|tools)$/;
+
+function adm_actAs(p, u) {
+  need_(isAdmin_(u), 'Only an admin can act as someone.');
+  need_(!u._actor, 'You are already acting as someone. Return to admin first.');
+  const t = p.userId ? find_('Users', 'id', p.userId) : find_('Users', 'email', normEmail_(p.email));
+  need_(t, 'Person not found.');
+  need_(t.id !== u.id, 'This is your own account.');
+  t.roles = effectiveRoles_(t);
+  need_(!isAdmin_(t), 'You cannot act as another admin.');
+  need_(t.status !== 'disabled', 'This account is disabled.');
+  const reason = String(p.reason || '').trim().slice(0, 300);
+  const tok = token_(), exp = new Date(Date.now() + ACT_HOURS * 3600e3).toISOString(), scope = 'as:' + u.id;
+  insert_('Sessions', { token: tok, userId: t.id, expires: exp, created: now_(), scope: scope });
+  CacheService.getScriptCache().put('S:' + tok, t.id + '|' + scope, ACT_HOURS * 3600);
+  insert_('Activity', { ts: now_(), subId: '', userId: u.id, action: 'act_as_start', detail: nameOf_(u) + ' started acting as ' + nameOf_(t) + ' <' + t.email + '>' + (reason ? '. Reason: ' + reason : ''), author: '' });
+  const out = publicUser_(t);
+  out.actingAs = { by: nameOf_(u), byEmail: u.email, until: exp };
+  try { const er = ethicsRoleOf_(t); out.ethics = er ? er.role : ''; out.jsam = jsamRoleOf_(t); } catch (e) { }
+  return { ok: true, token: tok, user: out, message: 'You are now acting as ' + nameOf_(t) + '. Everything you change is recorded under your name.' };
+}
+function adm_actAsEnd(p, u) {
+  need_(u._actor, 'You are not acting as anyone.');
+  const by = find_('Users', 'id', u._actor);
+  insert_('Activity', { ts: now_(), subId: '', userId: u._actor, action: 'act_as_end', detail: nameOf_(by) + ' stopped acting as ' + nameOf_(u) + ' <' + u.email + '>', author: '' });
+  auth_logout(p);
+  return { ok: true };
+}
+/** Recent act-as sessions (for Admin → People). */
+function adm_actAsLog(p, u) {
+  need_(isAdmin_(u), 'Not allowed.');
+  const items = where_('Activity', a => /^act_as/.test(a.action)).slice(-200).reverse().map(a => ({ ts: a.ts, action: a.action, detail: a.detail, subId: a.subId }));
+  return { ok: true, items: items };
+}
+/** Called from doPost for every request made in an act-as session. */
+function actAsGuard_(action, p, u) {
+  const by = find_('Users', 'id', u._actor);
+  if (!by) throw new Error('AUTH');
+  by.roles = effectiveRoles_(by);
+  if (!isAdmin_(by) || by.status === 'disabled') throw new Error('AUTH'); // the admin lost admin rights: the session ends
+  need_(!ACT_BLOCKED[action], 'Not while acting as someone: signatures, letters of appointment, settings and sign-in details are only changed by the person themselves.');
+  if (action === 'auth.profile') need_(!p.newPassword && p.email === undefined, 'Not while acting as someone: only the person can change their password or email.');
+  ACT_ = { by: by, as: u };
+  if (!ACT_QUIET.test(action)) insert_('Activity', { ts: now_(), subId: String(p.id || p.subId || ''), userId: by.id, action: 'act_as', detail: nameOf_(by) + ' as ' + nameOf_(u) + ': ' + action, author: '' });
+}
+
+// ===== 30_MyDocuments.gs =====
+/** AES 2.6 — My documents.
+ *
+ *  Everyone keeps a copy of what they agreed to and what they received, on their dashboard:
+ *  - Authors: the Certificate of Publication (issued automatically once the DOI is registered on Zenodo, or at
+ *    publication when Zenodo is not connected) and the Publishing Licence and Author Agreement for each article:
+ *    the CC BY 4.0 licence, copyright, the rights given to ACRI Journals, the declarations made at submission, and
+ *    the permanence of the version of record (a published article with a registered DOI is not unpublished).
+ *  - Reviewers: their Certificates of Peer Review once issued.
+ *  - Editorial team (board, editors, EICs, fellows, management): their signed agreement and Letter of Appointment.
+ *  Licence copies are made on request from the AES record (nothing extra is stored); signed agreements and
+ *  certificates are the stored originals.
+ */
+
+// ------------------------------------------------------------ automatic certificates of publication
+/** Issue the article's Certificates of Publication now (one per author) and email them. Idempotent. */
+function certAutoIssue_(s) {
+  if (String(prop_('CERT_AUTO_PUBLICATION', 'true')) !== 'true') return { ok: true, skipped: true };
+  let drafts = [];
+  try { drafts = certDraftsForArticle_(s.journal, s.id) || []; } catch (e) { console.error('cert drafts', e); return { ok: false, error: String(e.message || e) }; }
+  const ids = drafts.filter(c => c && c.status === 'draft').map(c => c.id);
+  if (!ids.length) return { ok: true, issued: 0 };
+  const r = certIssueIds_(ids, 'system');
+  try { log_(s.id, 'system', 'certificates_issued', r.results.filter(x => x.ok).length + ' Certificate(s) of Publication issued and emailed to the authors', true); } catch (e) { }
+  return { ok: true, issued: r.results.filter(x => x.ok).length };
+}
+
+// ------------------------------------------------------------ the dashboard list
+function my_docs(p, u) {
+  const e = normEmail_(u.email), out = { ok: true, certificates: [], licences: [], appointments: [] };
+  out.certificates = where_('Certs', c => c.email === e && c.status === 'issued').map(certView_).reverse();
+  out.licences = myArticles_(u).map(s => ({ id: s.id, journal: s.journal, title: String(s.title || '').replace(/<[^>]+>/g, ''), published: s.published || '', doi: s.doi || '', registered: !!(s.flags || {}).doiRegistered }));
+  out.appointments = where_('Appointments', a => a.userId === u.id && ['active', 'ended', 'expired'].indexOf(a.status) >= 0 && (a.agreementFileId || a.letterFileId)).map(a => ({
+    id: a.id, journal: a.journal, journalName: a.journal === NETWORK ? 'ACRI Journals' : ((journalRow_(a.journal) || {}).name || a.journal), role: (ROLES[a.role] || {}).label || a.role, title: a.title || '',
+    start: a.start, end: a.end, status: a.status, signedAt: a.signedAt || '', agreement: !!a.agreementFileId, letter: !!a.letterFileId, letterRef: a.letterRef || '' })).reverse();
+  return out;
+}
+/** Published articles this person wrote: the submitter, or an author with the same email. */
+function myArticles_(u) {
+  const e = normEmail_(u.email);
+  return where_('Submissions', s => s.status === 'published' && (s.submitterId === u.id || (s.authors || []).some(a => normEmail_(a.email) === e)));
+}
+function my_appointmentFile(p, u) {
+  const a = find_('Appointments', 'id', p.id); need_(a && (a.userId === u.id || isOffice_(u)), 'Not allowed.');
+  const fid = p.kind === 'letter' ? a.letterFileId : a.agreementFileId; need_(fid, 'This document is not available.');
+  const b = DriveApp.getFileById(fid).getBlob();
+  return { ok: true, name: b.getName(), mime: 'application/pdf', data: Utilities.base64Encode(b.getBytes()) };
+}
+
+// ------------------------------------------------------------ Publishing Licence and Author Agreement
+const LIC_DECL = [
+  ['original', 'The manuscript is original, has not been published before and is not under consideration elsewhere.'],
+  ['ethics', 'The research complies with the ACRI Journals ethics policy, including ethics approval and informed consent where applicable.'],
+  ['consent', 'All authors have approved the manuscript and agreed to its submission.'],
+  ['guardian', 'A parent or guardian of every author under 18 has given written consent to the submission and to publication of the author\'s name, school and class.'],
+  ['license', 'If accepted, the article will be published open access under the Creative Commons Attribution 4.0 International licence (CC BY 4.0), and the authors keep copyright.'],
+];
+function my_licence(p, u) {
+  const s = sub_(p.id);
+  need_(s.status === 'published', 'The licence copy is available once the article is published.');
+  need_(isOffice_(u) || myArticles_(u).some(x => x.id === s.id), 'Not allowed.');
+  const html = licenceHtml_(s, u);
+  const blob = Utilities.newBlob(html, 'text/html', 'licence.html').getAs('application/pdf');
+  const name = 'Publishing Licence - ' + s.id + '.pdf';
+  return { ok: true, name: name, mime: 'application/pdf', data: Utilities.base64Encode(blob.getBytes()) };
+}
+function licenceHtml_(s, u) {
+  const j = journalRow_(s.journal) || {}, a = (function () { try { return articleJson_(s.journal, s.id); } catch (e) { return null; } })() || {};
+  const title = String(a.title || s.title || '').replace(/<[^>]+>/g, ''), year = String(a.published || s.published || today_()).slice(0, 4);
+  const authors = (a.authors || s.authors || []).map(x => ((x.given || '') + ' ' + (x.family || '')).trim()).filter(String);
+  const d = s.declarations || {}, sm = find_('Users', 'id', s.submitterId), doi = s.doi || a.doi || '';
+  const reg = !!(s.flags || {}).doiRegistered, site = siteUrl_(), pub = (function () { try { return siteConfig_().publisherName || CFG.LEGAL_ENTITY; } catch (e) { return CFG.LEGAL_ENTITY; } })();
+  const row = (k, v) => v ? '<tr><td style="padding:4px 12px 4px 0;color:#5E6875;white-space:nowrap;vertical-align:top;font-family:Arial,sans-serif;font-size:11px">' + k + '</td><td style="padding:4px 0">' + v + '</td></tr>' : '';
+  const H = (t) => '<h3 style="font-family:Arial,sans-serif;font-size:12px;letter-spacing:1px;text-transform:uppercase;color:' + (j.accent || '#0B2545') + ';margin:20px 0 6px">' + t + '</h3>';
+  const declared = LIC_DECL.filter(x => d[x[0]]).map(x => '<li>' + esc_(x[1]) + '</li>').join('');
+  const body =
+    '<p>This document records the terms on which the article below is published in <i>' + esc_(j.name || s.journal) + '</i>. It is a copy for the authors\' records, made from the AES record of the article.</p>' +
+    H('The article') + '<table cellspacing="0" cellpadding="0" style="font-size:12px;line-height:1.5">' +
+      row('Title', '<b>' + esc_(title) + '</b>') + row('Authors', esc_(authors.join(', '))) + row('Journal', esc_(j.name || '') + (j.issnOnline || j.issn ? ' · e-ISSN ' + esc_(j.issnOnline || j.issn) : '')) +
+      row('Article ID', esc_(s.id)) + row('Volume and issue', s.volume || a.volume ? 'Vol ' + esc_(a.volume || s.volume) + (a.issue || s.issue ? ', Issue ' + esc_(a.issue || s.issue) : '') : 'Published online ahead of an issue') +
+      row('Published', esc_(a.published || s.published || '')) + row('DOI', doi ? '<a href="https://doi.org/' + esc_(doi) + '">https://doi.org/' + esc_(doi) + '</a>' + (reg ? ' (registered with DataCite through Zenodo)' : ' (reserved; registration in progress)') : '') +
+      row('Version of record', '<a href="' + esc_(articleUrl_(s)) + '">' + esc_(articleUrl_(s)) + '</a>') + '</table>' +
+    H('1. Licence') + '<p>The article is published open access under the <b>Creative Commons Attribution 4.0 International licence (CC BY 4.0)</b>, <a href="https://creativecommons.org/licenses/by/4.0/legalcode">creativecommons.org/licenses/by/4.0/legalcode</a>. Anyone may read, download, copy, share and adapt the article, for any purpose including commercial use, provided they give appropriate credit (authors, title, journal and DOI), link to the licence and indicate if changes were made. The licence cannot be withdrawn once given.</p>' +
+    H('2. Copyright') + '<p><b>Copyright © ' + esc_(year) + ' The Authors.</b> The authors keep the copyright in the article. Material by others (for example a reproduced figure) remains under the terms stated with it.</p>' +
+    H('3. What the authors gave ACRI Journals') + '<p>A non-exclusive right to publish the article as the version of record; to distribute, archive and preserve it (including on Zenodo and in long-term archives); to register and maintain its DOI and metadata; to send its metadata and full text to indexes and databases; and to make formats such as HTML, PDF and XML. ' + esc_(pub) + ' publishes ACRI Journals. No fee for this licence is paid in either direction.</p>' +
+    H('4. Declarations made at submission') + (declared ? '<p>' + (sm ? esc_(nameOf_(sm)) : 'The submitting author') + ' made these declarations for all authors' + (s.submittedAt ? ' on ' + esc_(String(s.submittedAt).slice(0, 10)) : '') + ':</p><ul>' + declared + '</ul>' : '<p>No declarations are recorded for this article (for example, an article imported from an earlier system).</p>') +
+    H('5. Permanence of the version of record') + '<p>Once published with a registered DOI, the article is part of the permanent scholarly record. <b>It is not unpublished or removed</b>, and the published text and PDF are not changed. Errors are handled openly by a correction, an expression of concern or a retraction, each linked to the article and its DOI, under the ACRI Journals policies on <a href="' + site + '/policies/corrections/">corrections</a>, <a href="' + site + '/policies/post-publication/">post-publication changes</a> and <a href="' + site + '/policies/withdrawal/">withdrawal</a>. In rare legal cases the full text may be hidden, but the DOI, the metadata and a notice remain.</p>' +
+    H('6. Authors\' responsibilities') + '<p>The authors remain responsible for the accuracy, originality and integrity of the work and the declarations above, and agree to cooperate with the journal if questions are raised after publication.</p>' +
+    '<p style="margin-top:18px;font-family:Arial,sans-serif;font-size:10.5px;color:#5E6875">Copy made for ' + esc_(nameOf_(u)) + ' on ' + esc_(today_()) + ' from the AES record. The terms of the open-access licence are those at <a href="' + site + '/policies/open-access/">' + site.replace(/^https?:\/\//, '') + '/policies/open-access/</a> and <a href="' + site + '/policies/copyright/">/policies/copyright/</a>.</p>';
+  return letterheadHtml_({ journal: s.journal, docTitle: 'PUBLISHING LICENCE AND AUTHOR AGREEMENT', refLabel: s.id, bodyHtml: body, signatory: 'none', address: true });
+}
+
+// ===== 31_Integrity.gs =====
+/** AES 2.6 — Integrity: policy exemptions, the authors' own account of publication, and correct article dates.
+ *
+ *  Policy exemptions. When an admin goes ahead against one of ACRI Journals' own rules (publishing while a manuscript
+ *  is with the Ethics Committee, while a journal is suspended by JSAM, before a hosted journal meets the ISSN India
+ *  requirements, or inviting a reviewer who asked not to be invited), AES asks for the reason. The rule that was set
+ *  aside, the reason, who and when are kept on the manuscript (flags.exemptions), in its history, in the JSAM log,
+ *  emailed to JSAM, and shown in JSAM's article record.
+ *
+ *  Authors' account. After publication (setting AUTHOR_SURVEY_DAYS, default 3 days; 0 = off), and whenever JSAM
+ *  asks from the article record, each author is emailed a short confidential questionnaire: was the paper peer
+ *  reviewed, how many reports, are the dates right, were they charged, were they asked to cite anything, how was it.
+ *  Answers go only to JSAM (flags.feedback) and are checked against the record.
+ */
+
+// ------------------------------------------------------------ dates
+/** Any date or timestamp → the calendar date in India (YYYY-MM-DD). '2026-12-14T18:30:00.000Z' → '2026-12-15'. */
+function dateIst_(v) {
+  const x = String(v || '').trim(); if (!x) return '';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(x)) return x;
+  const d = new Date(x); if (isNaN(d)) return x.slice(0, 10);
+  return Utilities.formatDate(d, 'Asia/Kolkata', 'yyyy-MM-dd');
+}
+/** The acceptance date: the stored one, else the accept decision, else the 'accepted' history entry, else today. */
+function acceptedDate_(s) {
+  if (s.acceptedAt) return dateIst_(s.acceptedAt);
+  if (s.decision === 'accept' && s.decisionAt) return dateIst_(s.decisionAt);
+  const a = where_('Activity', x => x.subId === s.id && /^(accepted|decision)$/.test(x.action) && /accept/i.test(x.action + ' ' + x.detail)).pop();
+  return a ? dateIst_(a.ts) : today_();
+}
+
+// ------------------------------------------------------------ policy exemptions
+const EXEMPT_MIN = 20;
+/** Run a policy check. If it fails, an admin may still go ahead with a written reason (p.exemption), which is recorded. */
+function policyCheck_(u, p, s, rule, fn) {
+  try { fn(); return null; }
+  catch (e) {
+    const msg = String(e.message || e), reason = String(p.exemption || '').trim();
+    if (!isAdmin_(u)) throw e;
+    if (reason.length < EXEMPT_MIN) throw new Error(msg + ' POLICY EXEMPTION: an admin can go ahead only by giving the reason (at least ' + EXEMPT_MIN + ' characters). It is recorded and shown to JSAM.');
+    return recordExemption_(s, u, rule + ': ' + msg, reason);
+  }
+}
+function recordExemption_(s, u, rule, reason) {
+  const x = { ts: now_(), rule: String(rule).slice(0, 500), reason: String(reason).slice(0, 1500), by: u.id, byName: nameOf_(u) + (u._actor ? ' (acting)' : '') };
+  if (s && s.id) {
+    const cur = find_('Submissions', 'id', s.id) || s, f = Object.assign({}, cur.flags || {});
+    f.exemptions = (Array.isArray(f.exemptions) ? f.exemptions : []).concat([x]);
+    update_('Submissions', 'id', s.id, { flags: f });
+    log_(s.id, u.id, 'policy_exemption', 'Rule set aside: ' + x.rule + ' · Reason: ' + x.reason);
+  }
+  try { insert_('JsamLog', { ref: 'EXEMPTION', ts: x.ts, caseId: '', journal: s ? s.journal : '', action: 'policy_exemption', reason: (s ? s.id + ': ' : '') + x.rule + ' · Reason: ' + x.reason, by: x.byName, byEmail: u.email, prevStatus: '', newStatus: '', letterFileId: '', notified: '' }); } catch (e) { }
+  try { sendMail_(jsamEmail_(), '[JSAM] Policy exemption' + (s ? ': ' + s.id : ''), emailShell_('', 'JSAM', '<p><b>' + esc_(x.byName) + '</b> went ahead against an ACRI Journals rule' + (s ? ' on <b>' + esc_(s.id) + '</b>' : '') + '.</p><p><b>Rule:</b> ' + esc_(x.rule) + '</p><p><b>Reason given:</b> ' + esc_(x.reason) + '</p>' + (s ? '<p><a href="' + jsamUrl_('record?q=' + encodeURIComponent(s.id)) + '">Open the article record in JSAM</a></p>' : '')), { together: true }); } catch (e) { }
+  return x;
+}
+
+// ------------------------------------------------------------ the authors' account (questionnaire)
+const EXP_Q = {
+  reviewed: { q: 'Was your manuscript sent out for peer review?', a: { yes: 'Yes', no: 'No', unsure: 'I am not sure' } },
+  reports: { q: 'How many reviewer reports did you receive?', a: { '0': 'None', '1': 'One', '2': 'Two', '3': 'Three or more', unsure: 'I am not sure' } },
+  dates: { q: 'Are the received, accepted and published dates on your article correct?', a: { yes: 'Yes', no: 'No', unsure: 'I am not sure' } },
+  paid: { q: 'Were you asked to pay anything (a fee, a "processing charge" or a donation)?', a: { no: 'No', yes: 'Yes' } },
+  cite: { q: 'Were you asked to cite particular papers that you did not think were needed?', a: { no: 'No', yes: 'Yes' } },
+  rating: { q: 'Overall, how was your experience with the journal?', a: { '5': 'Excellent', '4': 'Good', '3': 'Fair', '2': 'Poor', '1': 'Very poor' } },
+};
+/** Email each author of a published article a personal questionnaire link. Returns how many were sent. */
+function expSend_(s, byName) {
+  const j = journalRow_(s.journal), f = Object.assign({}, s.flags || {}), tokens = Object.assign({}, f.expTokens || {});
+  const emails = {}; (s.authors || []).forEach(a => { const e = normEmail_(a.email); if (e) emails[e] = ((a.given || '') + ' ' + (a.family || '')).trim(); });
+  const sm = find_('Users', 'id', s.submitterId); if (sm) emails[normEmail_(sm.email)] = emails[normEmail_(sm.email)] || nameOf_(sm);
+  let n = 0;
+  Object.keys(emails).forEach(e => {
+    let t = Object.keys(tokens).find(k => tokens[k].email === e && !tokens[k].done);
+    if (!t) { t = token_(); tokens[t] = { email: e, name: emails[e], sent: now_() }; } else tokens[t].sent = now_();
+    sendMail_(e, 'Your article in ' + j.name + ': a short confidential question from JSAM', emailShell_(j.accent, j.name,
+      '<p>Dear ' + esc_(emails[e] || 'author') + ',</p><p>Your article <b>' + esc_(String(s.title || '').replace(/<[^>]+>/g, '')) + '</b> (' + esc_(s.id) + ') was published in ' + esc_(j.name) + '.</p>' +
+      '<p>JSAM, the committee that keeps the standards of every ACRI journal, asks each author six short questions about how the article was handled (peer review, dates, fees). It takes about a minute. <b>Your answers go only to JSAM, not to the editors of the journal.</b></p>' +
+      '<p><a href="' + portalUrl_('experience?t=' + t) + '" style="display:inline-block;background:#0B2545;color:#fff;padding:10px 18px;border-radius:6px;text-decoration:none">Answer the questions</a></p>' +
+      '<p style="color:#5E6875;font-size:13px">Thank you. If anything did not go as our policies describe, please tell us: it helps keep every ACRI journal trustworthy.</p>'),
+      { from: systemFrom_(), fromName: 'JSAM · ACRI Journals', replyTo: jsamEmail_() });
+    n++;
+  });
+  f.expTokens = tokens; f.expAskedAt = now_(); f.expAskedBy = byName || 'AES (automatic)';
+  update_('Submissions', 'id', s.id, { flags: f });
+  log_(s.id, 'system', 'jsam_author_questionnaire', 'Questionnaire emailed to ' + n + ' author(s)' + (byName ? ' at the request of ' + byName : ''));
+  return n;
+}
+/** Daily: ask the authors of articles published AUTHOR_SURVEY_DAYS ago (once). */
+function experienceTick() {
+  const days = Number(prop_('AUTHOR_SURVEY_DAYS', '3'));
+  if (!(days > 0)) return;
+  const cut = new Date(Date.now() - days * 864e5).toISOString().slice(0, 10), since = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
+  where_('Submissions', s => s.status === 'published' && !(s.flags || {}).expAskedAt && dateIst_(s.published) <= cut && dateIst_(s.published) >= since)
+    .slice(0, 20).forEach(s => { try { expSend_(s, ''); } catch (e) { console.error('experience', s.id, e); } });
+}
+function expFind_(t) {
+  need_(t && /^[A-Za-z0-9_-]{10,}$/.test(String(t)), 'This link is not valid.');
+  const s = all_('Submissions').find(x => x.flags && x.flags.expTokens && x.flags.expTokens[t]);
+  need_(s, 'This link is not valid or has been replaced by a newer one.');
+  return { s: s, me: s.flags.expTokens[t] };
+}
+function public_experience(p) {
+  const r = expFind_(p.t), s = r.s, j = journalRow_(s.journal);
+  if (p.op !== 'submit') return { ok: true, id: s.id, title: String(s.title || '').replace(/<[^>]+>/g, ''), journal: j.name, name: r.me.name, done: !!r.me.done, questions: EXP_Q };
+  need_(!r.me.done, 'You have already answered. Thank you.');
+  const ans = {}; Object.keys(EXP_Q).forEach(k => { const v = String((p.answers || {})[k] || ''); need_(EXP_Q[k].a[v], 'Please answer: ' + EXP_Q[k].q); ans[k] = v; });
+  const fb = { ts: now_(), email: r.me.email, name: r.me.name, answers: ans, comment: String(p.comment || '').trim().slice(0, 3000) };
+  const cur = find_('Submissions', 'id', s.id), f = Object.assign({}, cur.flags || {});
+  f.feedback = (Array.isArray(f.feedback) ? f.feedback : []).concat([fb]);
+  f.expTokens = Object.assign({}, f.expTokens); f.expTokens[p.t] = Object.assign({}, f.expTokens[p.t], { done: fb.ts });
+  update_('Submissions', 'id', s.id, { flags: f });
+  const worry = expConcerns_(fb, cur);
+  if (worry.length) { try { sendMail_(jsamEmail_(), '[JSAM] An author raised a concern: ' + s.id, emailShell_('', 'JSAM', '<p>' + esc_(fb.name || 'An author') + ' answered the JSAM questionnaire for <b>' + esc_(s.id) + '</b>:</p><ul>' + worry.map(w => '<li>' + esc_(w) + '</li>').join('') + '</ul>' + (fb.comment ? '<p><b>Comment:</b> ' + esc_(fb.comment) + '</p>' : '') + '<p><a href="' + jsamUrl_('record?q=' + encodeURIComponent(s.id)) + '">Open the article record in JSAM</a></p>'), { together: true }); } catch (e) { } }
+  return { ok: true, message: 'Thank you. Your answers have been sent to JSAM.' };
+}
+/** What in an author's answers contradicts the record or the policies. */
+function expConcerns_(fb, s) {
+  const a = fb.answers || {}, out = [], reviewed = where_('Reviews', r => r.subId === s.id && r.status === 'submitted').length;
+  if (a.reviewed === 'no') out.push('Says the manuscript was not sent for peer review' + (reviewed ? ' (AES has ' + reviewed + ' submitted report(s))' : '') + '.');
+  if (a.reports && a.reports !== 'unsure' && Number(a.reports) !== Math.min(3, reviewed) && !(a.reports === '3' && reviewed >= 3)) out.push('Says they received ' + EXP_Q.reports.a[a.reports].toLowerCase() + ' reviewer report(s); AES has ' + reviewed + '.');
+  if (a.dates === 'no') out.push('Says the dates on the article are not correct.');
+  if (a.paid === 'yes') out.push('Says they were asked to pay (ACRI Journals charges no fees).');
+  if (a.cite === 'yes') out.push('Says they were asked to cite particular papers.');
+  if (Number(a.rating) <= 2) out.push('Rates the experience ' + EXP_Q.rating.a[a.rating].toLowerCase() + '.');
+  return out;
+}
+/** JSAM: email the authors of this article the questionnaire now. */
+function jsam_askAuthors(p, u) {
+  const role = needJsam_(u, true);
+  const s = sub_(p.id); need_(s.status === 'published', 'Only published articles.');
+  const n = expSend_(s, nameOf_(u));
+  insert_('JsamLog', { ref: 'RECORD', ts: now_(), caseId: p.caseId || '', journal: s.journal, action: 'authors_asked', reason: 'Authors of ' + s.id + ' asked about the handling of their article (' + n + ' email(s)).', by: nameOf_(u), byEmail: u.email, prevStatus: '', newStatus: '', letterFileId: '', notified: '' });
+  return { ok: true, sent: n, message: 'Questionnaire emailed to ' + n + ' author(s). Their answers will appear in this record.' };
+}
+
+// ------------------------------------------------------------ extra detail for JSAM's article record
+function jsamRecordExtra_(out, s, role) {
+  if (!s) return;
+  const f = s.flags || {}, users = {}; all_('Users').forEach(x => users[x.id] = x);
+  out.exemptions = (f.exemptions || []).map(x => ({ ts: x.ts, rule: x.rule, reason: x.reason, by: x.byName }));
+  const d = s.declarations || {};
+  out.authorShared = {
+    declarations: (typeof LIC_DECL !== 'undefined' ? LIC_DECL : []).filter(x => x[0] !== 'guardian' || d.guardian !== undefined).map(x => ({ text: x[1], given: !!d[x[0]] })),
+    statements: ['contributions', 'conflicts', 'funding', 'dataSharing', 'ethicsStatement', 'aiUse', 'acknowledgments', 'preprint', 'supervisor'].filter(k => d[k]).map(k => ({ k: k, text: String(d[k]).slice(0, 2000) })),
+    ethicsFlag: d.ethics && typeof d.ethics === 'object' ? d.ethics : null,
+    proof: where_('Activity', a => a.subId === s.id && /proof_(approved|corrections)|proof_response/.test(a.action)).map(a => ({ ts: a.ts, text: a.detail })),
+  };
+  out.ethicsDetail = where_('EthicsCases', e => e.subId === s.id).map(e => ({
+    ref: e.ref, status: EC_STATUS[e.status] || e.status, raised: e.created, raisedRole: e.raisedRole || '', reason: e.reason || '',
+    decision: EC_DECIDED[e.decision] || e.decision || '', conditions: e.conditions || '', decidedBy: e.decidedBy ? (users[e.decidedBy] ? nameOf_(users[e.decidedBy]) : e.decidedBy) : '', decidedAt: e.decidedAt || '', letterRef: e.letterRef || '',
+    authorNote: e.authorNote || '',
+    comments: (Array.isArray(e.comments) ? e.comments : []).map(c => ({ ts: c.ts, name: c.name || (users[c.by] ? nameOf_(users[c.by]) : ''), text: String(c.text || '').slice(0, 2000), toAuthor: !!c.toAuthor })),
+    votes: Object.keys(e.votes || {}).map(k => ({ name: e.votes[k].name, rec: EC_DECISIONS[e.votes[k].rec] || e.votes[k].rec, ts: e.votes[k].ts })),
+  }));
+  out.feedback = (f.feedback || []).map(x => ({ ts: x.ts, name: x.name, email: role === 'admin' ? x.email : '', answers: Object.keys(x.answers || {}).map(k => ({ q: EXP_Q[k] ? EXP_Q[k].q : k, a: EXP_Q[k] && EXP_Q[k].a[x.answers[k]] || x.answers[k] })), comment: x.comment, concerns: expConcerns_(x, s) }));
+  out.askedAt = f.expAskedAt || ''; out.askedBy = f.expAskedBy || '';
+  out.canAsk = s.status === 'published' && role === 'admin';
+  // Findings from these
+  out.exemptions.forEach(x => out.findings.push({ level: 'amber', text: 'Policy exemption on ' + fmtD_(dateIst_(x.ts)) + ' by ' + x.by + ': ' + x.rule + ' Reason: ' + x.reason }));
+  out.feedback.forEach(x => x.concerns.forEach(c => out.findings.push({ level: /pay|not sent for peer review|cite/.test(c) ? 'red' : 'amber', text: (x.name || 'An author') + ': ' + c })));
+  if (out.feedback.length && !out.feedback.some(x => x.concerns.length)) out.findings.push({ level: 'ok', text: out.feedback.length + ' author answer(s) to the JSAM questionnaire agree with the record.' });
+  if (!out.feedback.length && out.askedAt) out.findings.push({ level: 'amber', text: 'Authors were asked on ' + fmtD_(dateIst_(out.askedAt)) + '; no answers yet.' });
+  if (out.ethicsDetail.some(e => !EC_CLEAR[Object.keys(EC_STATUS).find(k => EC_STATUS[k] === e.status)]) && s.status === 'published') out.findings.push({ level: 'red', text: 'Published while an Ethics Committee case was not cleared.' });
+  const tops = { red: 0, amber: 1, ok: 2 };
+  // "No inconsistencies" is no longer true if something was added above.
+  if (out.findings.some(x => x.level !== 'ok')) out.findings = out.findings.filter(x => !/^No inconsistencies found/.test(x.text));
+  out.findings.sort((a, b) => tops[a.level] - tops[b.level]);
 }
 
