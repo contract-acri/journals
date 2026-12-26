@@ -68,7 +68,7 @@ const SCHEMA = {
   Issues: ['journal', 'volume', 'issue', 'year', 'label', 'title', 'status', 'pdf'],
   Subscribers: ['email', 'status', 'token', 'journals', 'created'],
   EmailLog: ['ts', 'to', 'subject', 'status', 'detail'],
-  Appointments: ['id', 'userId', 'journal', 'role', 'title', 'start', 'end', 'status', 'token', 'agreementVersion', 'signedAt', 'signedName', 'signMeta', 'agreementFileId', 'showOnSite', 'order', 'reminded', 'endedAt', 'endReason', 'certificateFileId', 'renewalOf', 'createdBy', 'created', 'expires', 'transfer', 'message', 'letterRef', 'letterFileId', 'level', 'minor', 'consent'],
+  Appointments: ['id', 'userId', 'journal', 'role', 'title', 'start', 'end', 'status', 'token', 'agreementVersion', 'signedAt', 'signedName', 'signMeta', 'agreementFileId', 'showOnSite', 'order', 'reminded', 'endedAt', 'endReason', 'certificateFileId', 'renewalOf', 'createdBy', 'created', 'expires', 'transfer', 'message', 'letterRef', 'letterFileId', 'level', 'minor', 'consent', 'resignation'],
   Contacts: ['email', 'name', 'list', 'status', 'token', 'source', 'consent', 'tags', 'created', 'updated', 'lastSent', 'sentCount'],
   Campaigns: ['id', 'journal', 'name', 'subject', 'preheader', 'preset', 'content', 'sender', 'audience', 'status', 'scheduledAt', 'createdBy', 'created', 'updated', 'stats', 'sentAt'],
   Queue: ['id', 'campaignId', 'email', 'name', 'token', 'status', 'error', 'ts'],
@@ -162,7 +162,7 @@ function sh_(name) {
   if (!s) throw new Error('Missing sheet "' + name + '". Run setup() once.');
   return s;
 }
-const JSON_COLS = { authors: 1, affiliations: 1, declarations: 1, roles: 1, scores: 1, json: 1, flags: 1, keywords: 1, subject: 1, subjects: 1, journals: 1, content: 1, audience: 1, stats: 1, config: 1, tags: 1, signMeta: 1, files: 1, votes: 1, comments: 1, responses: 1, details: 1, checklist: 1, reviewers: 1, recipients: 1 };
+const JSON_COLS = { authors: 1, affiliations: 1, declarations: 1, roles: 1, scores: 1, json: 1, flags: 1, keywords: 1, subject: 1, subjects: 1, journals: 1, content: 1, audience: 1, stats: 1, config: 1, tags: 1, signMeta: 1, files: 1, votes: 1, comments: 1, responses: 1, details: 1, checklist: 1, reviewers: 1, recipients: 1, resignation: 1 };
 
 function decode_(k, v) {
   if (v === '' || v === null) return JSON_COLS[k] ? null : '';
@@ -1607,7 +1607,7 @@ const PRIVATE = {
   // Ethics Committee (portal session)
   'ec.list': ec_list, 'ec.get': ec_get, 'ec.refer': ec_refer, 'ec.apply': ec_apply, 'ec.upload': ec_upload, 'ec.file': ec_file, 'ec.respond': ec_authorRespond,
   'ec.comment': ec_comment, 'ec.request': ec_requestDocs, 'ec.decide': ec_decide, 'ec.withdraw': ec_withdraw, 'ec.letter': ec_letter, 'ec.forSub': ec_forSub,
-  'com.members': com_members, 'com.setMember': com_setMember, 'growth.stats': growth_stats, 'my.docs': my_docs, 'my.licence': my_licence, 'my.appointmentFile': my_appointmentFile, 'adm.actAs': adm_actAs, 'adm.actAsEnd': adm_actAsEnd, 'adm.actAsLog': adm_actAsLog,
+  'com.members': com_members, 'com.setMember': com_setMember, 'growth.stats': growth_stats, 'my.docs': my_docs, 'my.resign': my_resign, 'my.resignWithdraw': my_resignWithdraw, 'team.resignation': team_resignation, 'sign.get': sign_get, 'sign.save': sign_save, 'certs.reissue': cert_reissue, 'my.licence': my_licence, 'my.appointmentFile': my_appointmentFile, 'adm.actAs': adm_actAs, 'adm.actAsEnd': adm_actAsEnd, 'adm.actAsLog': adm_actAsLog,
   'office.sig': office_sigs,
   // JSAM (JSAM session only, signed in on /jsam/), plus the journal's reply to a JSAM notice (portal session)
   'jsam.dash': jsam_dash, 'jsam.get': jsam_get, 'jsam.open': jsam_open, 'jsam.comment': jsam_comment, 'jsam.act': jsam_act, 'jsam.file': jsam_file, 'jsam.record': jsam_record, 'jsam.askAuthors': jsam_askAuthors, 'jsam.members': jsam_members, 'jsam.setMember': jsam_setMember,
@@ -1953,7 +1953,7 @@ function appointmentLetter_(a, x, j) {
      'Your access in AES, the ACRI Editorial System, ends automatically when the term ends. You will then receive a certificate of service.'].map(t => '<li style="margin:3px 0">' + esc_(t) + '</li>').join('') + '</ul>' +
     P('We are grateful for your commitment and look forward to working with you.');
   // Signed by the Controller of Journals; appointments of Editors-in-Chief and of the management team are co-signed by the President of ACRI.
-  const sigs = (a.role === 'eic' || a.journal === NETWORK) ? officeSigs_() : [signatory_('')].filter(Boolean);
+  const sigs = sigsFor_((a.role === 'eic' || a.journal === NETWORK) ? 'appointment_senior' : 'appointment'); // Settings → Signatures
   const compact = '<div style="font-size:11.5px;line-height:1.5">' + body.replace(/margin:3px 0/g, 'margin:1px 0').replace(/margin:6px 0 10px 18px/g, 'margin:4px 0 8px 18px') + '</div>';
   const html = letterheadHtml_({ journal: a.journal === NETWORK ? '' : a.journal, ref: ref, date: today_(), to: name + (x.designation ? '\n' + x.designation : '') + (x.affiliation ? '\n' + x.affiliation : ''), subject: 'Appointment as ' + role + ', ' + where, docTitle: 'Letter of Appointment', bodyHtml: compact, sigs: sigs, sigLead: 'For ACRI Journals' });
   const pdf = htmlToPdf_(html, 'Letter of Appointment - ' + (x.family || x.email) + ' - ' + (a.journal === NETWORK ? 'ACRI' : j.code) + ' - ' + ref.replace(/\//g, '-') + '.pdf', lettersFolder_('Letters of Appointment'));
@@ -2014,6 +2014,7 @@ function certificateHtml_(a, u, j) {
 <p style="font-family:Georgia,serif;font-size:18px;margin:6px 0">${esc_(j.name)}</p>
 <p style="margin:6px 0 30px">from ${fmtD_(a.start)} to ${fmtD_(a.endedAt || a.end)}.</p>
 <p>ACRI Journals gratefully acknowledges this contribution to scholarly publishing.</p>
+${sigRowHtml_(sigsFor_('cert_service'))}
 <p style="color:#5E6875;font-size:11px;margin-top:40px">Issued ${fmtD_(today_())} · Certificate ${a.id}</p></div>`;
 }
 
@@ -2034,7 +2035,7 @@ function team_list(p, u) {
   const users = {}; all_('Users').forEach(x => users[x.id] = x);
   const items = all_('Appointments').filter(a => !p.journal || a.journal === p.journal).map(a => {
     const x = users[a.userId] || {};
-    return { id: a.id, journal: a.journal, role: a.role, roleLabel: roleLabel_(a), title: a.title, start: String(a.start).slice(0, 10), end: String(a.end).slice(0, 10), status: a.status, signedAt: a.signedAt, signedName: a.signedName, showOnSite: String(a.showOnSite) !== 'false', order: a.order,
+    return { id: a.id, journal: a.journal, role: a.role, roleLabel: roleLabel_(a), title: a.title, start: String(a.start).slice(0, 10), end: String(a.end).slice(0, 10), status: a.status, resignation: resignView_(a), signedAt: a.signedAt, signedName: a.signedName, showOnSite: String(a.showOnSite) !== 'false', order: a.order,
       name: (x.given + ' ' + x.family).trim() || x.email, email: x.email, affiliation: x.affiliation, link: a.status === 'pending' ? portalUrl_('agreement?token=' + a.token) : '', expires: a.expires || '', agreementFileId: a.agreementFileId, certificateFileId: a.certificateFileId, letterFileId: a.letterFileId || '', letterRef: a.letterRef || '', endReason: a.endReason, message: a.message || '' };
   }).sort((a, b) => a.journal.localeCompare(b.journal) || ROLES[a.role].rank - ROLES[b.role].rank || String(b.start).localeCompare(String(a.start)));
   return { ok: true, items: items, roles: ROLES };
@@ -2194,6 +2195,7 @@ function agreement_decline(p) {
 
 // ------------------------------------------------------------ daily: reminders and automatic ending
 function termsTick() {
+  try { resignTick(); } catch (e) { console.error('resignTick', e); }
   const today = today_();
   all_('Appointments').forEach(a => {
     try {
@@ -3387,7 +3389,7 @@ function letterheadHtml_(opt) {
   const P = j && j.partner && j.publisher ? { name: j.publisher.name, address: j.publisher.address || '', phone: j.publisher.phone || '', email: j.publisher.email || j.officeEmail, web: (j.publisher.website || siteUrl_() + '/journals/' + j.slug + '/').replace(/^https?:\/\//, '') } : pubDetails_();
   const logo = j ? imgFromUrl_(siteUrl_() + '/assets/journals/' + j.slug + '/logo.png') : '';
   const sg = opt.sigObj || (opt.signatory === 'none' ? null : signatory_(opt.signatory));
-  const sgs = (opt.sigs && opt.sigs.length ? opt.sigs : (sg ? [sg] : [])).filter(Boolean);
+  const sgs = (Array.isArray(opt.sigs) ? opt.sigs : (sg ? [sg] : [])).filter(Boolean); // an empty list means: no signature
   const COM = { ethics: { name: 'ACRI RESEARCH ETHICS COMMITTEE', email: ethicsEmail_() }, jsam: { name: 'JSAM · JOURNAL STANDARDS, ADMISSIONS AND MONITORING COMMITTEE', email: jsamEmail_() } }[opt.committee] || null;
   if (COM) P.email = COM.email;
   const brand = '<span style="font-family:Georgia,\'Times New Roman\',serif;font-weight:bold;font-size:25px;color:#0B2545;letter-spacing:.5px">ACRI</span><span style="display:inline-block;width:2px;height:20px;background:#1F7A4D;margin:0 10px;vertical-align:-3px"></span><span style="font-family:Arial,sans-serif;font-weight:bold;font-size:10.5px;letter-spacing:4px;color:#0B2545">JOURNALS</span>';
@@ -3455,7 +3457,7 @@ function letter_file(p, u) {
 // ------------------------------------------------------------ certificates of publication
 function articleJson_(journal, id) { const raw = ghRead_('content/articles/' + journal + '/' + id + '/article.json'); return raw ? JSON.parse(raw) : null; }
 function pubCertHtml_(a, j, author, ref) {
-  const P = pubDetails_(), accent = j.accent || '#0B2545', sg = signatory_(''), sig = sg ? imgFromFile_(sg.fileId) : ''; // the Controller of Journals by default
+  const P = pubDetails_(), accent = j.accent || '#0B2545', sg = sigsFor_('cert_publication')[0] || null, sig = sg ? imgFromFile_(sg.fileId) : ''; // Settings → Signatures
   const logo = imgFromUrl_(siteUrl_() + '/assets/journals/' + j.slug + '/logo.png');
   const name = ((author.given || '') + ' ' + (author.family || '')).trim();
   const affs = (author.affiliations || []).map(id => ((a.affiliations || []).find(f => String(f.id) === String(id)) || {}).name).filter(String);
@@ -4505,7 +4507,7 @@ function jsamLetterHtml_(c, action, d) {
     [['JSAM case', c.ref], ['Journal', name + (j ? ' (' + j.code + ')' : '')], ['Decision', A[0]], ['Effective', longDate_()]].map(([k, v]) => '<tr><td style="padding:5px 12px 5px 0;color:#5E6875;width:30%;font-family:Arial,sans-serif;font-size:11px">' + esc_(k) + '</td><td style="padding:5px 0"><b>' + esc_(v) + '</b></td></tr>').join('') + '</table>';
   const body = intro + facts + what + '<p style="margin:14px 0 4px"><b>Reasons</b></p>' + letterBody_(d.reason) + (d.conditions ? '<p style="margin:14px 0 4px"><b>Conditions</b></p>' + letterBody_(d.conditions) : '') +
     '<p style="margin-top:14px;font-size:11.5px;color:#2F3742">This decision is made under the JSAM Policy (' + esc_(siteUrl_().replace(/^https?:\/\//, '')) + '/policies/jsam/). ' + (action === 'close' || action === 'admit' ? '' : 'You may reply to it, or appeal it, within 30 days by writing to ' + esc_(jsamEmail_()) + ' or through the ACRI Journals portal. ') + 'Decisions of JSAM never affect editorial decisions on individual manuscripts.</p>';
-  return letterheadHtml_({ committee: 'jsam', ref: d.ref, date: today_(), to: d.to, subject: A[1] + ': ' + name, docTitle: A[1], bodyHtml: body, sigs: officeSigs_(), sigLead: 'For JSAM, ACRI Journals' });
+  return letterheadHtml_({ committee: 'jsam', ref: d.ref, date: today_(), to: d.to, subject: A[1] + ': ' + name, docTitle: A[1], bodyHtml: body, sigs: sigsFor_('jsam'), sigLead: 'For JSAM, ACRI Journals' });
 }
 
 // ------------------------------------------------------------ the journal's side (portal session)
@@ -4727,7 +4729,7 @@ function certBody_(c) {
 }
 function certHtml_(c, preview) {
   const K = CERT_KINDS[c.kind], conf = c.kind === 'participation' || c.kind === 'presentation';
-  let html = letterheadHtml_({ journal: conf ? '' : c.journal, ref: c.ref || '', refLabel: preview ? 'given when issued' : '', date: c.issuedAt || today_(), docTitle: K.label, bodyHtml: certBody_(c), sigs: conf ? officeSigs_() : [signatory_('')].filter(Boolean) });
+  let html = letterheadHtml_({ journal: conf ? '' : c.journal, ref: c.ref || '', refLabel: preview ? 'given when issued' : '', date: c.issuedAt || today_(), docTitle: K.label, bodyHtml: certBody_(c), sigs: certSigs_(c) }); // who signs: Settings → Signatures
   if (preview) html = html.replace('<body>', '<body><div style="background:#FDECEA;color:#B42318;border:1px solid #F4B5AE;font-family:Arial,sans-serif;font-size:11px;font-weight:bold;letter-spacing:2px;text-align:center;padding:6px;margin-bottom:10px">PREVIEW · NOT A VALID CERTIFICATE UNTIL ISSUED</div>');
   return html;
 }
@@ -4789,7 +4791,8 @@ function certIssueIds_(ids, by) {
       const K = CERT_KINDS[c.kind], ref = nextRef_(K.code), when = today_();
       const x = Object.assign({}, c, { ref: ref, issuedAt: when });
       const pdf = htmlToPdf_(certHtml_(x, false), certFileName_(x), lettersFolder_('Certificates'));
-      update_('Certs', 'id', c.id, { status: 'issued', ref: ref, fileId: pdf.id, issuedAt: when, issuedBy: u.email, sentTo: c.email || '' });
+      const sum = sigSummary_(certSigs_(c)), det = Object.assign({}, c.details || {}, { signedBy: sum.signedBy, unsigned: sum.unsigned });
+      update_('Certs', 'id', c.id, { status: 'issued', ref: ref, fileId: pdf.id, issuedAt: when, issuedBy: u.email, sentTo: c.email || '', details: det });
       const cf = c.confId ? find_('Conferences', 'id', c.confId) : null;
       registerDoc_({ ref: ref, type: K.doc, journal: c.journal, to: c.name, subject: K.label + ' issued to ' + c.name + (cf ? ' · ' + cf.name : c.journal ? ' · ' + journalRow_(c.journal).code : ''), fileId: pdf.id, by: u.email });
       if (c.email) certMail_(x, pdf);
@@ -5813,9 +5816,10 @@ function my_docs(p, u) {
   const e = normEmail_(u.email), out = { ok: true, certificates: [], licences: [], appointments: [] };
   out.certificates = where_('Certs', c => c.email === e && c.status === 'issued').map(certView_).reverse();
   out.licences = myArticles_(u).map(s => ({ id: s.id, journal: s.journal, title: String(s.title || '').replace(/<[^>]+>/g, ''), published: s.published || '', doi: s.doi || '', registered: !!(s.flags || {}).doiRegistered }));
-  out.appointments = where_('Appointments', a => a.userId === u.id && ['active', 'ended', 'expired'].indexOf(a.status) >= 0 && (a.agreementFileId || a.letterFileId)).map(a => ({
+  out.appointments = where_('Appointments', a => a.userId === u.id && (a.status === 'active' || (['ended', 'expired'].indexOf(a.status) >= 0 && (a.agreementFileId || a.letterFileId || a.certificateFileId)))).map(a => ({
     id: a.id, journal: a.journal, journalName: a.journal === NETWORK ? 'ACRI Journals' : ((journalRow_(a.journal) || {}).name || a.journal), role: (ROLES[a.role] || {}).label || a.role, title: a.title || '',
-    start: a.start, end: a.end, status: a.status, signedAt: a.signedAt || '', agreement: !!a.agreementFileId, letter: !!a.letterFileId, letterRef: a.letterRef || '' })).reverse();
+    start: a.start, end: a.end, status: a.status, signedAt: a.signedAt || '', agreement: !!a.agreementFileId, letter: !!a.letterFileId, letterRef: a.letterRef || '',
+    service: !!a.certificateFileId, resignLetter: !!((a.resignation || {}).letterFileId), resignation: resignView_(a), notice: RESIGN_NOTICE[a.role] || 0, endReason: a.endReason || '' })).reverse();
   return out;
 }
 /** Published articles this person wrote: the submitter, or an author with the same email. */
@@ -5825,7 +5829,7 @@ function myArticles_(u) {
 }
 function my_appointmentFile(p, u) {
   const a = find_('Appointments', 'id', p.id); need_(a && (a.userId === u.id || isOffice_(u)), 'Not allowed.');
-  const fid = p.kind === 'letter' ? a.letterFileId : a.agreementFileId; need_(fid, 'This document is not available.');
+  const fid = p.kind === 'letter' ? a.letterFileId : p.kind === 'service' ? a.certificateFileId : p.kind === 'resignation' ? (a.resignation || {}).letterFileId : a.agreementFileId; need_(fid, 'This document is not available.');
   const b = DriveApp.getFileById(fid).getBlob();
   return { ok: true, name: b.getName(), mime: 'application/pdf', data: Utilities.base64Encode(b.getBytes()) };
 }
@@ -6040,5 +6044,187 @@ function jsamRecordExtra_(out, s, role) {
   // "No inconsistencies" is no longer true if something was added above.
   if (out.findings.some(x => x.level !== 'ok')) out.findings = out.findings.filter(x => !/^No inconsistencies found/.test(x.text));
   out.findings.sort((a, b) => tops[a.level] - tops[b.level]);
+}
+
+// ===== 32_Signatures.gs =====
+/** AES 2.6 — Signatures: who signs which document, set by the admin in Settings.
+ *
+ *  The two office signatures, the President of ACRI and the Controller of Journals, ACRI, are uploaded in
+ *  Admin → Settings → Signatures (or by the office holder in Profile → My signature; their own upload wins).
+ *  For each kind of document the admin chooses: Controller, President, both, or no signature (rule stored in the
+ *  script property SIGN_RULES). Certificates record who signed them; one issued while a signature was missing can be
+ *  re-issued, keeping its reference number, so /verify/ still finds it.
+ */
+const SIGN_DOCS = {
+  cert_publication: { label: 'Certificate of Publication', def: 'controller' },
+  cert_review: { label: 'Certificate of Peer Review', def: 'controller' },
+  cert_conf: { label: 'Conference certificates (participation, presentation)', def: 'both' },
+  cert_service: { label: 'Certificate of Editorial Service', def: 'controller' },
+  appointment: { label: 'Letter of Appointment (editorial board, editors, fellows)', def: 'controller' },
+  appointment_senior: { label: 'Letter of Appointment (Editors-in-Chief and management team)', def: 'both' },
+  resignation: { label: 'Acceptance of resignation', def: 'controller' },
+  jsam: { label: 'JSAM decisions and notices', def: 'both' },
+};
+const SIGN_CHOICES = { controller: 'Controller of Journals', president: 'President of ACRI', both: 'Both', none: 'No signature' };
+
+function signRules_() {
+  let r = {}; try { r = JSON.parse(prop_('SIGN_RULES', '{}') || '{}'); } catch (e) { r = {}; }
+  const out = {}; Object.keys(SIGN_DOCS).forEach(k => out[k] = SIGN_CHOICES[r[k]] ? r[k] : SIGN_DOCS[k].def);
+  return out;
+}
+/** The signatories for a kind of document, in order (Controller first, then President). */
+function sigsFor_(doc) {
+  const rule = signRules_()[doc] || 'controller';
+  if (rule === 'none') return [];
+  return (rule === 'both' ? ['controller', 'president'] : [rule]).map(officeSignatory_).filter(Boolean);
+}
+/** For a certificate: which signatures it carries, and whether any image was missing. */
+function sigSummary_(sigs) { return { signedBy: sigs.map(s => s.name + ' (' + (s.office ? OFFICES[s.office].label : s.designation) + ')' + (s.fileId ? '' : ' [no image]')), unsigned: !sigs.length ? false : sigs.some(s => !s.fileId) }; }
+/** A row of signatures for documents that are not on the letterhead (the certificate of service). */
+function sigRowHtml_(sigs) {
+  if (!sigs.length) return '';
+  return '<table cellspacing="0" cellpadding="0" style="margin:30px auto 0"><tr>' + sigs.map(x => { const im = imgFromFile_(x.fileId); return '<td style="vertical-align:bottom;padding:0 26px;text-align:center"><div style="height:58px">' + (im ? '<img src="' + im + '" style="height:56px;max-width:200px">' : '') + '</div><div style="border-top:1px solid #9AA3AE;width:200px;padding-top:6px;font-family:Arial,sans-serif;font-size:11px;line-height:1.45"><b>' + esc_(x.name) + '</b><br>' + esc_(x.designation) + (x.org ? '<br>' + esc_(x.org) : '') + '</div></td>'; }).join('') + '</tr></table>';
+}
+
+// ------------------------------------------------------------ Settings → Signatures
+function sign_get(p, u) {
+  need_(isAdmin_(u), 'Admins only.');
+  const off = {};
+  Object.keys(OFFICES).forEach(k => {
+    const s = officeSignatory_(k), row = signatories_().find(x => x.office === k) || null;
+    const holder = s && s.userId ? find_('Users', 'id', s.userId) : null;
+    off[k] = { label: OFFICES[k].label, name: s ? s.name : '', designation: s ? s.designation : OFFICES[k].designation, org: s ? s.org : OFFICES[k].org, hasImage: !!(s && s.fileId), image: s && s.fileId ? imgFromFile_(s.fileId) : '', rowId: row ? row.id : '', email: holder ? holder.email : '', ownUpload: !!(holder && holder.signatureFileId), fromAppointment: !!(s && !row) };
+  });
+  const counts = { unsigned: 0, unknown: 0 };
+  all_('Certs').forEach(c => { if (c.status !== 'issued') return; const d = c.details || {}; if (d.unsigned) counts.unsigned++; else if (!d.signedBy) counts.unknown++; });
+  return { ok: true, offices: off, docs: Object.keys(SIGN_DOCS).map(k => ({ key: k, label: SIGN_DOCS[k].label, def: SIGN_DOCS[k].def })), rules: signRules_(), choices: SIGN_CHOICES, certs: counts };
+}
+function sign_save(p, u) {
+  need_(isAdmin_(u), 'Admins only.');
+  if (p.rules) {
+    const r = {}; Object.keys(SIGN_DOCS).forEach(k => { if (SIGN_CHOICES[p.rules[k]]) r[k] = p.rules[k]; });
+    PropertiesService.getScriptProperties().setProperty('SIGN_RULES', JSON.stringify(r));
+  }
+  if (p.office) {
+    need_(OFFICES[p.office], 'Unknown office.');
+    const cur = signatories_().find(x => x.office === p.office), s = officeSignatory_(p.office) || {};
+    const name = String(p.name || (cur && cur.name) || s.name || '').trim();
+    need_(name, 'Enter the name of the ' + OFFICES[p.office].label + '.');
+    const sig = { id: cur ? cur.id : '', office: p.office, name: name, designation: String(p.designation || (cur && cur.designation) || OFFICES[p.office].designation).trim(), org: String(p.org || (cur && cur.org) || OFFICES[p.office].org).trim(), email: p.email !== undefined ? p.email : (s.userId ? (find_('Users', 'id', s.userId) || {}).email || '' : ''), order: p.office === 'controller' ? 1 : 2, active: true };
+    if (p.image) { sig.image = p.image; sig.mime = p.mime; }
+    if (p.removeImage) sig.removeImage = true;
+    sig_save({ signatory: sig }, u);
+    try { insert_('Activity', { ts: now_(), subId: '', userId: u.id, action: 'signature_set', detail: OFFICES[p.office].label + ': ' + (p.image ? 'signature uploaded' : p.removeImage ? 'signature removed' : 'details updated') + ' by ' + nameOf_(u), author: '' }); } catch (e) { }
+  }
+  return Object.assign(sign_get(p, u), { message: 'Saved. New documents use these signatures.' });
+}
+/** Re-issue issued certificates with the current signatures: same reference number, new PDF, optionally emailed again.
+ *  which: 'unsigned' (issued while a signature image was missing), 'unknown' (issued before AES recorded signatures), or ids. */
+function cert_reissue(p, u) {
+  need_(isOffice_(u), 'Not allowed.');
+  let list;
+  if (p.ids) list = [].concat(p.ids).map(id => find_('Certs', 'id', id)).filter(c => c && c.status === 'issued');
+  else list = all_('Certs').filter(c => c.status === 'issued' && ((p.which === 'unsigned' && (c.details || {}).unsigned) || (p.which === 'unknown' && !(c.details || {}).signedBy) || (p.which === 'both' && ((c.details || {}).unsigned || !(c.details || {}).signedBy))));
+  const out = [], start = Date.now();
+  for (const c of list) {
+    if (Date.now() - start > 240e3) { out.push({ id: c.id, ok: false, error: 'Time limit: run again for the rest.' }); break; }
+    try {
+      const x = Object.assign({}, c), sigs = certSigs_(c), sum = sigSummary_(sigs);
+      const pdf = htmlToPdf_(certHtml_(x, false), certFileName_(x), lettersFolder_('Certificates'));
+      const det = Object.assign({}, c.details || {}, { signedBy: sum.signedBy, unsigned: sum.unsigned, reissuedAt: now_(), reissuedBy: u.email, previousFileId: c.fileId });
+      update_('Certs', 'id', c.id, { fileId: pdf.id, details: det });
+      const L = all_('Letters').find(l => l.ref === c.ref); if (L) update_('Letters', 'id', L.id, { fileId: pdf.id });
+      if (p.email && c.email) certMail_(Object.assign({}, x, { details: det }), pdf);
+      out.push({ id: c.id, ok: true, ref: c.ref, unsigned: sum.unsigned });
+    } catch (e) { out.push({ id: c.id, ok: false, error: String(e.message || e) }); }
+  }
+  const done = out.filter(x => x.ok).length;
+  return { ok: true, results: out, message: done + ' certificate' + (done === 1 ? '' : 's') + ' re-issued with the current signatures (same reference numbers)' + (p.email ? ' and emailed again' : '') + '.' + (out.some(x => x.ok && x.unsigned) ? ' Some signatures are still missing: upload them in Settings → Signatures.' : '') };
+}
+function certSigs_(c) { return sigsFor_(c.kind === 'publication' ? 'cert_publication' : c.kind === 'review' ? 'cert_review' : 'cert_conf'); }
+
+// ===== 33_Resignation.gs =====
+/** AES 2.6 — Resigning from a position (policy: /policies/resignation/).
+ *
+ *  Anyone holding an appointment (editorial board, editors, Editors-in-Chief, fellows, Journal Admins, the
+ *  management team) can resign from My documents on their dashboard. A resignation is a right: it cannot be
+ *  refused. The person chooses the last day, respecting the notice period (none for board members, reviewers'
+ *  roles and fellows; 30 days for Editors-in-Chief, Senior Editors, Journal Admins and the management team, which the
+ *  office may shorten). Until that day they can withdraw it. On the last day AES ends the appointment, removes the
+ *  name from the website, issues the Certificate of Editorial Service and an Acceptance of Resignation letter
+ *  (signed as set in Settings → Signatures), and emails both. Manuscripts they handle are listed for the office to
+ *  hand over; confidentiality continues after they leave.
+ */
+const RESIGN_NOTICE = { eic: 30, senior: 30, jadmin: 30, mgmt: 30, controller: 30, strategist: 30 };
+
+function resignView_(a) { const r = a.resignation || {}; return r.status ? { status: r.status, lastDay: r.lastDay, reason: r.reason || '', requested: r.requested, withdrawnAt: r.withdrawnAt || '', letterRef: r.letterRef || '' } : null; }
+function handling_(a) { return a.journal === NETWORK ? [] : where_('Submissions', s => s.journal === a.journal && s.editorId === a.userId && ['with_editor', 'under_review', 'reviews_complete', 'revision', 'submitted'].indexOf(s.status) >= 0).map(s => s.id); }
+
+/** The person: resign (or change the date). */
+function my_resign(p, u) {
+  need_(!u._actor, 'Not while acting as someone: only the person can resign.');
+  const a = find_('Appointments', 'id', p.id); need_(a && a.userId === u.id, 'Not allowed.');
+  need_(a.status === 'active', 'Only an active appointment can be resigned from.');
+  const notice = RESIGN_NOTICE[a.role] || 0, today = today_(), earliest = addDaysFrom_(today, notice);
+  const lastDay = dateIst_(p.lastDay) || earliest;
+  need_(/^\d{4}-\d{2}-\d{2}$/.test(lastDay), 'Choose your last day.');
+  need_(lastDay >= earliest, notice ? 'As ' + roleLabel_(a) + ', please give at least ' + notice + ' days\' notice: your last day can be ' + fmtD_(earliest) + ' or later. The office can agree an earlier date.' : 'Your last day cannot be in the past.');
+  need_(lastDay <= String(a.end).slice(0, 10), 'Your term already ends on ' + fmtD_(a.end) + '. You do not need to resign; it will end then.');
+  need_(p.confirm === true, 'Please confirm that you understand the conditions.');
+  const r = { status: 'pending', lastDay: lastDay, reason: String(p.reason || '').trim().slice(0, 2000), requested: now_(), notice: notice, handling: handling_(a) };
+  update_('Appointments', 'id', a.id, { resignation: r });
+  const j = journalRow_(a.journal), where = a.journal === NETWORK ? 'ACRI Journals' : j.name;
+  try { insert_('Activity', { ts: now_(), subId: '', userId: u.id, action: 'resignation', detail: nameOf_(u) + ' resigned as ' + roleLabel_(a) + ', ' + where + '; last day ' + lastDay + (r.reason ? '. Reason: ' + r.reason : ''), author: '' }); } catch (e) { }
+  const html = (inner) => emailShell_(j && j.accent, where, inner);
+  sendMail_(u.email, 'Your resignation: ' + roleLabel_(a) + ', ' + where, html('<p>Dear ' + esc_(u.given || nameOf_(u)) + ',</p><p>We have received your resignation as <b>' + esc_(roleLabel_(a)) + '</b> of <b>' + esc_(where) + '</b>. Your last day is <b>' + fmtD_(lastDay) + '</b>.</p><p>On that day your access ends, your name is removed from the website, and you receive your Certificate of Editorial Service and a letter accepting your resignation. Until then you can change your mind in AES (My documents).</p><p>Thank you for everything you have done for the journal.</p>'), { from: j ? j.noReplyEmail : systemFrom_(), fromName: (a.journal === NETWORK ? 'ACRI Journals' : j.code) + ' Editorial Office', replyTo: j ? j.officeEmail : controllerEmail_() });
+  const to = officeEmails_(a.journal === NETWORK ? NETWORK : a.journal).concat(a.journal !== NETWORK && a.role !== 'eic' ? journalStaff_(a.journal, 'eic').map(x => x.email) : []);
+  sendMail_(to, 'Resignation: ' + nameOf_(u) + ', ' + roleLabel_(a) + ', ' + (a.journal === NETWORK ? 'ACRI Journals' : j.code), html('<p><b>' + esc_(nameOf_(u)) + '</b> has resigned as ' + esc_(roleLabel_(a)) + ' of ' + esc_(where) + '. Last day: <b>' + fmtD_(lastDay) + '</b>.</p>' + (r.reason ? '<p><b>Reason given:</b> ' + esc_(r.reason) + '</p>' : '') + (r.handling.length ? '<p><b>Manuscripts to hand over before then:</b> ' + r.handling.map(esc_).join(', ') + '</p>' : '') + '<p><a href="' + portalUrl_('admin/team') + '">Open the editorial team in AES</a></p>'));
+  return { ok: true, resignation: resignView_(Object.assign({}, a, { resignation: r })), message: 'Your resignation is recorded. Your last day is ' + fmtD_(lastDay) + '. You can withdraw it until then.' };
+}
+function my_resignWithdraw(p, u) {
+  need_(!u._actor, 'Not while acting as someone.');
+  const a = find_('Appointments', 'id', p.id); need_(a && a.userId === u.id, 'Not allowed.');
+  const r = a.resignation || {}; need_(r.status === 'pending' && a.status === 'active', 'There is no resignation to withdraw.');
+  update_('Appointments', 'id', a.id, { resignation: Object.assign({}, r, { status: 'withdrawn', withdrawnAt: now_() }) });
+  try { insert_('Activity', { ts: now_(), subId: '', userId: u.id, action: 'resignation_withdrawn', detail: nameOf_(u) + ' withdrew their resignation as ' + roleLabel_(a), author: '' }); } catch (e) { }
+  sendMail_(officeEmails_(a.journal === NETWORK ? NETWORK : a.journal), 'Resignation withdrawn: ' + nameOf_(u) + ', ' + roleLabel_(a), emailShell_('', '', '<p>' + esc_(nameOf_(u)) + ' has withdrawn their resignation and continues as ' + esc_(roleLabel_(a)) + '.</p>'));
+  return { ok: true, message: 'Your resignation is withdrawn. You continue in your role.' };
+}
+/** The office (whoever can appoint to this role): agree an earlier last day, or end it today. */
+function team_resignation(p, u) {
+  const a = find_('Appointments', 'id', p.id); need_(a && canAppoint_(u, a.journal, a.role), 'Not allowed.');
+  const r = a.resignation || {}; need_(r.status === 'pending', 'No resignation is pending.');
+  const day = dateIst_(p.lastDay); need_(/^\d{4}-\d{2}-\d{2}$/.test(day) && day >= today_(), 'Choose a date from today.');
+  update_('Appointments', 'id', a.id, { resignation: Object.assign({}, r, { lastDay: day, agreedBy: u.email, agreedAt: now_() }) });
+  if (day === today_()) { resignEnd_(find_('Appointments', 'id', a.id)); return { ok: true, message: 'The resignation has taken effect today.' }; }
+  return { ok: true, message: 'Last day set to ' + fmtD_(day) + '.' };
+}
+/** Daily (termsTick): resignations whose last day has come. */
+function resignTick() {
+  const t = today_();
+  all_('Appointments').filter(a => a.status === 'active' && a.resignation && a.resignation.status === 'pending' && a.resignation.lastDay <= t).forEach(a => { try { resignEnd_(a); } catch (e) { console.error('resign', a.id, e); } });
+}
+function resignEnd_(a) {
+  const r = Object.assign({}, a.resignation), x = find_('Users', 'id', a.userId), j = journalRow_(a.journal);
+  const letter = resignLetter_(a, x, j, r);
+  update_('Appointments', 'id', a.id, { resignation: Object.assign(r, { status: 'done', doneAt: now_(), letterRef: letter.ref, letterFileId: letter.id }) });
+  // Ends the appointment, removes the name from the website, issues the Certificate of Editorial Service and emails it.
+  endAppointment_(Object.assign({}, a, { end: r.lastDay }), 'Resigned' + (r.reason ? ': ' + r.reason : ''), false);
+  sendMail_(x.email, 'Acceptance of your resignation', emailShell_(j && j.accent, a.journal === NETWORK ? 'ACRI Journals' : j.name, '<p>Dear ' + esc_(x.given || nameOf_(x)) + ',</p><p>Your resignation as ' + esc_(roleLabel_(a)) + ' has taken effect. The letter accepting it is attached; it is also in My documents in AES, with your Certificate of Editorial Service.</p><p>Thank you.</p>'), { attachments: [{ name: letter.name, b64: letter.b64 }] });
+  const left = handling_(a);
+  if (left.length) sendMail_(officeEmails_(a.journal), 'Manuscripts to reassign: ' + nameOf_(x) + ' has left', emailShell_('', '', '<p>' + esc_(nameOf_(x)) + '\'s resignation has taken effect. They were still handling: <b>' + left.map(esc_).join(', ') + '</b>. Please assign another editor.</p>'));
+}
+function resignLetter_(a, x, j, r) {
+  const ref = nextRef_('RSG'), where = a.journal === NETWORK ? 'ACRI Journals' : j.name + ' (' + j.code + ')', name = nameOf_(x) + (x.degrees ? ', ' + x.degrees : '');
+  const P = (t) => '<p>' + t + '</p>';
+  const body = P('Dear ' + esc_(x.given || name) + ',') +
+    P('We acknowledge and accept your resignation as <b>' + esc_(roleLabel_(a)) + '</b> of <b>' + esc_(where) + '</b>, received on ' + fmtD_(dateIst_(r.requested)) + '. Your appointment, which began on ' + fmtD_(a.start) + ', ends on <b>' + fmtD_(r.lastDay) + '</b>.') +
+    P('From that date your access to AES ends and your name is removed from the journal\'s editorial team page. Your name remains, as it should, on the records of the issues and articles you worked on.') +
+    P('As set out in the Editorial Agreement and the <a href="' + siteUrl_() + '/policies/resignation/">resignation policy</a>, your duty of confidentiality about manuscripts, reviewers and editorial discussions continues after you leave, and any manuscripts still in your hands are handed over to the editorial office.') +
+    P('Your Certificate of Editorial Service is issued with this letter. On behalf of ACRI Journals, thank you for your service and your contribution to the journal.');
+  const html = letterheadHtml_({ journal: a.journal === NETWORK ? '' : a.journal, ref: ref, date: today_(), to: name + (x.affiliation ? '\n' + x.affiliation : ''), subject: 'Acceptance of resignation: ' + roleLabel_(a), bodyHtml: body, sigs: sigsFor_('resignation') });
+  const pdf = htmlToPdf_(html, 'Acceptance of Resignation - ' + (x.family || x.email) + ' - ' + ref.replace(/\//g, '-') + '.pdf', lettersFolder_('Letters of Appointment'));
+  registerDoc_({ ref: ref, type: 'letter', journal: a.journal === NETWORK ? '' : a.journal, to: x.email, subject: 'Acceptance of resignation: ' + roleLabel_(a) + ', ' + where, body: 'Last day ' + fmtD_(r.lastDay), fileId: pdf.id, by: 'system' });
+  return { ref: ref, id: pdf.id, name: pdf.name, b64: pdf.b64 };
 }
 

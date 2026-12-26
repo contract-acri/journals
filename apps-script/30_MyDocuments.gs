@@ -29,9 +29,10 @@ function my_docs(p, u) {
   const e = normEmail_(u.email), out = { ok: true, certificates: [], licences: [], appointments: [] };
   out.certificates = where_('Certs', c => c.email === e && c.status === 'issued').map(certView_).reverse();
   out.licences = myArticles_(u).map(s => ({ id: s.id, journal: s.journal, title: String(s.title || '').replace(/<[^>]+>/g, ''), published: s.published || '', doi: s.doi || '', registered: !!(s.flags || {}).doiRegistered }));
-  out.appointments = where_('Appointments', a => a.userId === u.id && ['active', 'ended', 'expired'].indexOf(a.status) >= 0 && (a.agreementFileId || a.letterFileId)).map(a => ({
+  out.appointments = where_('Appointments', a => a.userId === u.id && (a.status === 'active' || (['ended', 'expired'].indexOf(a.status) >= 0 && (a.agreementFileId || a.letterFileId || a.certificateFileId)))).map(a => ({
     id: a.id, journal: a.journal, journalName: a.journal === NETWORK ? 'ACRI Journals' : ((journalRow_(a.journal) || {}).name || a.journal), role: (ROLES[a.role] || {}).label || a.role, title: a.title || '',
-    start: a.start, end: a.end, status: a.status, signedAt: a.signedAt || '', agreement: !!a.agreementFileId, letter: !!a.letterFileId, letterRef: a.letterRef || '' })).reverse();
+    start: a.start, end: a.end, status: a.status, signedAt: a.signedAt || '', agreement: !!a.agreementFileId, letter: !!a.letterFileId, letterRef: a.letterRef || '',
+    service: !!a.certificateFileId, resignLetter: !!((a.resignation || {}).letterFileId), resignation: resignView_(a), notice: RESIGN_NOTICE[a.role] || 0, endReason: a.endReason || '' })).reverse();
   return out;
 }
 /** Published articles this person wrote: the submitter, or an author with the same email. */
@@ -41,7 +42,7 @@ function myArticles_(u) {
 }
 function my_appointmentFile(p, u) {
   const a = find_('Appointments', 'id', p.id); need_(a && (a.userId === u.id || isOffice_(u)), 'Not allowed.');
-  const fid = p.kind === 'letter' ? a.letterFileId : a.agreementFileId; need_(fid, 'This document is not available.');
+  const fid = p.kind === 'letter' ? a.letterFileId : p.kind === 'service' ? a.certificateFileId : p.kind === 'resignation' ? (a.resignation || {}).letterFileId : a.agreementFileId; need_(fid, 'This document is not available.');
   const b = DriveApp.getFileById(fid).getBlob();
   return { ok: true, name: b.getName(), mime: 'application/pdf', data: Utilities.base64Encode(b.getBytes()) };
 }

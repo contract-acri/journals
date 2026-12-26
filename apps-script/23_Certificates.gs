@@ -74,7 +74,7 @@ function certBody_(c) {
 }
 function certHtml_(c, preview) {
   const K = CERT_KINDS[c.kind], conf = c.kind === 'participation' || c.kind === 'presentation';
-  let html = letterheadHtml_({ journal: conf ? '' : c.journal, ref: c.ref || '', refLabel: preview ? 'given when issued' : '', date: c.issuedAt || today_(), docTitle: K.label, bodyHtml: certBody_(c), sigs: conf ? officeSigs_() : [signatory_('')].filter(Boolean) });
+  let html = letterheadHtml_({ journal: conf ? '' : c.journal, ref: c.ref || '', refLabel: preview ? 'given when issued' : '', date: c.issuedAt || today_(), docTitle: K.label, bodyHtml: certBody_(c), sigs: certSigs_(c) }); // who signs: Settings → Signatures
   if (preview) html = html.replace('<body>', '<body><div style="background:#FDECEA;color:#B42318;border:1px solid #F4B5AE;font-family:Arial,sans-serif;font-size:11px;font-weight:bold;letter-spacing:2px;text-align:center;padding:6px;margin-bottom:10px">PREVIEW · NOT A VALID CERTIFICATE UNTIL ISSUED</div>');
   return html;
 }
@@ -136,7 +136,8 @@ function certIssueIds_(ids, by) {
       const K = CERT_KINDS[c.kind], ref = nextRef_(K.code), when = today_();
       const x = Object.assign({}, c, { ref: ref, issuedAt: when });
       const pdf = htmlToPdf_(certHtml_(x, false), certFileName_(x), lettersFolder_('Certificates'));
-      update_('Certs', 'id', c.id, { status: 'issued', ref: ref, fileId: pdf.id, issuedAt: when, issuedBy: u.email, sentTo: c.email || '' });
+      const sum = sigSummary_(certSigs_(c)), det = Object.assign({}, c.details || {}, { signedBy: sum.signedBy, unsigned: sum.unsigned });
+      update_('Certs', 'id', c.id, { status: 'issued', ref: ref, fileId: pdf.id, issuedAt: when, issuedBy: u.email, sentTo: c.email || '', details: det });
       const cf = c.confId ? find_('Conferences', 'id', c.confId) : null;
       registerDoc_({ ref: ref, type: K.doc, journal: c.journal, to: c.name, subject: K.label + ' issued to ' + c.name + (cf ? ' · ' + cf.name : c.journal ? ' · ' + journalRow_(c.journal).code : ''), fileId: pdf.id, by: u.email });
       if (c.email) certMail_(x, pdf);

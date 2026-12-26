@@ -237,7 +237,7 @@ function jsamLetterHtml_(c, action, d) {
     [['JSAM case', c.ref], ['Journal', name + (j ? ' (' + j.code + ')' : '')], ['Decision', A[0]], ['Effective', longDate_()]].map(([k, v]) => '<tr><td style="padding:5px 12px 5px 0;color:#5E6875;width:30%;font-family:Arial,sans-serif;font-size:11px">' + esc_(k) + '</td><td style="padding:5px 0"><b>' + esc_(v) + '</b></td></tr>').join('') + '</table>';
   const body = intro + facts + what + '<p style="margin:14px 0 4px"><b>Reasons</b></p>' + letterBody_(d.reason) + (d.conditions ? '<p style="margin:14px 0 4px"><b>Conditions</b></p>' + letterBody_(d.conditions) : '') +
     '<p style="margin-top:14px;font-size:11.5px;color:#2F3742">This decision is made under the JSAM Policy (' + esc_(siteUrl_().replace(/^https?:\/\//, '')) + '/policies/jsam/). ' + (action === 'close' || action === 'admit' ? '' : 'You may reply to it, or appeal it, within 30 days by writing to ' + esc_(jsamEmail_()) + ' or through the ACRI Journals portal. ') + 'Decisions of JSAM never affect editorial decisions on individual manuscripts.</p>';
-  return letterheadHtml_({ committee: 'jsam', ref: d.ref, date: today_(), to: d.to, subject: A[1] + ': ' + name, docTitle: A[1], bodyHtml: body, sigs: officeSigs_(), sigLead: 'For JSAM, ACRI Journals' });
+  return letterheadHtml_({ committee: 'jsam', ref: d.ref, date: today_(), to: d.to, subject: A[1] + ': ' + name, docTitle: A[1], bodyHtml: body, sigs: sigsFor_('jsam'), sigLead: 'For JSAM, ACRI Journals' });
 }
 
 // ------------------------------------------------------------ the journal's side (portal session)

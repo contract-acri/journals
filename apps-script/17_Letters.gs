@@ -127,7 +127,7 @@ function letterheadHtml_(opt) {
   const P = j && j.partner && j.publisher ? { name: j.publisher.name, address: j.publisher.address || '', phone: j.publisher.phone || '', email: j.publisher.email || j.officeEmail, web: (j.publisher.website || siteUrl_() + '/journals/' + j.slug + '/').replace(/^https?:\/\//, '') } : pubDetails_();
   const logo = j ? imgFromUrl_(siteUrl_() + '/assets/journals/' + j.slug + '/logo.png') : '';
   const sg = opt.sigObj || (opt.signatory === 'none' ? null : signatory_(opt.signatory));
-  const sgs = (opt.sigs && opt.sigs.length ? opt.sigs : (sg ? [sg] : [])).filter(Boolean);
+  const sgs = (Array.isArray(opt.sigs) ? opt.sigs : (sg ? [sg] : [])).filter(Boolean); // an empty list means: no signature
   const COM = { ethics: { name: 'ACRI RESEARCH ETHICS COMMITTEE', email: ethicsEmail_() }, jsam: { name: 'JSAM · JOURNAL STANDARDS, ADMISSIONS AND MONITORING COMMITTEE', email: jsamEmail_() } }[opt.committee] || null;
   if (COM) P.email = COM.email;
   const brand = '<span style="font-family:Georgia,\'Times New Roman\',serif;font-weight:bold;font-size:25px;color:#0B2545;letter-spacing:.5px">ACRI</span><span style="display:inline-block;width:2px;height:20px;background:#1F7A4D;margin:0 10px;vertical-align:-3px"></span><span style="font-family:Arial,sans-serif;font-weight:bold;font-size:10.5px;letter-spacing:4px;color:#0B2545">JOURNALS</span>';
@@ -195,7 +195,7 @@ function letter_file(p, u) {
 // ------------------------------------------------------------ certificates of publication
 function articleJson_(journal, id) { const raw = ghRead_('content/articles/' + journal + '/' + id + '/article.json'); return raw ? JSON.parse(raw) : null; }
 function pubCertHtml_(a, j, author, ref) {
-  const P = pubDetails_(), accent = j.accent || '#0B2545', sg = signatory_(''), sig = sg ? imgFromFile_(sg.fileId) : ''; // the Controller of Journals by default
+  const P = pubDetails_(), accent = j.accent || '#0B2545', sg = sigsFor_('cert_publication')[0] || null, sig = sg ? imgFromFile_(sg.fileId) : ''; // Settings → Signatures
   const logo = imgFromUrl_(siteUrl_() + '/assets/journals/' + j.slug + '/logo.png');
   const name = ((author.given || '') + ' ' + (author.family || '')).trim();
   const affs = (author.affiliations || []).map(id => ((a.affiliations || []).find(f => String(f.id) === String(id)) || {}).name).filter(String);

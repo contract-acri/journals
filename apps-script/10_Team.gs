@@ -127,7 +127,7 @@ function appointmentLetter_(a, x, j) {
      'Your access in AES, the ACRI Editorial System, ends automatically when the term ends. You will then receive a certificate of service.'].map(t => '<li style="margin:3px 0">' + esc_(t) + '</li>').join('') + '</ul>' +
     P('We are grateful for your commitment and look forward to working with you.');
   // Signed by the Controller of Journals; appointments of Editors-in-Chief and of the management team are co-signed by the President of ACRI.
-  const sigs = (a.role === 'eic' || a.journal === NETWORK) ? officeSigs_() : [signatory_('')].filter(Boolean);
+  const sigs = sigsFor_((a.role === 'eic' || a.journal === NETWORK) ? 'appointment_senior' : 'appointment'); // Settings → Signatures
   const compact = '<div style="font-size:11.5px;line-height:1.5">' + body.replace(/margin:3px 0/g, 'margin:1px 0').replace(/margin:6px 0 10px 18px/g, 'margin:4px 0 8px 18px') + '</div>';
   const html = letterheadHtml_({ journal: a.journal === NETWORK ? '' : a.journal, ref: ref, date: today_(), to: name + (x.designation ? '\n' + x.designation : '') + (x.affiliation ? '\n' + x.affiliation : ''), subject: 'Appointment as ' + role + ', ' + where, docTitle: 'Letter of Appointment', bodyHtml: compact, sigs: sigs, sigLead: 'For ACRI Journals' });
   const pdf = htmlToPdf_(html, 'Letter of Appointment - ' + (x.family || x.email) + ' - ' + (a.journal === NETWORK ? 'ACRI' : j.code) + ' - ' + ref.replace(/\//g, '-') + '.pdf', lettersFolder_('Letters of Appointment'));
@@ -188,6 +188,7 @@ function certificateHtml_(a, u, j) {
 <p style="font-family:Georgia,serif;font-size:18px;margin:6px 0">${esc_(j.name)}</p>
 <p style="margin:6px 0 30px">from ${fmtD_(a.start)} to ${fmtD_(a.endedAt || a.end)}.</p>
 <p>ACRI Journals gratefully acknowledges this contribution to scholarly publishing.</p>
+${sigRowHtml_(sigsFor_('cert_service'))}
 <p style="color:#5E6875;font-size:11px;margin-top:40px">Issued ${fmtD_(today_())} · Certificate ${a.id}</p></div>`;
 }
 
@@ -208,7 +209,7 @@ function team_list(p, u) {
   const users = {}; all_('Users').forEach(x => users[x.id] = x);
   const items = all_('Appointments').filter(a => !p.journal || a.journal === p.journal).map(a => {
     const x = users[a.userId] || {};
-    return { id: a.id, journal: a.journal, role: a.role, roleLabel: roleLabel_(a), title: a.title, start: String(a.start).slice(0, 10), end: String(a.end).slice(0, 10), status: a.status, signedAt: a.signedAt, signedName: a.signedName, showOnSite: String(a.showOnSite) !== 'false', order: a.order,
+    return { id: a.id, journal: a.journal, role: a.role, roleLabel: roleLabel_(a), title: a.title, start: String(a.start).slice(0, 10), end: String(a.end).slice(0, 10), status: a.status, resignation: resignView_(a), signedAt: a.signedAt, signedName: a.signedName, showOnSite: String(a.showOnSite) !== 'false', order: a.order,
       name: (x.given + ' ' + x.family).trim() || x.email, email: x.email, affiliation: x.affiliation, link: a.status === 'pending' ? portalUrl_('agreement?token=' + a.token) : '', expires: a.expires || '', agreementFileId: a.agreementFileId, certificateFileId: a.certificateFileId, letterFileId: a.letterFileId || '', letterRef: a.letterRef || '', endReason: a.endReason, message: a.message || '' };
   }).sort((a, b) => a.journal.localeCompare(b.journal) || ROLES[a.role].rank - ROLES[b.role].rank || String(b.start).localeCompare(String(a.start)));
   return { ok: true, items: items, roles: ROLES };
@@ -368,6 +369,7 @@ function agreement_decline(p) {
 
 // ------------------------------------------------------------ daily: reminders and automatic ending
 function termsTick() {
+  try { resignTick(); } catch (e) { console.error('resignTick', e); }
   const today = today_();
   all_('Appointments').forEach(a => {
     try {

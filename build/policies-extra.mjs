@@ -233,6 +233,20 @@ export function extraPolicies(site) {
 <li><b>Contact:</b> editors and reviewers never contact a student author privately; all contact is through AES or the school. See <a href="/policies/child-safeguarding/">Child Safeguarding</a>.</li>
 <li>A student may ask for their name to be removed from an article they published as a minor when they turn 18; we handle this like a name change.</li></ul>` },
 
+{ slug: 'resignation', group: 'People & conduct', title: 'Resigning from an Editorial or Management Role', summary: 'How editorial board members, editors, Editors-in-Chief, fellows and the management team step down, and what happens when they do.', html: `
+<p>Anyone who holds a position at ACRI Journals may step down at any time. Resigning is a right: it is never refused, and nobody has to give a reason. This policy sets out how it works so that authors, reviewers and the journal are not left without support.</p>
+<h2>1. How to resign</h2><p>Resign in AES, the ACRI Editorial System: <b>Dashboard → My documents → Appointments → Resign</b>. Choose your last day and, if you wish, give a reason (seen only by the editorial office). You receive an acknowledgement at once, and the editorial office and the Editor-in-Chief are told.</p>
+<h2>2. Notice</h2><ul><li><b>Editorial Board Members, Editors and Editorial Fellows:</b> no notice period; the last day can be today.</li>
+<li><b>Editors-in-Chief, Senior Editors, Journal Admins and the management team</b> (including the Controller of Journals and Strategists): at least <b>30 days' notice</b>, so that the journal can arrange a successor. The editorial office may agree an earlier date.</li>
+<li>Where continuing would create a conflict of interest or a risk to the integrity of the record, the office ends the appointment at once.</li></ul>
+<h2>3. Changing your mind</h2><p>Until your last day you can withdraw your resignation in AES and continue in your role.</p>
+<h2>4. Handing over</h2><p>Before the last day, manuscripts you are handling are reassigned by the editorial office; AES lists them for the office. Reviews already submitted, decisions already made and your name on published issues stay as they are, as part of the scholarly record.</p>
+<h2>5. On your last day</h2><ul><li>Your access to AES for that role ends and your name is removed from the journal's editorial team page.</li>
+<li>You receive a <b>Certificate of Editorial Service</b> for your term and an <b>Acceptance of Resignation</b> letter with an ACRIJ reference number that anyone can check at <a href="/verify/">/verify/</a>. Both are kept in My documents.</li>
+<li>Your other roles, at this or other journals, are not affected.</li></ul>
+<h2>6. Duties that continue</h2><p>Confidentiality about manuscripts, reviewers' identities and editorial discussions continues after you leave, as do the conflict-of-interest and data-protection rules in the agreement you signed. Personal data and files you hold from the journal must be deleted.</p>
+<h2>7. Ending an appointment without a resignation</h2><p>An appointment may also end at the end of its term, or be ended by the office for a breach of ACRI Journals policies under the <a href="/policies/misconduct/">misconduct policy</a>; a removal for breach does not carry a Certificate of Editorial Service.</p>` },
+
 { slug: 'student-editors', group: 'People & conduct', title: 'Editorial Fellows and Student Reviewers', summary: 'How students learn editorial work at ACRI Journals as Editorial Fellows, and when students may review.', html: `
 <p>ACRI Journals wants students to see from the inside how research is checked and published. Every journal, including hosted school and college journals, may appoint students as <b>Editorial Fellows</b>. This policy sets the rules that protect authors, the integrity of peer review and the students themselves.</p>
 <h2>1. Who can be an Editorial Fellow</h2><ul><li>School students (normally from Class 9), and undergraduate and postgraduate students.</li>
