@@ -123,7 +123,10 @@ function icOpen_(P) {
 }
 
 // ------------------------------------------------------------ the plagiarism check
-function icPlagiarism_(s, P, ix) {
+/** opt.before (YYYY-MM-DD): count only sources that existed before this date. Used for papers checked after the fact
+ *  (published articles, old issues), so later papers that copied FROM them are not reported as their sources. */
+function icPlagiarism_(s, P, ix, opt) {
+  opt = opt || {}; const before = opt.before ? String(opt.before).slice(0, 10) : '', beforeY = before ? Number(before.slice(0, 4)) : 0;
   const W = P.words, counted = W.map((w, i) => !P.quoted[i]), denom = counted.filter(Boolean).length || 1;
   const mine = {}; icShingles_(W).forEach(h => mine[h] = 1);
   // (a)+(b) ACRI articles and AES submissions, through the sketches
@@ -131,6 +134,7 @@ function icPlagiarism_(s, P, ix) {
   const best = {};
   Object.keys(ix.docs).filter(k => k !== s.id && ix.docs[k].subId !== s.id).forEach(k => {
     const d = ix.docs[k]; if (d.kind === 'submission' && published[d.subId]) return; // the published article stands for its manuscripts
+    if (before && (!d.date || String(d.date).slice(0, 10) >= before)) return; // only what existed before this paper
     const hits = (d.sketch || []).filter(h => mine[h]).length; if (!hits) return;
     const g = d.subId || k; if (!best[g] || hits > best[g].hits) best[g] = { k: k, d: d, hits: hits }; // one entry per paper (its closest version)
   });
@@ -140,7 +144,7 @@ function icPlagiarism_(s, P, ix) {
   // (c) open databases
   let open = { probes: 0, candidates: [] }, openErr = '';
   try { open = icOpen_(P); } catch (e) { openErr = String(e.message || e); }
-  open.candidates.forEach(c => { const m = icMatch_(P, c.text); if (m.idx.length) sources.push(Object.assign({}, c, { text: undefined, m: m })); });
+  open.candidates.forEach(c => { if (beforeY && (!c.year || Number(c.year) > beforeY)) return; const m = icMatch_(P, c.text); if (m.idx.length) sources.push(Object.assign({}, c, { text: undefined, m: m })); });
   // Each word counted once, for the source matching the most.
   sources.sort((a, b) => b.m.idx.length - a.m.idx.length);
   const owner = new Int16Array(W.length).fill(-1);
@@ -149,7 +153,7 @@ function icPlagiarism_(s, P, ix) {
   const matched = Array.from(owner).filter(o => o >= 0).length, score = Math.round(1000 * matched / denom) / 10;
   const list = sources.filter(x => x.words > 0);
   const quotedWords = P.quoted.filter(Boolean).length;
-  return { score: score, sources: list, owner: owner, denom: denom, quotedWords: quotedWords, refsExcluded: !!P.refs, openProbes: open.probes, openErr: openErr, core: !!prop_('CORE_API_KEY', ''), indexSize: Object.keys(ix.docs).length };
+  return { before: before, score: score, sources: list, owner: owner, denom: denom, quotedWords: quotedWords, refsExcluded: !!P.refs, openProbes: open.probes, openErr: openErr, core: !!prop_('CORE_API_KEY', ''), indexSize: Object.keys(ix.docs).length };
 }
 
 // ------------------------------------------------------------ the AI check
@@ -224,18 +228,25 @@ function icQueue_(id) {
 /** productionTick: one queued manuscript per run. */
 function integrityTick() {
   if (String(prop_('INTEGRITY_AUTO', 'true')) !== 'true') return;
-  const q = where_('Submissions', s => s.flags && s.flags.integrity && s.flags.integrity.status === 'queued').sort((a, b) => String(a.flags.integrity.queuedAt).localeCompare(String(b.flags.integrity.queuedAt)))[0];
-  if (q) icRun_(q, 'system');
+  const start = Date.now();
+  // Several per run (new versions first, then checks started from Settings), within the time limit.
+  for (let n = 0; n < 4 && Date.now() - start < 150e3; n++) {
+    const q = where_('Submissions', s => s.flags && s.flags.integrity && s.flags.integrity.status === 'queued').sort((a, b) => (a.flags.integrity.bulk ? 1 : 0) - (b.flags.integrity.bulk ? 1 : 0) || String(a.flags.integrity.queuedAt).localeCompare(String(b.flags.integrity.queuedAt)))[0];
+    if (!q) break;
+    icRun_(q, 'system');
+  }
+  if (Date.now() - start < 150e3) icArchiveTick_(start);
 }
 function icRun_(s, by) {
-  const f0 = Object.assign({}, s.flags || {});
+  const f0 = Object.assign({}, s.flags || {}), quiet = !!(f0.integrity && f0.integrity.quiet), after = s.status === 'published' || !!(f0.integrity && f0.integrity.bulk);
   f0.integrity = Object.assign({}, f0.integrity || {}, { status: 'running', startedAt: now_() });
   update_('Submissions', 'id', s.id, { flags: f0 });
   try {
     const fr = icManuscript_(s); need_(fr, 'No manuscript file in version ' + s.version + '.');
     const raw = icText_(fr); need_(icWordsOf_(raw).length > 200, 'The manuscript text could not be read (fewer than 200 words). If it is a scanned PDF, ask for a Word file.');
     const P = icPrepare_(raw), ix = icIndex_();
-    const plag = icPlagiarism_(s, P, ix), ai = icAi_(s, P);
+    // Papers checked after the fact are compared only with what existed when they were submitted.
+    const plag = icPlagiarism_(s, P, ix, after ? { before: dateIst_(s.submittedAt || s.created) } : {}), ai = icAi_(s, P);
     const n = (Number((f0.integrity || {}).runs) || 0) + 1, rid = 'APR-' + s.id + '-V' + s.version + (n > 1 ? '-' + n : ''), aid = rid.replace(/^APR/, 'AAC');
     const j = journalRow_(s.journal), folder = subFolder_(icFolder_(), 'Reports');
     const pr = htmlToPdf_(icPlagHtml_(s, j, P, plag, rid), 'ACRI Plagiarism Report - ' + s.id + ' v' + s.version + '.pdf', folder);
@@ -249,10 +260,10 @@ function icRun_(s, by) {
     f.integrity = { status: 'done', ranAt: now_(), by: by, runs: n, version: s.version, engine: IC.VERSION, reportId: rid, aiId: aid, plagFileId: pr.id, aiFileId: ar.id, score: plag.score, flagged: flagged,
       sources: plag.sources.slice(0, 10).map(x => ({ kind: x.kind, title: x.title, year: x.year, url: x.url, journal: x.journal || '', pct: x.pct, sameAuthor: !!x.sameAuthor, key: x.key || '' })),
       ai: { level: ai.level, signals: ai.signals.map(x => ({ level: x.level, text: x.text })), refs: ai.refs.length, refsNotFound: ai.refs.filter(r => /not_found|doi_/.test(r.status)).length },
-      words: plag.denom, shared: (f0.integrity || {}).shared || [] };
+      words: plag.denom, shared: (f0.integrity || {}).shared || [], before: plag.before || '', afterTheFact: after };
     update_('Submissions', 'id', s.id, { flags: f });
     log_(s.id, by === 'system' ? 'system' : by, 'integrity_checked', 'ACRI Plagiarism Report ' + plag.score + '% · ACRI AI Check: ' + (ai.level === 'none' ? 'no signals' : ai.signals.filter(x => x.level !== 'info').length + ' signal(s)') + (flagged ? ' · flagged for the editor' : ''));
-    if (flagged) { try { const to = s.editorId ? [(find_('Users', 'id', s.editorId) || {}).email] : officeEmails_(s.journal); sendMail_(to.filter(Boolean), '[' + j.code + '] Integrity check needs a look: ' + s.id, emailShell_(j.accent, j.name, '<p>The ACRI integrity checks on <b>' + esc_(s.id) + '</b> (version ' + s.version + ') need an editor to look:</p><ul>' + (plag.score >= tTot || plag.sources.some(x => x.pct >= tOne && !x.sameAuthor) ? '<li>ACRI Plagiarism Report: <b>' + plag.score + '%</b> similarity' + (plag.sources[0] ? ' (largest source ' + plag.sources[0].pct + '%: ' + esc_(plag.sources[0].title) + ')' : '') + '</li>' : '') + (ai.level === 'red' ? '<li>ACRI AI Check: ' + ai.signals.filter(x => x.level === 'red').map(x => esc_(x.text)).join('<br>') + '</li>' : '') + '</ul><p>These are signals, not decisions. ' + btn_(link_(s.id), 'Open the manuscript', j.accent) + '</p>')); } catch (e) { } }
+    if (flagged && !quiet && s.status !== 'published') { try { const to = s.editorId ? [(find_('Users', 'id', s.editorId) || {}).email] : officeEmails_(s.journal); sendMail_(to.filter(Boolean), '[' + j.code + '] Integrity check needs a look: ' + s.id, emailShell_(j.accent, j.name, '<p>The ACRI integrity checks on <b>' + esc_(s.id) + '</b> (version ' + s.version + ') need an editor to look:</p><ul>' + (plag.score >= tTot || plag.sources.some(x => x.pct >= tOne && !x.sameAuthor) ? '<li>ACRI Plagiarism Report: <b>' + plag.score + '%</b> similarity' + (plag.sources[0] ? ' (largest source ' + plag.sources[0].pct + '%: ' + esc_(plag.sources[0].title) + ')' : '') + '</li>' : '') + (ai.level === 'red' ? '<li>ACRI AI Check: ' + ai.signals.filter(x => x.level === 'red').map(x => esc_(x.text)).join('<br>') + '</li>' : '') + '</ul><p>These are signals, not decisions. ' + btn_(link_(s.id), 'Open the manuscript', j.accent) + '</p>')); } catch (e) { } }
     return f.integrity;
   } catch (e) {
     const cur = find_('Submissions', 'id', s.id), f = Object.assign({}, cur.flags || {});
@@ -261,6 +272,67 @@ function icRun_(s, by) {
     log_(s.id, 'system', 'integrity_error', String(e.message || e).slice(0, 300));
     return f.integrity;
   }
+}
+
+// ------------------------------------------------------------ checking what came before ACRI Integrity
+const IC_ACTIVE = ['submitted', 'returned', 'with_editor', 'under_review', 'reviews_complete', 'revision', 'accepted', 'production', 'proof', 'proof_approved'];
+/** Office: queue the checks for manuscripts that have no report for their current version.
+ *  scope 'active' = every manuscript still in progress (technical check onwards); 'published' = AES articles already
+ *  published (reports saved for the record, no emails). Old issues not in AES get archive reports (icArchiveTick_). */
+function integrity_bulk(p, u) {
+  need_(isOffice_(u), 'Not allowed.');
+  const scope = p.scope === 'published' ? 'published' : 'active', t = now_();
+  const list = where_('Submissions', s => (scope === 'published' ? s.status === 'published' : IC_ACTIVE.indexOf(s.status) >= 0) && s.version && !((s.flags || {}).integrity && (s.flags.integrity.status === 'done' && String(s.flags.integrity.version) === String(s.version) || /queued|running/.test(s.flags.integrity.status))));
+  list.forEach(s => { const f = Object.assign({}, s.flags || {}); f.integrity = Object.assign({}, f.integrity || {}, { status: 'queued', queuedAt: t, version: s.version, bulk: true, quiet: scope === 'published' }); update_('Submissions', 'id', s.id, { flags: f }); });
+  let archive = 0;
+  if (scope === 'published') { PropertiesService.getScriptProperties().setProperty('INTEGRITY_ARCHIVE_ON', 'true'); archive = icArchivePending_().length; }
+  try { insert_('Activity', { ts: t, subId: '', userId: u.id, action: 'integrity_bulk', detail: nameOf_(u) + ' started ACRI Integrity checks for ' + list.length + (scope === 'published' ? ' published AES article(s) and ' + archive + ' older published article(s)' : ' manuscript(s) in progress'), author: '' }); } catch (e) { }
+  const total = list.length + archive, hours = Math.ceil(total / 24 * 10) / 10;
+  return { ok: true, queued: list.length, archive: archive, message: total ? total + ' paper(s) queued. AES checks about 4 every 10 minutes, so this takes about ' + (hours < 1 ? Math.max(10, Math.round(hours * 60)) + ' minutes' : hours + ' hours') + '.' + (scope === 'active' ? ' Editors are emailed only about manuscripts flagged for a look.' : ' Reports are saved for the record; nobody is emailed.') : 'Every paper already has its reports.' };
+}
+function icArchive_() {
+  const it = icFolder_().getFilesByName('archive.json');
+  if (!it.hasNext()) return { file: null, list: [] };
+  const f = it.next(); let l = []; try { l = JSON.parse(f.getBlob().getDataAsString('UTF-8')) || []; } catch (e) { l = []; }
+  return { file: f, list: l };
+}
+function icArchiveSave_(a) { const s = JSON.stringify(a.list); if (a.file) a.file.setContent(s); else a.file = icFolder_().createFile('archive.json', s, 'application/json'); }
+/** Published articles in the index (old issues) that are not in AES and have no archive report yet. */
+function icArchivePending_() {
+  const ix = icIndex_(), done = {}; icArchive_().list.forEach(x => done[x.key] = 1);
+  return Object.keys(ix.docs).filter(k => ix.docs[k].kind === 'article' && !done[k] && !find_('Submissions', 'id', ix.docs[k].subId || k)).map(k => Object.assign({ key: k }, ix.docs[k]));
+}
+/** Archive reports for old issues: same reports, saved for the record, comparing only with what came before. */
+function icArchiveTick_(start) {
+  if (String(prop_('INTEGRITY_ARCHIVE_ON', '')) !== 'true') return;
+  const todo = icArchivePending_(); if (!todo.length) return;
+  const ix = icIndex_(), folder = subFolder_(icFolder_(), 'Archive reports');
+  for (const d of todo.slice(0, 3)) {
+    if (Date.now() - start > 200e3) break;
+    const a = icArchive_(), rec = { key: d.key, title: d.title, journal: d.journal, published: d.date || '', url: d.url || '', ranAt: now_() };
+    try {
+      const P = icPrepare_(icLoadText_(d)), s = { id: d.key, title: d.title, version: '', journal: d.journal, submitterId: d.submitterId || '', declarations: {}, submittedAt: d.date };
+      const plag = icPlagiarism_(s, P, ix, { before: dateIst_(d.date) || today_() }), ai = icAi_(s, P), j = journalRow_(d.journal) || journalRow_(NETWORK);
+      const pr = htmlToPdf_(icPlagHtml_(s, j, P, plag, 'APR-' + d.key + '-A'), 'ACRI Plagiarism Report - ' + d.key + ' (archive).pdf', folder);
+      const ar = htmlToPdf_(icAiHtml_(s, j, ai, 'AAC-' + d.key + '-A'), 'ACRI AI Check - ' + d.key + ' (archive).pdf', folder);
+      Object.assign(rec, { status: 'done', score: plag.score, sources: plag.sources.slice(0, 5).map(x => ({ title: x.title, pct: x.pct, kind: x.kind, url: x.url || '' })), aiLevel: ai.level, refs: ai.refs.length, refsNotFound: ai.refs.filter(r => /not_found|doi_/.test(r.status)).length, plagFileId: pr.id, aiFileId: ar.id });
+    } catch (e) { Object.assign(rec, { status: 'error', error: String(e.message || e).slice(0, 200) }); }
+    a.list.push(rec); icArchiveSave_(a);
+  }
+}
+function integrity_archive(p, u) {
+  need_(isOffice_(u), 'Not allowed.');
+  const a = icArchive_().list, aes = where_('Submissions', s => s.status === 'published').map(s => { const it = (s.flags || {}).integrity || {}; return { key: s.id, title: String(s.title || '').replace(/<[^>]+>/g, ''), journal: s.journal, published: s.published || '', status: it.status || 'none', score: it.score, aiLevel: (it.ai || {}).level || '', inAes: true, ranAt: it.ranAt || '', plag: !!it.plagFileId, ai: !!it.aiFileId }; });
+  const old = a.map(x => ({ key: x.key, title: x.title, journal: x.journal, published: x.published, status: x.status, score: x.score, aiLevel: x.aiLevel || '', error: x.error || '', inAes: false, ranAt: x.ranAt, plag: !!x.plagFileId, ai: !!x.aiFileId }));
+  const pend = icArchivePending_().length, active = where_('Submissions', s => IC_ACTIVE.indexOf(s.status) >= 0), activeDone = active.filter(s => (s.flags || {}).integrity && s.flags.integrity.status === 'done' && String(s.flags.integrity.version) === String(s.version)).length;
+  return { ok: true, items: aes.concat(old).sort((x, y) => String(y.published).localeCompare(String(x.published))), pending: pend, queued: where_('Submissions', s => s.flags && s.flags.integrity && s.flags.integrity.status === 'queued').length, active: active.length, activeDone: activeDone, archiveOn: String(prop_('INTEGRITY_ARCHIVE_ON', '')) === 'true' };
+}
+function integrity_archiveFile(p, u) {
+  need_(isOffice_(u) || (u.roles && u.roles.admin), 'Not allowed.');
+  const r = icArchive_().list.find(x => x.key === p.key); need_(r, 'No archive report for ' + p.key + '.');
+  const fid = p.kind === 'ai' ? r.aiFileId : r.plagFileId; need_(fid, 'Not ready.');
+  const b = DriveApp.getFileById(fid).getBlob();
+  return { ok: true, name: b.getName(), mime: 'application/pdf', data: Utilities.base64Encode(b.getBytes()) };
 }
 
 // ------------------------------------------------------------ API
