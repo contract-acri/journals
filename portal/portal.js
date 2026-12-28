@@ -103,6 +103,8 @@
   const isController = () => (S.user?.roles?.controller || []).length > 0;
   const isStrategist = () => (S.user?.roles?.strategist || []).length > 0;
   const isOffice = () => isAdmin() || isController();
+  /** Editors and editorial board members can use ACRI Integrity's Check a document. */
+  const canCheck = () => isOffice() || ['eic', 'senior', 'editor', 'board'].some(k => (S.user?.roles?.[k] || []).length);
   const isGrowth = () => isOffice() || isStrategist();
   const FREQ = ['Monthly', 'Bi-monthly', 'Quarterly', 'Triannual', 'Biannual', 'Annual', 'Continuous publication'];
   const ROLE_LABEL = { eic: 'Editor-in-Chief', senior: 'Senior Editor', editor: 'Editor', board: 'Editorial Board Member', fellow: 'Editorial Fellow (student)' };
@@ -162,7 +164,7 @@
       $('#logout')?.addEventListener('click', async () => { if (S.borrowed) { location.href = '/portal/'; return; } try { await api('auth.logout'); } catch { } setSession(null); go('login'); });
       return;
     }
-    $('#pnav').innerHTML = u ? `<a href="#/" class="${h === '#/' || h === '' ? 'on' : ''}">Dashboard</a><a href="#/submit">New submission</a>${isAdmin() ? '<a href="#/admin">Admin</a>' : isController() ? '<a href="#/admin">Office</a>' : isStrategist() ? '<a href="#/admin/growth">Growth</a>' : eicOf().length ? '<a href="#/admin/messages">Journal admin</a>' : ''}${u.ethics ? '<a href="#/ethics" title="ACRI Research Ethics Committee">Ethics</a>' : ''}${isOffice() || ['eic', 'senior', 'editor', 'board'].some(r => (u.roles?.[r] || []).length) ? '<a href="#/tools">Editor tools</a>' : ''}<a href="#/profile">Profile</a><span class="who">${esc(u.name)}</span><button id="logout">Sign out</button>`
+    $('#pnav').innerHTML = u ? `<a href="#/" class="${h === '#/' || h === '' ? 'on' : ''}">Dashboard</a><a href="#/submit">New submission</a>${canCheck() && !S.user?.actingAs ? '<a href="#/integrity" title="ACRI Integrity: check a document">Integrity</a>' : ''}${isAdmin() ? '<a href="#/admin">Admin</a>' : isController() ? '<a href="#/admin">Office</a>' : isStrategist() ? '<a href="#/admin/growth">Growth</a>' : eicOf().length ? '<a href="#/admin/messages">Journal admin</a>' : ''}${u.ethics ? '<a href="#/ethics" title="ACRI Research Ethics Committee">Ethics</a>' : ''}${isOffice() || ['eic', 'senior', 'editor', 'board'].some(r => (u.roles?.[r] || []).length) ? '<a href="#/tools">Editor tools</a>' : ''}<a href="#/profile">Profile</a><span class="who">${esc(u.name)}</span><button id="logout">Sign out</button>`
       : `<a href="#/login">Sign in</a><a href="#/register">Create account</a>`;
     $('#logout')?.addEventListener('click', async () => { if (S.user?.actingAs) return endActAs(); try { await api('auth.logout'); } catch { } setSession(null); go('login'); });
     actBar();
@@ -218,6 +220,7 @@
       if (p0 === 'submit') return await vSubmit(q);
       if (p0 === 'ms') return await vMs(parts[1], q);
       if (p0 === 'fellow') return parts[1] ? await vFellowTask(parts[1]) : await vFellowList();
+      if (p0 === 'integrity') return await vIntegrity(q);
       if (p0 === 'admin') return await vAdmin(parts[1] || 'overview', q);
       if (p0 === 'profile') return await vProfile();
       if (p0 === 'tools') return await vTools(q);
@@ -443,6 +446,7 @@
           <label class="chk"><input type="checkbox" name="guardian" ${d.guardian ? 'checked' : ''}> A parent or guardian of every author under 18 has given written consent to this submission and to publication of the author's name, school and class.</label>
           <div class="f"><label>Supervising teacher or mentor (name, school, email)</label><input name="supervisor" value="${esc(d.supervisor || '')}"></div>` : ''}
           <label class="chk"><input type="checkbox" name="license" ${d.license ? 'checked' : ''}> If accepted, the article will be published open access under CC BY 4.0, and the authors keep copyright.</label>
+          <div class="msg info" style="margin:10px 0"><b>Integrity checks.</b> Every version you submit is checked with the ACRI Plagiarism Report and the ACRI AI Check, and is kept in the ACRI index so that later submissions are compared with it. <b>Once a manuscript is in the ACRI index it cannot be removed</b>, even if it is withdrawn or declined. It is never sent to an outside company. <a href="/tools/integrity/" target="_blank">How the checks work</a>.</div>
           <h3>Statements (published with the article)</h3>
           ${ta('contributions', 'Author contributions', 'Use CRediT roles, e.g. "Conceptualization: Shah, Mehta. Formal analysis: Mehta."')}
           ${ta('conflicts', 'Conflict of interest disclosures', '', 'None reported.')}
@@ -567,7 +571,7 @@
           <div data-p="rev" hidden>${revHtml || '<div class="empty">Reviewer comments appear here after the editor\'s decision.</div>'}</div>
           ${staff ? `<div data-p="decl" hidden><dl class="kv">${[['Contributions', d.contributions], ['Conflicts', d.conflicts], ['Funding', d.funding], ['Ethics', d.ethicsStatement], ['Data sharing', d.dataSharing], ['AI use', d.aiUse], ['Suggested reviewers', d.suggested], ['Preprint', d.preprint]].map(([k, v]) => `<dt>${k}</dt><dd style="white-space:pre-wrap">${esc(v || '—')}</dd>`).join('')}</dl></div>` : ''}
         </div>
-      </div><aside class="side">${A.join('')}<div id="sefp"></div><div id="fellowp"></div><div class="panel"><h3>History</h3><ul class="tl">${hist || '<li>No activity yet.</li>'}</ul></div></aside></div>`;
+      </div><aside class="side">${A.join('')}<div id="icp"></div><div id="sefp"></div><div id="fellowp"></div><div class="panel"><h3>History</h3><ul class="tl">${hist || '<li>No activity yet.</li>'}</ul></div></aside></div>`;
 
     // bindings
     $$('[data-t]').forEach(b => b.onclick = () => { $$('[data-t]').forEach(x => x.classList.toggle('on', x === b)); $$('[data-p]').forEach(p => p.hidden = p.dataset.p !== b.dataset.t); });
@@ -588,6 +592,7 @@
     act('#withdraw', () => { const r = prompt('Reason for withdrawing (sent to the editorial office):'); if (r === null) throw new Error('Cancelled'); return api('sub.withdraw', { id, reason: r }); });
     act('#finalsub', () => api('sub.final', { id }));
     if (staff) { fellowPanel(id); sefPanel(s); }
+    icPanel(s, staff);
     act('#papprove', () => api('sub.proof', { id, approve: true }));
     act('#pcorr', () => api('sub.proof', { id, approve: false, note: $('#pnote').value }).then(() => toast('Corrections sent')));
     act('#reserve', () => api('prod.reserve', { id }));
@@ -1421,7 +1426,7 @@ board,,Asha,Mehta,asha.mehta@university.edu,PhD,Professor,Department of Manageme
     box.innerHTML = `<div class="msg info">Everything the system connects to, and the details shown on the public website. Keys are stored securely in Apps Script and are never shown again after saving: only their last four characters.</div>
       <div style="display:flex;gap:10px;flex-wrap:wrap;margin:4px 0 18px"><button class="btn" id="stest">Run connection checks</button><button class="btn btn-ghost" id="smail">Send me a test email</button><button class="btn btn-ghost" id="sbuild">Rebuild the website</button></div>
       <div id="sres"></div>
-      <div id="signset"></div>
+      <div id="signset"></div><div id="icset"></div>
       <form id="sf">
         <h2 style="font:600 22px var(--serif);margin:10px 0 4px">Website details</h2><p class="meta" style="margin:0 0 12px">Saved to the website's settings file in GitHub. The site rebuilds automatically.</p>
         ${r.siteError ? `<div class="msg err">${esc(r.siteError)}</div>` : Object.entries(SG).map(([g, xs]) => `<fieldset class="sset"><legend>${esc(g)}</legend><div class="sgrid">${xs.map(sfield).join('')}</div></fieldset>`).join('')}
@@ -1432,6 +1437,12 @@ board,,Asha,Mehta,asha.mehta@university.edu,PhD,Professor,Department of Manageme
       </form>
       <h2 style="font:600 22px var(--serif);margin:30px 0 4px">Error log</h2><p class="meta" style="margin:0 0 10px">System faults with their AES code and reference, newest first. Form and permission messages are not logged. <a href="/aes/errors/" target="_blank">What the codes mean</a></p><div id="elog"><div class="loading">Loading…</div></div>`;
     signSettings($('#signset'));
+    api('integrity.status').then(x => { const b = $('#icset'); if (!b) return; b.innerHTML = `<h2 style="font:600 22px var(--serif);margin:18px 0 4px">ACRI Integrity</h2><p class="meta" style="margin:0 0 10px">The ACRI Plagiarism Report and ACRI AI Check. The index holds <b>${x.documents}</b> documents (${x.articles} ACRI articles, ${x.submissions} AES manuscripts)${x.queued ? ` · ${x.queued} manuscript(s) waiting` : ''} · CORE full texts: ${x.core ? 'on' : 'off (add a CORE key below to search open-access full texts)'} · automatic checks: ${x.auto ? 'on' : 'off'}.</p><p class="meta" style="margin:0 0 10px">AES adds every published ACRI article (back issues included) and every manuscript version to the index by itself. <b>The index is permanent: nothing can be removed from it.</b></p><button type="button" class="btn" id="icbf">Add published articles now</button> <span class="meta" id="icbfo"></span>
+      <details style="margin-top:14px" id="icix"><summary style="cursor:pointer;font-weight:600">The ACRI index (${x.documents} documents)</summary><div style="display:flex;gap:8px;margin:10px 0"><input class="inp" id="icq" placeholder="Search ID, title or journal"><select class="inp" id="ick" style="max-width:220px"><option value="">Everything</option><option value="article">ACRI articles</option><option value="submission">AES manuscripts</option><option value="check">Checked documents</option></select></div><div id="icl" class="meta">Loading…</div></details>`;
+      const kindL = { article: 'ACRI article', submission: 'AES manuscript', check: 'Checked document' };
+      const load = async (page = 0) => { const r = await api('integrity.index', { q: $('#icq').value, kind: $('#ick').value, page }); $('#icl').innerHTML = r.items.length ? `<table class="list"><thead><tr><th>ID</th><th>Document</th><th>Type</th><th>Words</th><th>Added</th></tr></thead><tbody>${r.items.map(d => `<tr><td style="white-space:nowrap"><b>${esc(d.key)}</b></td><td>${d.url ? `<a href="${esc(d.url)}" target="_blank">${esc(d.title)}</a>` : esc(d.title)}${d.journal ? ` <span class="meta">· ${esc(String(d.journal).toUpperCase())}</span>` : ''}</td><td class="meta">${kindL[d.kind] || esc(d.kind)}${d.backfilled ? ' · added from earlier records' : ''}</td><td class="meta">${d.words}</td><td class="meta" style="white-space:nowrap">${fmtT(d.added)}</td></tr>`).join('')}</tbody></table><p class="meta">${r.total} documents · page ${r.page + 1} of ${Math.max(1, r.pages)} ${r.page > 0 ? `<a href="#" data-pg="${r.page - 1}">← newer</a>` : ''} ${r.page + 1 < r.pages ? `<a href="#" data-pg="${r.page + 1}">older →</a>` : ''}</p>` : '<p>Nothing found.</p>'; $$('[data-pg]', $('#icl')).forEach(a => a.onclick = (e) => { e.preventDefault(); load(+a.dataset.pg); }); };
+      $('#icix').ontoggle = (e) => { if (e.target.open) load(); }; $('#icq').oninput = () => load(); $('#ick').onchange = () => load();
+      $('#icbf').onclick = (e) => run(e.target, async () => { const r = await api('integrity.backfill'); $('#icbfo').textContent = r.message; toast(r.message); }); }).catch(() => { });
     api('err.list').then(x => { $('#elog') && ($('#elog').innerHTML = x.items.length ? `<table class="list"><thead><tr><th>Reference</th><th>Code</th><th>Action</th><th>Message</th><th>When</th></tr></thead><tbody>${x.items.map(e => `<tr><td><code>${esc(e.ref)}</code></td><td><a class="aescode" href="/aes/errors/#${esc(e.code)}" target="_blank">${esc(e.code)}</a></td><td class="meta">${esc(e.action)}</td><td style="max-width:420px">${esc(e.message)}</td><td class="meta">${fmtT(e.ts)}</td></tr>`).join('')}</tbody></table>` : '<div class="empty">No errors logged. 🎉</div>'); }).catch(() => { $('#elog') && ($('#elog').innerHTML = '<div class="meta">Run setup() once to create the Errors sheet.</div>'); });
     const showChecks = (c) => { $('#sres').innerHTML = `<div class="panel" style="border:1px solid var(--line);margin-bottom:18px"><table class="list"><tbody>${Object.entries(c).map(([k, v]) => { const t = typeof v === 'object' && v ? (v.error ? 'ERROR: ' + v.error : JSON.stringify(v)) : String(v); const bad = /error|missing|false|401|403|404/i.test(t); return `<tr><td style="width:160px;font-weight:600">${esc(k)}</td><td>${bad ? '<span class="st s-rejected">check</span> ' : '<span class="st s-published">ok</span> '}${esc(t)}</td></tr>`; }).join('')}</tbody></table></div>`; };
     $('#stest').onclick = (e) => run(e.target, async () => { const x = await api('set.test'); showChecks(x.checks); });
@@ -1678,6 +1689,64 @@ board,,Asha,Mehta,asha.mehta@university.edu,PhD,Professor,Department of Manageme
       ${m.status === 'sent' ? `<div style="margin-top:4px"><button class="mini" data-ss="${m.id}">Who has opened it?</button> <button class="mini danger" data-sr="${m.id}">Withdraw</button></div><div data-sso="${m.id}"></div>` : ''}</div>`).join('') : '<p class="meta">Nothing sent through SEF yet.</p>';
     $$('[data-ss]', box).forEach(b => b.onclick = () => run(b, async () => { const r = await api('sef.status', { id: b.dataset.ss }); $(`[data-sso="${b.dataset.ss}"]`, box).innerHTML = `<ul style="margin:6px 0;padding-left:18px">${r.recipients.map(x => `<li>${esc(x.name || x.email)}: ${x.openedAt ? 'opened ' + fmt(x.openedAt) : x.joinedAt ? 'verified, not opened yet' : 'not opened yet'}${x.checks ? ' · identity checked' : ''}</li>`).join('')}</ul>`; }));
     $$('[data-sr]', box).forEach(b => b.onclick = () => run(b, async () => { if (!confirm('Withdraw this message? The links stop working and SEF deletes the files.')) return; const r = await api('sef.revoke', { id: b.dataset.sr }); toast(r.message); refresh(); }));
+  }
+  /** ACRI Integrity on the manuscript page: the ACRI Plagiarism Report and ACRI AI Check (editors), or the reports the editor shared (authors). */
+  function icPanel(s, staff) {
+    const box = $('#icp'), it = s.integrity; if (!box || !it) return;
+    const dl = (b, kind) => run(b, async () => { const f = await api('integrity.file', { id: s.id, kind }); download(f.name, f.mime, f.data); });
+    if (!staff) {
+      box.innerHTML = `<div class="panel icpan"><div class="icbrand"><b>ACRI</b><i></i><span>INTEGRITY</span></div><h3 style="margin:6px 0 6px">Reports from the editor</h3>
+        <p class="meta" style="margin:0 0 10px">The editor has shared ${it.shared.length > 1 ? 'these reports' : 'this report'} with you${it.sharedAt ? ' (' + fmt(it.sharedAt) + ')' : ''}. <a href="/tools/integrity/" target="_blank">How the checks work</a>.</p>
+        ${it.shared.indexOf('plag') >= 0 ? `<button class="btn btn-ghost" data-icd="plag">⤓ ACRI Plagiarism Report${it.score !== undefined ? ' · ' + it.score + '%' : ''}</button> ` : ''}${it.shared.indexOf('ai') >= 0 ? '<button class="btn btn-ghost" data-icd="ai">⤓ ACRI AI Check</button>' : ''}</div>`;
+      $$('[data-icd]', box).forEach(b => b.onclick = () => dl(b, b.dataset.icd)); return;
+    }
+    const col = (v) => v >= 25 ? '#B42318' : v >= 15 ? '#B7791F' : v >= 8 ? '#CA8A04' : '#15803D';
+    const lvl = { red: ['#FEE2E2', '#991B1B', 'Look at this'], amber: ['#FEF3C7', '#92400E', 'Worth a look'], info: ['#E0F2FE', '#075985', 'Context'] };
+    const kind = { article: 'ACRI article', submission: 'AES manuscript', openalex: 'OpenAlex', core: 'CORE', check: 'Checked document' };
+    let inner = '';
+    if (it.status === 'queued' || it.status === 'running') inner = `<p class="meta">${it.status === 'running' ? 'Checking now…' : 'Queued: the checks run within about 10 minutes of each new version.'}</p>`;
+    else if (it.status === 'error') inner = `<div class="msg err">The check could not run: ${esc(it.error || '')}</div>`;
+    if (it.score !== undefined && it.status !== 'running') inner += `<div class="icscore"><div class="icnum" style="color:${col(it.score)};border-color:${col(it.score)}">${it.score}%<small>similarity</small></div><div>${it.flagged ? '<span class="pill" style="background:#FEE2E2;color:#991B1B">Flagged for a look</span>' : '<span class="pill" style="background:#DCFCE7;color:#166534">Nothing flagged</span>'}<div class="meta" style="margin-top:4px">${esc(it.reportId || '')} · v${it.version} · ${fmtT(it.ranAt)}</div></div></div>
+      ${(it.sources || []).length ? `<ol class="icsrc">${it.sources.slice(0, 6).map(x => `<li><span class="icp">${x.pct}%</span> ${x.url ? `<a href="${esc(x.url)}" target="_blank">${esc(x.title)}</a>` : esc(x.title)} <span class="meta">· ${esc(kind[x.kind] || x.kind)}${x.year ? ' · ' + esc(String(x.year)) : ''}${x.key ? ' · ' + esc(x.key) : ''}${x.sameAuthor ? ' · same submitting author' : ''}</span></li>`).join('')}</ol>` : '<p class="meta">No matching sources found.</p>'}
+      <h4 style="margin:12px 0 6px">ACRI AI Check</h4>${(it.ai?.signals || []).filter(x => x.level !== 'info').length ? it.ai.signals.filter(x => x.level !== 'info').map(x => `<div class="icsig" style="background:${lvl[x.level][0]};color:${lvl[x.level][1]}"><b>${lvl[x.level][2]}:</b> ${esc(x.text)}</div>`).join('') : `<p class="meta" style="margin:0">No signals of AI misuse${it.ai?.refs ? ` · ${it.ai.refs - it.ai.refsNotFound} of ${it.ai.refs} references found` : ''}.</p>`}
+      <div class="actions" style="margin-top:12px;flex-wrap:wrap"><button class="mini" data-icd="plag">⤓ Plagiarism Report</button><button class="mini" data-icd="ai">⤓ AI Check</button>${(it.shareAllowed || []).length ? '<button class="mini" id="icshare">Share with authors…</button>' : ''}<button class="mini" id="icrun">Run again</button></div>
+      ${!(it.shareAllowed || []).length ? '<p class="meta" style="margin:8px 0 0">Sharing these reports with authors is switched off in Settings.</p>' : ''}${(it.shared || []).length ? `<p class="meta" style="margin:8px 0 0">Shared with the authors: ${it.shared.map(k => k === 'ai' ? 'AI Check' : 'Plagiarism Report').join(', ')}${it.sharedAt ? ' · ' + fmt(it.sharedAt) : ''}</p>` : ''}`;
+    else if (it.status !== 'running') inner += '<div class="actions"><button class="mini" id="icrun">Run now</button></div>';
+    box.innerHTML = `<div class="panel icpan"><div class="icbrand"><b>ACRI</b><i></i><span>INTEGRITY</span></div><h3 style="margin:6px 0 10px">Plagiarism and AI check</h3>${inner}<p class="meta" style="margin:10px 0 0;font-size:12px">Signals for your judgement, never decisions. <a href="/tools/integrity/" target="_blank">How the checks work</a></p></div>`;
+    $$('[data-icd]', box).forEach(b => b.onclick = () => dl(b, b.dataset.icd));
+    $('#icrun', box)?.addEventListener('click', (e) => run(e.target, async () => { e.target.textContent = 'Checking… (up to 2 minutes)'; await api('integrity.run', { id: s.id }); toast('Checked.'); vMs(s.id); }));
+    $('#icshare', box)?.addEventListener('click', () => {
+      const f = document.createElement('form'); f.className = 'icshf';
+      const al = it.shareAllowed || [];
+      f.innerHTML = `<p class="meta" style="margin:0">You decide whether to share, and which. Settings allow: ${al.map(k => k === 'ai' ? 'ACRI AI Check' : 'ACRI Plagiarism Report').join(' and ')}.</p>${al.indexOf('plag') >= 0 ? '<label class="chk"><input type="checkbox" name="plag" checked> <span>ACRI Plagiarism Report</span></label>' : ''}${al.indexOf('ai') >= 0 ? `<label class="chk"><input type="checkbox" name="ai" ${al.indexOf('plag') < 0 ? 'checked' : ''}> <span>ACRI AI Check</span></label>` : ''}
+        <textarea name="note" rows="3" class="inp" placeholder="A note to the authors (optional), e.g. which passages to rewrite or cite"></textarea><div class="actions"><button class="btn btn-primary">Share by email and in their dashboard</button></div>`;
+      $('.actions', box).after(f);
+      f.onsubmit = (e) => { e.preventDefault(); const kinds = ['plag', 'ai'].filter(k => f[k] && f[k].checked); if (!kinds.length) return toast('Choose a report to share.'); run(e.submitter, async () => { const r = await api('integrity.share', { id: s.id, kinds, note: f.note.value }); toast(r.message); vMs(s.id); }); };
+    });
+  }
+  /** Check a document: editors and editorial board members submit any Word, PDF or PowerPoint file and get a receipt, then the reports. */
+  async function vIntegrity(q) {
+    app.innerHTML = '<div class="loading">Loading…</div>';
+    let my; try { my = await api('integrity.myDocs', { all: !!q.all }); } catch (e) { app.innerHTML = `<div class="narrow"><div class="msg err">${esc(e.message)}</div></div>`; return; }
+    const st = (x) => x.status === 'done' ? `<span class="pill" style="background:#DCFCE7;color:#166534">Ready</span>` : x.status === 'error' ? `<span class="pill" style="background:#FEE2E2;color:#991B1B">Could not run</span>` : `<span class="pill">${x.status === 'running' ? 'Checking' : 'Queued'}</span>`;
+    app.innerHTML = `<div class="wrap" style="max-width:1000px;padding:28px 20px">
+      <div class="ichero"><div class="icbrand light"><b>ACRI</b><i></i><span>INTEGRITY</span></div><h1>Check a document</h1><p>For editors and editorial board members: check any Word, PDF or PowerPoint file with the <b>ACRI Plagiarism Report</b> and the <b>ACRI AI Check</b>. You get a receipt by email at once, and the reports when they are ready, usually within 20 minutes.</p></div>
+      <form id="icf" class="panel" style="margin-top:18px"><div class="row2"><div class="f"><label>File</label><input type="file" name="file" class="inp" accept=".docx,.doc,.odt,.rtf,.txt,.pdf,.pptx,.ppt,.odp" required><small class="meta">Word, PDF, PowerPoint, OpenDocument, RTF or text · up to 20 MB</small></div>
+        <div class="f"><label>Title</label><input name="title" class="inp" placeholder="Shown on the receipt and the reports"></div></div>
+        <div class="f"><label>Purpose <small>(optional)</small></label><input name="purpose" class="inp" placeholder="e.g. a chapter I am reviewing, slides for a conference"></div>
+        <div style="display:flex;gap:18px;flex-wrap:wrap;margin:6px 0 4px"><label class="chk"><input type="checkbox" name="plag" checked> <span>ACRI Plagiarism Report</span></label><label class="chk"><input type="checkbox" name="ai" checked> <span>ACRI AI Check</span></label><label class="chk"><input type="checkbox" name="idx"> <span>Keep it in the ACRI index (later documents are compared with it)</span></label></div>
+        <p class="meta" style="margin:4px 0 12px">The uploaded file is deleted 30 days after the check; the receipt and reports are kept. <b>If you choose to keep it in the ACRI index, it stays there permanently: once added, a document cannot be removed from the ACRI index.</b> Please only upload documents you are entitled to check.</p>
+        <button class="btn btn-primary">Submit for checking</button></form>
+      <div class="panel" style="margin-top:18px"><h3 style="margin-top:0">${q.all ? 'All document checks' : 'My document checks'}</h3>${isOffice() ? `<p class="meta"><a href="#/integrity${q.all ? '' : '?all=1'}">${q.all ? 'Show only mine' : 'Show everyone\'s (office)'}</a></p>` : ''}
+        ${my.items.length ? `<table class="list"><thead><tr><th>Receipt</th><th>Document</th><th>Submitted</th><th>Result</th><th></th></tr></thead><tbody>${my.items.map(x => `<tr><td style="white-space:nowrap"><b>${esc(x.id)}</b></td><td>${esc(x.title)}<div class="meta">${esc(x.file)} · ${x.words} words${x.name ? ' · ' + esc(x.name) : ''}</div></td><td class="meta" style="white-space:nowrap">${fmtT(x.submittedAt)}</td><td>${st(x)}${x.score !== undefined && x.status === 'done' ? `<div class="meta">${x.score}% similarity${x.aiLevel ? ' · AI: ' + ({ red: 'signals', amber: 'worth a look', none: 'no signals' }[x.aiLevel]) : ''}</div>` : ''}${x.error ? `<div class="meta">${esc(x.error)}</div>` : ''}</td>
+          <td style="white-space:nowrap"><button class="mini" data-dd="${esc(x.id)}" data-k="receipt">Receipt</button>${x.plag ? ` <button class="mini" data-dd="${esc(x.id)}" data-k="plag">Plagiarism</button>` : ''}${x.ai ? ` <button class="mini" data-dd="${esc(x.id)}" data-k="ai">AI Check</button>` : ''}</td></tr>`).join('')}</tbody></table>` : '<p class="meta">No documents checked yet.</p>'}</div></div>`;
+    $$('[data-dd]').forEach(b => b.onclick = () => run(b, async () => { const f = await api('integrity.docFile', { id: b.dataset.dd, kind: b.dataset.k }); download(f.name, f.mime, f.data); }));
+    $('#icf').onsubmit = (e) => { e.preventDefault(); const F = e.target, file = F.file.files[0]; run(e.submitter, async () => {
+      if (!file) throw new Error('Choose a file.'); if (file.size > 20 * 1024 * 1024) throw new Error('Files up to 20 MB.');
+      if (F.idx.checked && !confirm('Keep this document in the ACRI index permanently?\n\nOnce added, it cannot be removed from the ACRI index.')) return;
+      e.submitter.textContent = 'Uploading and reading the file…';
+      const r = await api('integrity.submitDoc', { name: file.name, mime: file.type, data: await fileToB64(file), title: F.title.value, purpose: F.purpose.value, checks: ['plag', 'ai'].filter(k => F[k].checked), addToIndex: F.idx.checked });
+      download(r.receipt.name, r.receipt.mime, r.receipt.data); toast(r.message); vIntegrity(q); }); };
   }
   /** Manuscript page: send its files securely, and see what was sent. Silent for anyone without editorial access. */
   async function sefPanel(s) {

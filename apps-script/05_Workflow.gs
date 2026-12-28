@@ -159,6 +159,8 @@ function sub_submit(p, u) {
       const to = s.editorId ? [find_('Users', 'id', s.editorId).email] : eicEmails_(s.journal);
       mailTemplate_('revision_in', to, { id: s.id, code: j.code, version: s.version, link: link_(s.id) }, { journal: s.journal });
     }
+    // ACRI Plagiarism Report and ACRI AI Check run on every version (35_Checks.gs).
+    try { icQueue_(s.id); } catch (e) { console.error('integrity queue', e); }
     return { ok: true, id: s.id };
   });
 }
@@ -224,6 +226,7 @@ function sub_get(p, u) {
     v.proofUrl = siteUrl_() + '/proofs/' + s.previewToken + '/';
     v.proofPdf = siteUrl_() + '/proofs/' + s.previewToken + '/' + s.id.toLowerCase() + '.pdf';
   }
+  try { const iv = icView_(s, role); if (iv) v.integrity = iv; } catch (e) { }
   if (s.status === 'published') {
     v.articleUrl = articleUrl_(s);
     if (['admin', 'office', 'eic'].indexOf(role) >= 0) { const f = s.flags || {}; v.doiState = { registered: !!f.doiRegistered, url: f.zenodoUrl || '', pending: !!f.doiPending, tries: Number(f.doiTries) || 0, error: f.doiError || '', next: f.doiNext || '', zenodoId: s.zenodoId || '', connected: !!prop_('ZENODO_TOKEN') }; }

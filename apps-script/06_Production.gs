@@ -58,7 +58,7 @@ function prod_check(p, u) {
   });
   return { ok: true, items: out, build: u ? ghLatestRun_() : null };
 }
-function productionTick() { try { prod_check({}, null); } catch (e) { console.error(e); } try { doiTick_(); } catch (e) { console.error('doi', e); } }
+function productionTick() { try { prod_check({}, null); } catch (e) { console.error(e); } try { doiTick_(); } catch (e) { console.error('doi', e); } try { integrityTick(); icDocTick_(); } catch (e) { console.error('integrity', e); } try { integrityIndexTick(); } catch (e) { console.error('integrity index', e); } }
 
 /** Read / edit the converted article directly (fix a typo, a caption, an affiliation). */
 function prod_source(p, u) {

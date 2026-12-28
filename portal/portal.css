@@ -181,3 +181,13 @@ body.acting{box-shadow:inset 0 0 0 4px #7A1F1F}
 .sigimg{height:90px;border:1px dashed #C9CED5;border-radius:8px;display:flex;align-items:center;justify-content:center;background:repeating-conic-gradient(#F4F6F8 0 25%,#fff 0 50%) 0 0/14px 14px}
 .sigimg img{max-height:80px;max-width:140px}
 @media(max-width:560px){.sigcard{grid-template-columns:1fr}}
+
+/* AES 2.6: ACRI Integrity */
+.icbrand{display:inline-flex;align-items:center;gap:7px;font:700 13px Georgia,serif;color:#0B2545}.icbrand i{width:1px;height:12px;background:#0F766E}.icbrand span{font:600 9.5px Inter,Arial,sans-serif;letter-spacing:.28em;color:#0F766E}
+.icbrand.light{color:#fff}.icbrand.light i{background:#6FCF97}.icbrand.light span{color:#6FCF97}
+.icpan{border-top:3px solid #0F766E}
+.icscore{display:flex;gap:12px;align-items:center}.icnum{border:2px solid;border-radius:12px;padding:6px 12px;font:700 26px Inter,Arial,sans-serif;text-align:center;min-width:92px}.icnum small{display:block;font:600 10px Inter,Arial,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
+.icsrc{margin:10px 0 0 18px;padding:0;font-size:13.5px;line-height:1.45}.icsrc li{margin:0 0 6px}.icp{display:inline-block;min-width:44px;font-weight:700}
+.icsig{border-radius:8px;padding:8px 10px;margin:6px 0;font-size:13px;line-height:1.45}
+.icshf{margin-top:10px;display:grid;gap:8px}
+.ichero{background:linear-gradient(135deg,#0B2545,#0F766E 70%,#6D28D9);color:#fff;border-radius:16px;padding:26px 28px}.ichero h1{font:600 30px var(--serif);margin:8px 0 6px;color:#fff}.ichero p{margin:0;max-width:760px;color:#E5ECF4;line-height:1.55}
