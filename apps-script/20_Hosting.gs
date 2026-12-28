@@ -86,7 +86,7 @@ function hostReadiness_(slug) {
   const board = boardFor_(slug, []);
   const active = activeAppointments_(slug);
   const eic = active.filter(a => a.role === 'eic'), members = board.filter(b => b.group !== 'Publisher & journal management');
-  const complete = members.filter(b => b.designation && b.affiliation && b.address);
+  const complete = members.filter(b => b.designation && b.affiliation && b.address), bc = boardCriteria_(slug);
   const items = [
     { k: 'title', label: 'Full journal title', ok: !!j.name, required: true },
     { k: 'acronym', label: 'Acronym and ISO 4 abbreviation', ok: !!(j.code && j.abbrev), required: true },
@@ -97,7 +97,11 @@ function hostReadiness_(slug) {
     { k: 'contact', label: 'Publisher email or website', ok: !!(P.email || P.website), required: true },
     { k: 'jadmin', label: 'Journal Admin has accepted', ok: active.some(a => a.role === 'jadmin'), required: true },
     { k: 'eic', label: 'Editor-in-Chief has accepted', ok: eic.length > 0, required: true },
-    { k: 'board', label: 'Editorial board of at least 5 members with designation, institution and address', ok: complete.length >= 5, required: true, note: complete.length + ' of 5' },
+    // ISSN India: at least five board members (senior faculty, not students or fellows), each shown with designation,
+    // department, institution, full institutional address, official email and institutional profile link (34_RoleCriteria.gs).
+    { k: 'board', label: 'Editorial board of at least 5 members (not students or fellows), each with designation, department, institution, institutional address, official email shown and institutional profile link', ok: bc.complete >= 5, required: true, note: bc.complete + ' of 5 complete' + (bc.incomplete.length ? '; missing: ' + bc.incomplete.slice(0, 4).map(x => x.name + ' (' + x.gaps.join(', ') + ')').join('; ') : '') },
+    { k: 'intl', label: 'International board: members from institutions outside India (journal title says "International")', ok: !bc.intl || bc.abroad >= 2, required: bc.intl, note: bc.intl ? bc.abroad + ' of 2' : 'not needed' },
+    { k: 'spread', label: 'No more than half of the board from one institution', ok: bc.complete < 2 || bc.topInstitution * 2 <= bc.complete, required: false },
     { k: 'logo', label: 'Institution logo uploaded', ok: !!j.instLogo, required: false },
     { k: 'issn', label: 'ISSN assigned and shown on the website', ok: !!(j.issnOnline || j.issnPrint), required: false },
   ];

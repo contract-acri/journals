@@ -68,6 +68,11 @@ function remove_(table, key, val) {
 
 function uid_(prefix) { return (prefix || '') + Utilities.getUuid().replace(/-/g, '').slice(0, 16); }
 function token_() { return Utilities.base64EncodeWebSafe(Utilities.getUuid() + Utilities.getUuid()).replace(/=+$/, '').slice(0, 48); }
+/** AES-T, AES Time: the one clock of AES. UTC+05:30 all year (India has no daylight saving), so it never shifts.
+ *  Times are stored in UTC (ISO 8601, ending in Z); days and times are shown and decided in AES-T. See /aes/time/. */
+const AES_TZ = 'Asia/Kolkata';
+/** A stored time as people read it: "27 December 2026, 16:30 AES-T (UTC+05:30)". */
+function aesT_(iso) { if (!iso) return ''; const d = new Date(iso); return isNaN(d) ? String(iso) : Utilities.formatDate(d, AES_TZ, 'd MMMM yyyy, HH:mm') + ' AES-T (UTC+05:30)'; }
 function now_() { return new Date().toISOString(); }
 function today_() { return Utilities.formatDate(new Date(), 'Asia/Kolkata', 'yyyy-MM-dd'); }
 function addDays_(n) { const d = new Date(); d.setDate(d.getDate() + n); return Utilities.formatDate(d, 'Asia/Kolkata', 'yyyy-MM-dd'); }

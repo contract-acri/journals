@@ -762,3 +762,14 @@ body.om-lock{overflow:hidden}
 @media (max-width:700px){.jn-g,.jn-g2{grid-template-columns:1fr}.jn-j{grid-template-columns:1fr}.jn-open{grid-column:1;grid-row:auto;text-align:left}}
 .jn-inv{background:#EEF6F1;border:1px solid #BFE0CC;border-radius:8px;padding:10px 14px;margin:8px 0 4px;font-size:14px}
 .jn-r[hidden],.jn-card[hidden]{display:none!important}
+
+/* AES 2.6: role cards inside policies (Roles and Eligibility) */
+.pol-t{width:100%;border-collapse:separate;border-spacing:0;margin:14px 0 22px;font-size:15px;line-height:1.55}
+.pol-t thead{display:none}
+.pol-t tbody,.pol-t tr,.pol-t td{display:block}
+.pol-t tr{border:1px solid #E2E5E9;border-left:4px solid #0B2545;border-radius:10px;padding:14px 18px;margin-bottom:12px;background:#fff}
+.pol-t td{border:0;padding:3px 0 3px 150px;position:relative}
+.pol-t td:first-child{padding-left:0;font-size:17px;margin-bottom:4px}
+.pol-t td:before{position:absolute;left:0;top:5px;width:140px;font:600 11px Inter,Arial,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:#5E6875}
+.pol-t td:nth-child(2):before{content:"Who can hold it"}.pol-t td:nth-child(3):before{content:"On the website"}.pol-t td:nth-child(4):before{content:"Can"}.pol-t td:nth-child(5):before{content:"Cannot"}
+@media(max-width:600px){.pol-t td{padding-left:0}.pol-t td:before{position:static;display:block;width:auto;margin-top:6px}}

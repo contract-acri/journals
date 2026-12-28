@@ -233,6 +233,55 @@ export function extraPolicies(site) {
 <li><b>Contact:</b> editors and reviewers never contact a student author privately; all contact is through AES or the school. See <a href="/policies/child-safeguarding/">Child Safeguarding</a>.</li>
 <li>A student may ask for their name to be removed from an article they published as a minor when they turn 18; we handle this like a name change.</li></ul>` },
 
+{ slug: 'roles-and-eligibility', group: 'People & conduct', title: 'Roles and Eligibility', summary: 'Who can hold each role at ACRI Journals, what they must show on the website, and how the editorial board meets the ISSN India requirements.', html: `
+<p>This policy sets out the criteria for every role at ACRI Journals: what a person needs to hold it, what is published about them, and what the role may and may not do. It applies to ACRI's own journals and to journals hosted on ACRI Journals. It builds on the requirements of the <b>ISSN National Centre for India</b> (National Science Library, CSIR-NIScPR), and follows the practice of DOAJ and the UGC's parameters for peer-reviewed journals. Where this policy is stricter than those requirements, this policy applies.</p>
+
+<h2>1. What ISSN India requires of an editorial board</h2>
+<ul>
+<li><b>At least five</b> Editorial Board Members, listed on an Editorial Board page of the journal's website.</li>
+<li>For a scholarly journal, members should be <b>senior faculty</b>. Students and research fellows are not accepted as Editorial Board Members.</li>
+<li>For each member, the website shows the <b>designation, department, institution, complete institutional postal address and an official institutional email</b>. Personal addresses such as Gmail or Yahoo are not accepted.</li>
+<li>A link to each member's <b>profile on their institution's own website</b>.</li>
+<li>A journal that calls itself <b>international</b> must have an editorial board that is international in scope, with members from reputed institutions abroad.</li>
+<li>The ISSN office may write to members directly to confirm that they serve on the board; members must reply.</li>
+</ul>
+<p>AES checks these for every member and shows what is missing (Admin → Team, and the ISSN readiness check for hosted journals).</p>
+
+<h2>2. Criteria for everyone who holds a role</h2>
+<ul>
+<li>A real, identifiable person with a verified AES account in their own name. Roles are never held by an organisation or shared.</li>
+<li>Has read and signed the Editorial Agreement for the role and the <a href="/policies/editor-code-of-conduct/">Editor code of conduct</a>.</li>
+<li>Declares conflicts of interest under the <a href="/policies/conflicts/">conflicts of interest policy</a>, and updates the declaration when anything changes.</li>
+<li>Has no unresolved finding of research or publication misconduct, and does not serve on the editorial board of a journal on a recognised list of questionable journals.</li>
+<li>Keeps profile details up to date, and agrees to answer verification enquiries from the ISSN office, indexing services and JSAM.</li>
+<li>Terms are fixed (usually two years for editorial roles; one year for Editorial Fellows) and may be renewed. Anyone may step down under the <a href="/policies/resignation/">resignation policy</a>.</li>
+</ul>
+
+<h2>3. Each role</h2>
+<table class="pol-t"><thead><tr><th>Role</th><th>Who can hold it</th><th>Published on the website</th><th>Can</th><th>Cannot</th></tr></thead><tbody>
+<tr><td><b>Editor-in-Chief</b></td><td>A doctorate (or the field's highest degree) and a senior academic position (Associate Professor or above, or equivalent), with a sustained record of peer-reviewed publications in the journal's field and experience as a reviewer or editor. Usually not more than one Editor-in-Chief role across ACRI Journals.</td><td>All ISSN India details (section 1), highest degree</td><td>Final editorial decisions, assign editors, lead the board, appoint editors and board members with the editorial office</td><td>Decide on their own manuscripts or those of people they have a conflict with; act on a journal's business side</td></tr>
+<tr><td><b>Senior Editor</b></td><td>A doctorate or equivalent, senior faculty, and a publication record in the field. Experienced as an editor or frequent reviewer.</td><td>All ISSN India details</td><td>Handle manuscripts, recommend decisions, mentor editors, decide where the Editor-in-Chief delegates</td><td>Handle papers with a conflict of interest</td></tr>
+<tr><td><b>Editor</b></td><td>A doctorate or equivalent (or a terminal professional qualification in practice-based fields) and a faculty or research position, with publications in the field.</td><td>All ISSN India details</td><td>Handle assigned manuscripts, invite reviewers, recommend decisions</td><td>Make final decisions unless delegated</td></tr>
+<tr><td><b>Editorial Board Member</b></td><td>Senior faculty or an established researcher with recognised expertise in the journal's scope. Counts towards the ISSN India minimum of five.</td><td>All ISSN India details</td><td>Advise on scope and policy, review, promote the journal</td><td>See manuscripts they are not assigned to</td></tr>
+<tr><td><b>Editorial Fellow</b></td><td>A student or early-career researcher learning editorial work under an editor (see <a href="/policies/student-editors/">Editorial Fellows</a>). Under 18: written consent of a parent or guardian, and the <a href="/policies/child-safeguarding/">child safeguarding policy</a> applies.</td><td>Listed separately as Editorial Fellows, <b>never as Editorial Board Members</b> and never counted towards the board</td><td>Work on anonymised manuscripts assigned to them</td><td>Make or recommend decisions; contact authors or reviewers directly</td></tr>
+<tr><td><b>Reviewer</b></td><td>Expertise in the manuscript's subject, usually shown by publications; no conflict of interest with the authors.</td><td>Not named (anonymous review), unless they choose to be named in an annual thank-you list</td><td>Assess and recommend</td><td>Share or use the manuscript; contact the authors</td></tr>
+<tr><td><b>Journal Admin</b> (hosted journals)</td><td>A member of staff of the hosting institution, with an official institutional email and the approval of the head of the institution or department.</td><td>Name and role in the journal management section</td><td>Manage the journal's settings and team with the editorial office</td><td>Take editorial decisions or see reviewers' identities</td></tr>
+<tr><td><b>Controller of Journals</b></td><td>A senior administrator appointed by ACRI, with experience of academic publishing or administration.</td><td>Management team page</td><td>Run the editorial office across all journals, sign official documents, publish articles</td><td>Take editorial decisions on manuscripts</td></tr>
+<tr><td><b>Management team and Strategists</b></td><td>Appointed by ACRI for their role in running or growing ACRI Journals.</td><td>Management team page, with their title</td><td>Their management responsibilities</td><td>Any editorial part: they see no manuscripts or reviews (see <a href="/policies/editorial-independence/">editorial independence</a>)</td></tr>
+<tr><td><b>Ethics Committee and JSAM members</b></td><td>Independent of the cases before them; expertise in research ethics (Ethics Committee) or journal standards (JSAM). JSAM members are not published.</td><td>Ethics Committee: names on its page. JSAM: not published</td><td>Review cases, recommend and decide as their policies set out (<a href="/policies/ethics-committee/">Ethics Committee</a>, <a href="/policies/jsam/">JSAM</a>)</td><td>Take part in a case where they have a conflict</td></tr>
+</tbody></table>
+
+<h2>4. How the board is made up</h2>
+<ul>
+<li>At least <b>five Editorial Board Members</b> who meet section 1, not counting Editorial Fellows, the management team or Journal Admins.</li>
+<li>For journals whose title says "International", at least <b>two members from institutions outside India</b>.</li>
+<li>No more than <b>half of the board from one institution</b>, so that the journal is not run by a single department.</li>
+<li>The board reflects the journal's scope, and ACRI aims for a balance of gender, career stage and region.</li>
+</ul>
+
+<h2>5. Checks and records</h2>
+<p>The editorial office checks each person's details and institutional profile before appointment, and AES shows any missing detail next to their name. Appointments, agreements and changes are recorded, and JSAM monitors each journal's board against this policy. Exceptions, for example a board member from industry without a faculty position, are approved by the Controller of Journals with a written reason, recorded as a policy exemption and reported to JSAM.</p>` },
+
 { slug: 'resignation', group: 'People & conduct', title: 'Resigning from an Editorial or Management Role', summary: 'How editorial board members, editors, Editors-in-Chief, fellows and the management team step down, and what happens when they do.', html: `
 <p>Anyone who holds a position at ACRI Journals may step down at any time. Resigning is a right: it is never refused, and nobody has to give a reason. This policy sets out how it works so that authors, reviewers and the journal are not left without support.</p>
 <h2>1. How to resign</h2><p>Resign in AES, the ACRI Editorial System: <b>Dashboard → My documents → Appointments → Resign</b>. Choose your last day and, if you wish, give a reason (seen only by the editorial office). You receive an acknowledgement at once, and the editorial office and the Editor-in-Chief are told.</p>

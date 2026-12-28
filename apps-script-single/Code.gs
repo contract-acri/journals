@@ -224,6 +224,11 @@ function remove_(table, key, val) {
 
 function uid_(prefix) { return (prefix || '') + Utilities.getUuid().replace(/-/g, '').slice(0, 16); }
 function token_() { return Utilities.base64EncodeWebSafe(Utilities.getUuid() + Utilities.getUuid()).replace(/=+$/, '').slice(0, 48); }
+/** AES-T, AES Time: the one clock of AES. UTC+05:30 all year (India has no daylight saving), so it never shifts.
+ *  Times are stored in UTC (ISO 8601, ending in Z); days and times are shown and decided in AES-T. See /aes/time/. */
+const AES_TZ = 'Asia/Kolkata';
+/** A stored time as people read it: "27 December 2026, 16:30 AES-T (UTC+05:30)". */
+function aesT_(iso) { if (!iso) return ''; const d = new Date(iso); return isNaN(d) ? String(iso) : Utilities.formatDate(d, AES_TZ, 'd MMMM yyyy, HH:mm') + ' AES-T (UTC+05:30)'; }
 function now_() { return new Date().toISOString(); }
 function today_() { return Utilities.formatDate(new Date(), 'Asia/Kolkata', 'yyyy-MM-dd'); }
 function addDays_(n) { const d = new Date(); d.setDate(d.getDate() + n); return Utilities.formatDate(d, 'Asia/Kolkata', 'yyyy-MM-dd'); }
@@ -733,7 +738,7 @@ function emailShell_(accent, journalName, inner) {
     '<tr><td style="height:4px;background:' + accent + '"></td></tr>' +
     '<tr><td style="padding:30px 28px 10px;font-size:15px;line-height:1.6">' + inner + '</td></tr>' +
     '<tr><td style="padding:18px 28px 26px;font-size:12px;color:#5E6875;border-top:1px solid #EEF0F3">' +
-    'ACRI Journals · Part of ACRIVERSE<br><a href="' + siteUrl_() + '" style="color:#5E6875">' + siteUrl_().replace('https://', '') + '</a> · <a href="' + siteUrl_() + '/policies/privacy/" style="color:#5E6875">Privacy</a> · Sent by AES, the ACRI Editorial System.</td></tr>' +
+    'ACRI Journals · Part of ACRIVERSE<br><a href="' + siteUrl_() + '" style="color:#5E6875">' + siteUrl_().replace('https://', '') + '</a> · <a href="' + siteUrl_() + '/policies/privacy/" style="color:#5E6875">Privacy</a> · Sent by AES, the ACRI Editorial System.<br>Dates and times are in <a href="' + siteUrl_() + '/aes/time/" style="color:#5E6875">AES-T</a> (AES Time, UTC+05:30).</td></tr>' +
     '</table></td></tr></table></body></html>';
 }
 function btn_(href, label, accent) { return '<p style="margin:22px 0"><a href="' + href + '" style="background:' + (accent || '#0B2545') + ';color:#fff;text-decoration:none;padding:12px 20px;border-radius:6px;font-weight:600;display:inline-block">' + label + '</a></p>'; }
@@ -2035,7 +2040,7 @@ function team_list(p, u) {
   const users = {}; all_('Users').forEach(x => users[x.id] = x);
   const items = all_('Appointments').filter(a => !p.journal || a.journal === p.journal).map(a => {
     const x = users[a.userId] || {};
-    return { id: a.id, journal: a.journal, role: a.role, roleLabel: roleLabel_(a), title: a.title, start: String(a.start).slice(0, 10), end: String(a.end).slice(0, 10), status: a.status, resignation: resignView_(a), signedAt: a.signedAt, signedName: a.signedName, showOnSite: String(a.showOnSite) !== 'false', order: a.order,
+    return { id: a.id, journal: a.journal, role: a.role, roleLabel: roleLabel_(a), title: a.title, start: String(a.start).slice(0, 10), end: String(a.end).slice(0, 10), status: a.status, resignation: resignView_(a), gaps: a.status === 'active' ? criteriaGaps_(a, x) : [], signedAt: a.signedAt, signedName: a.signedName, showOnSite: String(a.showOnSite) !== 'false', order: a.order,
       name: (x.given + ' ' + x.family).trim() || x.email, email: x.email, affiliation: x.affiliation, link: a.status === 'pending' ? portalUrl_('agreement?token=' + a.token) : '', expires: a.expires || '', agreementFileId: a.agreementFileId, certificateFileId: a.certificateFileId, letterFileId: a.letterFileId || '', letterRef: a.letterRef || '', endReason: a.endReason, message: a.message || '' };
   }).sort((a, b) => a.journal.localeCompare(b.journal) || ROLES[a.role].rank - ROLES[b.role].rank || String(b.start).localeCompare(String(a.start)));
   return { ok: true, items: items, roles: ROLES };
@@ -2071,7 +2076,7 @@ function team_appoint(p, u) {
   });
 }
 function sendAppointment_(a, x, j, setPw) {
-  const exp = a.expires ? Utilities.formatDate(new Date(a.expires), 'Asia/Kolkata', 'd MMMM yyyy, h:mm a') + ' IST' : '';
+  const exp = a.expires ? aesT_(a.expires) : '';
   mailTemplate_('appoint', x.email, { name: x.given || 'Colleague', role: roleLabel_(a), journal: j.name, start: fmtD_(a.start), end: fmtD_(a.end), link: portalUrl_('agreement?token=' + a.token), setPw: setPw, renewal: !!a.renewalOf, transfer: String(a.transfer) === 'true' || a.transfer === true, expires: exp, existing: !!x.passHash, mgmt: a.journal === NETWORK }, { journal: a.journal === NETWORK ? '' : a.journal });
 }
 function team_resend(p, u) {
@@ -2174,7 +2179,7 @@ function agreement_sign(p) {
   if (Object.keys(prof).length) Object.assign(x, update_('Users', 'id', x.id, prof));
   const signedAt = now_();
   const meta = { ua: String(p.ua || '').slice(0, 300), tz: p.tz || '', lang: p.lang || '' };
-  const pdf = pdfFromHtml_(agreementHtml_(a, x, j) + `<div style="margin-top:26px;border-top:1px solid #ccc;padding-top:12px"><p><b>Signed electronically by:</b> ${esc_(typed)} &lt;${esc_(x.email)}&gt;<br><b>Date and time:</b> ${Utilities.formatDate(new Date(signedAt), 'Asia/Kolkata', 'd MMMM yyyy, HH:mm')} IST<br><b>Agreement version:</b> ${AGREEMENT_VERSION} · <b>Reference:</b> ${a.id}<br><b>Client:</b> ${esc_(meta.ua)}</p></div>`, 'Editorial Agreement - ' + x.family + ' - ' + j.code + ' - ' + a.id + '.pdf');
+  const pdf = pdfFromHtml_(agreementHtml_(a, x, j) + `<div style="margin-top:26px;border-top:1px solid #ccc;padding-top:12px"><p><b>Signed electronically by:</b> ${esc_(typed)} &lt;${esc_(x.email)}&gt;<br><b>Date and time:</b> ${aesT_(signedAt)}<br><b>Agreement version:</b> ${AGREEMENT_VERSION} · <b>Reference:</b> ${a.id}<br><b>Client:</b> ${esc_(meta.ua)}</p></div>`, 'Editorial Agreement - ' + x.family + ' - ' + j.code + ' - ' + a.id + '.pdf');
   update_('Appointments', 'id', a.id, { status: 'active', signedAt: signedAt, signedName: typed, signMeta: meta, agreementFileId: pdf.id });
   if (x.status === 'invited') update_('Users', 'id', x.id, { status: 'active' });
   const att = [{ name: pdf.name, b64: pdf.b64 }];
@@ -3808,7 +3813,7 @@ function hostReadiness_(slug) {
   const board = boardFor_(slug, []);
   const active = activeAppointments_(slug);
   const eic = active.filter(a => a.role === 'eic'), members = board.filter(b => b.group !== 'Publisher & journal management');
-  const complete = members.filter(b => b.designation && b.affiliation && b.address);
+  const complete = members.filter(b => b.designation && b.affiliation && b.address), bc = boardCriteria_(slug);
   const items = [
     { k: 'title', label: 'Full journal title', ok: !!j.name, required: true },
     { k: 'acronym', label: 'Acronym and ISO 4 abbreviation', ok: !!(j.code && j.abbrev), required: true },
@@ -3819,7 +3824,11 @@ function hostReadiness_(slug) {
     { k: 'contact', label: 'Publisher email or website', ok: !!(P.email || P.website), required: true },
     { k: 'jadmin', label: 'Journal Admin has accepted', ok: active.some(a => a.role === 'jadmin'), required: true },
     { k: 'eic', label: 'Editor-in-Chief has accepted', ok: eic.length > 0, required: true },
-    { k: 'board', label: 'Editorial board of at least 5 members with designation, institution and address', ok: complete.length >= 5, required: true, note: complete.length + ' of 5' },
+    // ISSN India: at least five board members (senior faculty, not students or fellows), each shown with designation,
+    // department, institution, full institutional address, official email and institutional profile link (34_RoleCriteria.gs).
+    { k: 'board', label: 'Editorial board of at least 5 members (not students or fellows), each with designation, department, institution, institutional address, official email shown and institutional profile link', ok: bc.complete >= 5, required: true, note: bc.complete + ' of 5 complete' + (bc.incomplete.length ? '; missing: ' + bc.incomplete.slice(0, 4).map(x => x.name + ' (' + x.gaps.join(', ') + ')').join('; ') : '') },
+    { k: 'intl', label: 'International board: members from institutions outside India (journal title says "International")', ok: !bc.intl || bc.abroad >= 2, required: bc.intl, note: bc.intl ? bc.abroad + ' of 2' : 'not needed' },
+    { k: 'spread', label: 'No more than half of the board from one institution', ok: bc.complete < 2 || bc.topInstitution * 2 <= bc.complete, required: false },
     { k: 'logo', label: 'Institution logo uploaded', ok: !!j.instLogo, required: false },
     { k: 'issn', label: 'ISSN assigned and shown on the website', ok: !!(j.issnOnline || j.issnPrint), required: false },
   ];
@@ -6226,5 +6235,44 @@ function resignLetter_(a, x, j, r) {
   const pdf = htmlToPdf_(html, 'Acceptance of Resignation - ' + (x.family || x.email) + ' - ' + ref.replace(/\//g, '-') + '.pdf', lettersFolder_('Letters of Appointment'));
   registerDoc_({ ref: ref, type: 'letter', journal: a.journal === NETWORK ? '' : a.journal, to: x.email, subject: 'Acceptance of resignation: ' + roleLabel_(a) + ', ' + where, body: 'Last day ' + fmtD_(r.lastDay), fileId: pdf.id, by: 'system' });
   return { ref: ref, id: pdf.id, name: pdf.name, b64: pdf.b64 };
+}
+
+// ===== 34_RoleCriteria.gs =====
+/** AES 2.6 — Role criteria (policy: /policies/roles-and-eligibility/).
+ *
+ *  What each listed member of an editorial team must show on the website, following the ISSN National Centre
+ *  for India: designation, department, institution, complete institutional postal address, an official
+ *  institutional email (not Gmail, Yahoo and the like) shown publicly, and a link to their profile on the
+ *  institution's own website. Editorial Fellows are students: ISSN India does not accept students or research
+ *  fellows as editorial board members, so fellows are listed separately and never counted towards the board.
+ */
+/** Roles that make up the editorial board in the ISSN India sense. */
+const BOARD_SENSE = ['eic', 'senior', 'editor', 'board'];
+
+/** The ISSN India essentials a listed editorial member is missing (empty = complete). */
+function criteriaGaps_(a, u) {
+  if (!a || BOARD_SENSE.indexOf(a.role) < 0 || !u) return [];
+  const g = [], mail = u.instEmail || (PERSONAL_MAIL.test(u.email || '') ? '' : u.email);
+  if (!String(u.designation || '').trim()) g.push('designation');
+  if (!String(u.department || '').trim()) g.push('department');
+  if (!String(u.affiliation || '').trim()) g.push('institution');
+  if (String(u.instAddress || '').trim().length < 15) g.push('institutional postal address');
+  if (!mail) g.push('institutional email');
+  else if (String(u.showEmail) !== 'true') g.push('institutional email shown on the website');
+  if (!/^https?:\/\//i.test(String(u.profileUrl || ''))) g.push('institutional profile link');
+  if (a.role === 'eic' && !String(u.degrees || '').trim()) g.push('highest degree');
+  return g;
+}
+/** Board check for a journal: complete members, international spread, no single institution dominating. */
+function boardCriteria_(slug) {
+  const j = journalRow_(slug) || {}, users = {}; all_('Users').forEach(x => users[x.id] = x);
+  const act = activeAppointments_(slug).filter(a => BOARD_SENSE.indexOf(a.role) >= 0);
+  const rows = act.map(a => ({ a: a, u: users[a.userId] || {}, gaps: criteriaGaps_(a, users[a.userId]) }));
+  const complete = rows.filter(r => !r.gaps.length);
+  const intl = /international/i.test(j.name || ''), abroad = complete.filter(r => r.u.country && !/^(india|in)$/i.test(String(r.u.country).trim())).length;
+  const inst = {}; complete.forEach(r => { const k = String(r.u.affiliation || '').trim().toLowerCase(); if (k) inst[k] = (inst[k] || 0) + 1; });
+  const top = Math.max(0, ...Object.values(inst));
+  return { members: rows.length, complete: complete.length, intl: intl, abroad: abroad, topInstitution: top,
+    incomplete: rows.filter(r => r.gaps.length).map(r => ({ name: ((r.u.given || '') + ' ' + (r.u.family || '')).trim() || r.u.email, role: roleLabel_(r.a), gaps: r.gaps })) };
 }
 
